@@ -92,7 +92,9 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 }
 #btn-reload:active { background: rgba(255, 255, 255, 0.25); }
 
-#btn-reload.need { border-color: #ff6a4d; color: #ffb09c; animation: blink 0.7s steps(2, start) infinite; }
+/* 탄이 떨어지면 색으로만 깜빡인다. 버튼이 사라지게(visibility) 만들면 그 순간에는 눌리지 않는다. */
+#btn-reload.need { border-color: #ff6a4d; color: #ffd2c6; animation: need 0.7s ease-in-out infinite; }
+@keyframes need { 50% { background: rgba(255, 106, 77, 0.55); } }
 
 /* ── 조준점 ─────────────────────────────── */
 #crosshair {
@@ -136,7 +138,7 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #hud.reloading #reload-state .bar { display: block; }
 #hud.empty #ammo-now { color: #ff6a4d; }
 #hud.empty #reload-state { color: #ff6a4d; animation: blink 0.7s steps(2, start) infinite; }
-@keyframes blink { to { visibility: hidden; } }
+@keyframes blink { to { opacity: 0.3; } }
 
 /* ── 오른쪽 위: 프레임, 효과 켜기/끄기 ──── */
 #settings {

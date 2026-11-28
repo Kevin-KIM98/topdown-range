@@ -162,6 +162,9 @@ export function createEffects(config, scene) {
 
   return {
     casings,
+    casingMesh,
+    tracerMesh,
+    get flashVisible() { return flash.visible; },
     get recoil() { return recoil; },
     get tracersLive() { return tracersLive; },
 
@@ -170,9 +173,10 @@ export function createEffects(config, scene) {
       if (settings.tracer) spawnTracer(e);
       flashLeft = FX.muzzleFlashTime;
       flash.position.set(e.ox, e.oy, e.oz);
-      flash.rotation.set(Math.random() * Math.PI * 2, -Math.atan2(aimZ, aimX), 0, 'YXZ');
+      // 위에서 내려다보므로 별 모양을 항상 눕혀 둔다. 매번 방향·크기를 조금씩 바꿔 깜빡임을 준다.
+      flash.rotation.set(0, -Math.atan2(aimZ, aimX) + (Math.random() - 0.5) * 0.3, 0);
       const s = 0.8 + Math.random() * 0.5;
-      flash.scale.set(s * (0.9 + Math.random() * 0.4), s, s);
+      flash.scale.set(s * (0.9 + Math.random() * 0.4), s, Math.random() < 0.5 ? s : -s);
       flashLight.position.set(e.ox + aimX * 0.25, e.oy + 0.25, e.oz + aimZ * 0.25);
       ejectCasing(e, aimX, aimZ);
       recoil = FX.recoilKick;

@@ -23,6 +23,7 @@ export function createInput(config, dom) {
   let mode = 'mouse'; // 마지막으로 쓴 조작 방식: 'touch' | 'mouse'
   let reloadHeld = false;
   let reloadLatch = false; // 짧게 눌렀다 떼도 한 번은 반드시 전달
+  let fireLatch = false; // 한 프레임보다 짧은 클릭도 한 발은 나가게
 
   function showTouchUi(on) {
     dom.touch.classList.toggle('hidden', !on);
@@ -129,6 +130,7 @@ export function createInput(config, dom) {
     mouse.y = e.clientY;
     mouse.seen = true;
     mouse.down = true;
+    fireLatch = true;
     mode = 'mouse';
     markMode();
   });
@@ -139,6 +141,7 @@ export function createInput(config, dom) {
   // 키보드: 한글 입력 상태여도 되도록 글자가 아니라 키 위치(code)로 읽는다.
   window.addEventListener('keydown', (e) => {
     if (e.code.startsWith('Key')) keys[e.code] = true;
+    if (e.code === 'KeyR' && !e.repeat) reloadLatch = true;
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
   window.addEventListener('blur', () => {
@@ -193,8 +196,9 @@ export function createInput(config, dom) {
             out.aimZ = dz;
           }
         }
-        out.fire = mouse.down;
+        out.fire = mouse.down || fireLatch;
       }
+      fireLatch = false;
 
       out.reload = !!keys.KeyR || reloadHeld || reloadLatch;
       reloadLatch = false;

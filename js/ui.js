@@ -1,0 +1,95 @@
+// 화면 표시: 무기 이름·탄수·재장전 표시(왼쪽 아래), 조준점, 효과 켜기/끄기와 프레임 표시(오른쪽 위).
+// 값이 바뀔 때만 화면 요소를 고친다.
+import { reloadProgress } from './sim/weapon.js';
+
+export function createUi(config, dom, settings) {
+  const W = config.weapon;
+  dom.weaponName.textContent = W.name;
+  dom.ammoMax.textContent = `/${W.magazine}`;
+
+  // 효과 켜기/끄기 버튼
+  for (const btn of dom.toggles) {
+    const key = btn.dataset.key;
+    const paint = () => {
+      btn.classList.toggle('on', settings[key]);
+      btn.setAttribute('aria-pressed', String(settings[key]));
+    };
+    btn.addEventListener('click', () => {
+      settings[key] = !settings[key];
+      paint();
+    });
+    paint();
+  }
+
+  let shownAmmo = -1;
+  let shownState = '';
+  let shownBar = -1;
+  let shownGap = -1;
+  let fpsFrames = 0;
+  let fpsTime = 0;
+  let fps = 0;
+  const a = { x: 0, y: 0 };
+  const b = { x: 0, y: 0 };
+
+  return {
+    get fps() { return fps; },
+
+    // 화면을 그릴 때마다 호출.
+    // cross: { x, z, dist, screenX, screenY, useScreen } — 조준점이 놓일 곳
+    frame(dt, world, followCam, cross) {
+      const w = world.weapon;
+
+      // 탄수
+      if (w.ammo !== shownAmmo) {
+        shownAmmo = w.ammo;
+        dom.ammoNow.textContent = String(w.ammo);
+      }
+      // 재장전 표시
+      const state = w.reloading ? 'reloading' : w.ammo === 0 ? 'empty' : '';
+      if (state !== shownState) {
+        shownState = state;
+        dom.hud.classList.toggle('reloading', state === 'reloading');
+        dom.hud.classList.toggle('empty', state === 'empty');
+        dom.reloadText.textContent = state === 'reloading' ? '재장전 중' : state === 'empty' ? '탄 없음 · 재장전' : '';
+        dom.reloadBtn.classList.toggle('need', state === 'empty');
+      }
+      if (state === 'reloading') {
+        const pct = Math.round(reloadProgress(w) * 100);
+        if (pct !== shownBar) {
+          shownBar = pct;
+          dom.reloadBar.style.width = `${pct}%`;
+        }
+      } else if (shownBar !== 0) {
+        shownBar = 0;
+        dom.reloadBar.style.width = '0%';
+      }
+
+      // 조준점: 지금 퍼짐만큼 벌어진다(조준한 거리에서 탄이 흩어지는 폭을 화면 픽셀로 환산).
+      const y = config.player.muzzleHeight;
+      followCam.worldToScreen(cross.x, y, cross.z, a);
+      const side = Math.tan(w.spread) * Math.max(0.5, cross.dist);
+      // 조준 방향에 수직인 쪽으로 side만큼 떨어진 점
+      const ax = Math.cos(world.player.aim);
+      const az = Math.sin(world.player.aim);
+      followCam.worldToScreen(cross.x - az * side, y, cross.z + ax * side, b);
+      const gap = Math.max(4, Math.round(Math.hypot(b.x - a.x, b.y - a.y)));
+      const sx = cross.useScreen ? cross.screenX : a.x;
+      const sy = cross.useScreen ? cross.screenY : a.y;
+      dom.crosshair.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+      if (gap !== shownGap) {
+        shownGap = gap;
+        dom.crosshair.style.setProperty('--gap', `${gap}px`);
+      }
+
+      // 초당 프레임(0.5초마다 갱신)
+      fpsFrames += 1;
+      fpsTime += dt;
+      if (fpsTime >= 0.5) {
+        fps = Math.round(fpsFrames / fpsTime);
+        dom.fps.textContent = `${fps} FPS`;
+        fpsFrames = 0;
+        fpsTime = 0;
+      }
+    },
+  };
+}

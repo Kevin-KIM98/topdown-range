@@ -1,37 +1,153 @@
-// 환경 구성 확인용 최소 장면: 바닥 격자와 임시 사수만 그린다.
-// 1단계 구현에서 js/sim, js/render, js/input.js, js/ui.js로 나눈다.
-import * as THREE from 'three';
+// 진입점: 규칙(js/sim)과 화면(js/render)을 연결하고 게임 루프를 돌린다.
+// 규칙은 고정 타임스텝(1/60초)으로 진행하고, 화면은 브라우저 주사율에 맞춰 따로 그린다.
 import { CONFIG } from './config.js';
+import { createWorld, createInput as createSimInput, stepWorld, aimLine } from './sim/world.js';
+import { createScene } from './render/scene.js';
+import { FollowCamera } from './render/camera.js';
+import { createShooter } from './render/shooter.js';
+import { createTargetsView } from './render/targets.js';
+import { createEffects } from './render/effects.js';
+import { createImpacts } from './render/impacts.js';
+import { createDamageNumbers } from './render/damage-numbers.js';
+import { createInput } from './input.js';
+import { createUi } from './ui.js';
 
-const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const $ = (id) => document.getElementById(id);
+const canvas = $('view');
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1b1d21);
+const { renderer, scene } = createScene(canvas, CONFIG);
+const followCam = new FollowCamera(CONFIG);
+const world = createWorld(CONFIG);
+const { player, targets } = world;
+const shooter = createShooter(CONFIG);
+scene.add(shooter.group);
+const targetsView = createTargetsView(CONFIG, targets, scene);
+const effects = createEffects(CONFIG, scene);
+const impacts = createImpacts(CONFIG, scene, targets.solids);
+const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
 
-const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-camera.position.set(0, 14, 0.01);
-camera.lookAt(0, 0, 0);
+// 효과 켜기/끄기(기획서 5번)
+const settings = { tracer: true, laser: true, shake: true };
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x30343a, 1.2));
-scene.add(new THREE.GridHelper(40, 40, 0x4a5058, 0x2c3036));
-
-const shooter = new THREE.Mesh(
-  new THREE.CapsuleGeometry(CONFIG.player.radius, 0.9, 4, 12),
-  new THREE.MeshStandardMaterial({ color: 0x6b5a45 }),
-);
-shooter.position.y = 0.8;
-scene.add(shooter);
+const input = createInput(CONFIG, {
+  touch: $('touch'),
+  zoneMove: $('zone-move'),
+  zoneAim: $('zone-aim'),
+  stickMove: $('stick-move'),
+  stickAim: $('stick-aim'),
+  reload: $('btn-reload'),
+});
+const simInput = createSimInput();
+const ui = createUi(CONFIG, {
+  hud: $('hud'),
+  weaponName: $('weapon-name'),
+  ammoNow: $('ammo-now'),
+  ammoMax: $('ammo-max'),
+  reloadText: $('reload-text'),
+  reloadBar: $('reload-bar'),
+  reloadBtn: $('btn-reload'),
+  crosshair: $('crosshair'),
+  fps: $('fps'),
+  toggles: document.querySelectorAll('#settings .toggle'),
+}, settings);
+const cross = { x: 0, z: 0, dist: 1, screenX: 0, screenY: 0, useScreen: false };
 
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  followCam.resize(w, h);
 }
 window.addEventListener('resize', resize);
 resize();
 
-renderer.setAnimationLoop(() => renderer.render(scene, camera));
+// 규칙 쪽에서 일어난 일을 효과로 바꾼다.
+function handleEvents() {
+  const ev = world.events;
+  const aimX = Math.cos(player.aim);
+  const aimZ = Math.sin(player.aim);
+  for (let i = 0; i < ev.count; i++) {
+    const e = ev.items[i];
+    switch (e.type) {
+      case 'shot':
+        effects.onShot(e, aimX, aimZ, settings);
+        if (e.hit) impacts.onHit(e);
+        followCam.addShake(CONFIG.camera.shakePerShot);
+        followCam.addKick(aimX, aimZ, CONFIG.camera.kickPerShot);
+        break;
+      case 'crateHit':
+        impacts.onCrateHit(e);
+        targetsView.punchCrate(e.index);
+        break;
+      case 'crateBreak':
+        impacts.onCrateBreak(e);
+        followCam.addShake(CONFIG.camera.shakeOnBreak);
+        break;
+      case 'boardHit':
+        damageNumbers.spawn(e.x, e.y, e.z, e.damage, e.hp <= 0);
+        targetsView.punchBoard(e.index);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+const laserEnd = { x: 0, z: 0, dist: 0, hit: false };
+const STEP = CONFIG.sim.step;
+let last = performance.now();
+let acc = 0;
+
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  acc += dt;
+
+  let steps = 0;
+  while (acc >= STEP && steps < CONFIG.sim.maxStepsPerFrame) {
+    input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight);
+    stepWorld(world, simInput, STEP);
+    handleEvents();
+    effects.step(STEP);
+    impacts.step(STEP);
+    acc -= STEP;
+    steps += 1;
+  }
+  if (steps === CONFIG.sim.maxStepsPerFrame) acc = 0; // 너무 밀렸으면 따라잡기를 포기
+
+  // 스텝 사이를 부드럽게 이어 그린다.
+  const a = acc / STEP;
+  const px = player.prevX + (player.x - player.prevX) * a;
+  const pz = player.prevZ + (player.z - player.prevZ) * a;
+  const aimX = Math.cos(player.aim);
+  const aimZ = Math.sin(player.aim);
+  shooter.update(px, pz, player.aim, effects.recoil);
+  targetsView.update(dt);
+  aimLine(world, laserEnd);
+  const mf = CONFIG.player.muzzleForward - effects.recoil;
+  effects.frame(px + aimX * mf, pz + aimZ * mf, aimX, aimZ, laserEnd.dist, laserEnd.hit, settings);
+  impacts.frame();
+  followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
+  damageNumbers.frame(dt, followCam);
+
+  // 조준점 위치: PC는 마우스가 가리키는 곳, 폰은 조준선이 닿는 곳
+  if (input.mode === 'mouse' && input.mouse.seen) {
+    cross.x = input.mouseGround.x;
+    cross.z = input.mouseGround.z;
+    cross.dist = Math.hypot(cross.x - px, cross.z - pz);
+    cross.screenX = input.mouse.x;
+    cross.screenY = input.mouse.y;
+    cross.useScreen = true;
+  } else {
+    cross.x = laserEnd.x;
+    cross.z = laserEnd.z;
+    cross.dist = laserEnd.dist + CONFIG.player.muzzleForward;
+    cross.useScreen = false;
+  }
+  ui.frame(dt, world, followCam, cross);
+  renderer.render(scene, followCam.camera);
+}
+renderer.setAnimationLoop(frame);
+
+// 자동 확인용(완료 기준 점검 스크립트가 읽는다)
+window.__range = { config: CONFIG, world, renderer, scene, followCam, input, effects, impacts, targetsView, damageNumbers, settings, ui, frame };

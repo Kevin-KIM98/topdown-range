@@ -2,8 +2,9 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>topdown-range</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/main.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.js" } }
@@ -11,7 +12,35 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="status">환경 구성 확인용 화면</div>
+<div id="dmg-layer"></div>
+
+<!-- 폰용 조작: 왼쪽 스틱(이동), 오른쪽 스틱(조준·사격), 재장전 버튼 -->
+<div id="touch" class="hidden">
+  <div class="zone" id="zone-move"></div>
+  <div class="zone" id="zone-aim"></div>
+  <div class="stick" id="stick-move"><div class="knob"></div></div>
+  <div class="stick" id="stick-aim"><div class="knob"></div></div>
+  <button id="btn-reload" type="button">재장전</button>
+</div>
+
+<!-- 조준점: 퍼짐 크기에 따라 벌어진다 -->
+<div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+
+<!-- 왼쪽 아래: 무기 이름, 남은 탄수/탄창, 재장전 표시 -->
+<div id="hud">
+  <div id="weapon-name"></div>
+  <div id="ammo"><span id="ammo-now">30</span><span id="ammo-max">/30</span></div>
+  <div id="reload-state"><span id="reload-text"></span><div class="bar"><i id="reload-bar"></i></div></div>
+</div>
+
+<!-- 오른쪽 위: 초당 프레임, 효과 켜기/끄기 -->
+<div id="settings">
+  <span id="fps">-- FPS</span>
+  <button class="toggle" type="button" data-key="tracer">궤적</button>
+  <button class="toggle" type="button" data-key="laser">레이저</button>
+  <button class="toggle" type="button" data-key="shake">흔들림</button>
+</div>
+
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

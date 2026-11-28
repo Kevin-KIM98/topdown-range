@@ -1,0 +1,129 @@
+// 표적 규칙: 상자 내구도·재생성, 표적판 쓰러짐·복귀, 방벽·벽(파괴 안 됨).
+// 모든 표적은 위에서 본 사각형(solid)으로 판정한다.
+
+function makeSolid(id, kind, material, x, z, halfX, halfZ, height, index) {
+  return {
+    id,
+    kind, // crate | board | barrier | wall
+    material, // wood | board | plastic | concrete
+    index, // 같은 종류 안에서의 번호
+    x, z,
+    minX: x - halfX,
+    maxX: x + halfX,
+    minZ: z - halfZ,
+    maxZ: z + halfZ,
+    height,
+    active: true, // false면 탄도·충돌에서 빠진다
+    blocksPlayer: true,
+  };
+}
+
+export function createTargets(config) {
+  const T = config.targets;
+  const A = config.arena;
+  const t = {
+    cfg: T,
+    solids: [],
+    crates: [],
+    boards: [],
+    barriers: [],
+    walls: [],
+    crateRespawnLeft: -1, // 0 이상이면 재생성 대기 중
+  };
+  let id = 0;
+  const add = (solid) => { t.solids.push(solid); return solid; };
+
+  T.layout.crates.forEach((c, i) => {
+    const h = T.crate.size / 2;
+    const solid = add(makeSolid(id++, 'crate', 'wood', c.x, -c.line, h, h, T.crate.height, i));
+    t.crates.push({ index: i, x: c.x, z: -c.line, line: c.line, hp: T.crateHp, alive: true, solid });
+  });
+  T.layout.boards.forEach((b, i) => {
+    const solid = add(makeSolid(id++, 'board', 'board', b.x, -b.line, T.board.width / 2, T.board.depth / 2, T.board.height, i));
+    t.boards.push({ index: i, x: b.x, z: -b.line, line: b.line, hp: T.boardHp, down: false, downLeft: 0, solid });
+  });
+  T.layout.barriers.forEach((b, i) => {
+    const solid = add(makeSolid(id++, 'barrier', 'plastic', b.x, -b.line, T.barrier.width / 2, T.barrier.depth / 2, T.barrier.height, i));
+    t.barriers.push({ index: i, x: b.x, z: -b.line, line: b.line, solid });
+  });
+
+  // 콘크리트 벽 4면(사격장 경계). 안쪽 면이 arena 수치와 맞는다.
+  const th = A.wallThickness;
+  const midZ = (A.back + A.front) / 2;
+  const lenZ = (A.front - A.back) / 2 + th;
+  const walls = [
+    { x: -(A.halfWidth + th / 2), z: midZ, hx: th / 2, hz: lenZ, h: A.wallHeight }, // 왼쪽
+    { x: A.halfWidth + th / 2, z: midZ, hx: th / 2, hz: lenZ, h: A.wallHeight }, // 오른쪽
+    { x: 0, z: A.back - th / 2, hx: A.halfWidth + th, hz: th / 2, h: A.wallHeight }, // 표적 너머
+    { x: 0, z: A.front + th / 2, hx: A.halfWidth + th, hz: th / 2, h: A.frontWallHeight }, // 사수 뒤
+  ];
+  walls.forEach((w, i) => {
+    const solid = add(makeSolid(id++, 'wall', 'concrete', w.x, w.z, w.hx, w.hz, w.h, i));
+    t.walls.push({ index: i, x: w.x, z: w.z, halfX: w.hx, halfZ: w.hz, height: w.h, solid });
+  });
+  return t;
+}
+
+// 탄이 solid에 맞았을 때 내구도를 깎고 일어난 일을 events에 적는다.
+// (x,y,z)=명중점, (nx,nz)=맞은 면 방향 — 효과 쪽에서 쓰도록 그대로 넘긴다.
+export function hitSolid(t, solid, damage, events, x, y, z, nx, nz) {
+  if (solid.kind === 'crate') {
+    const c = t.crates[solid.index];
+    if (!c.alive) return;
+    c.hp = Math.max(0, c.hp - damage);
+    const e = events.push('crateHit');
+    e.index = c.index; e.hp = c.hp; e.damage = damage;
+    e.x = x; e.y = y; e.z = z; e.nx = nx; e.nz = nz;
+    if (c.hp <= 0) {
+      c.alive = false;
+      solid.active = false;
+      const b = events.push('crateBreak');
+      b.index = c.index; b.x = c.x; b.y = t.cfg.crate.height / 2; b.z = c.z; b.nx = nx; b.nz = nz;
+      if (t.crates.every((k) => !k.alive)) t.crateRespawnLeft = t.cfg.crateRespawn;
+    }
+  } else if (solid.kind === 'board') {
+    const b = t.boards[solid.index];
+    if (b.down) return;
+    b.hp = Math.max(0, b.hp - damage);
+    const e = events.push('boardHit');
+    e.index = b.index; e.hp = b.hp; e.damage = damage;
+    e.x = x; e.y = y; e.z = z; e.nx = nx; e.nz = nz;
+    if (b.hp <= 0) {
+      b.down = true;
+      b.downLeft = t.cfg.boardRecover;
+      solid.active = false; // 쓰러져 있는 동안은 맞지 않는다
+      const d = events.push('boardDown');
+      d.index = b.index; d.x = b.x; d.z = b.z;
+    }
+  }
+  // 방벽·벽은 파괴되지 않는다(탄흔과 명중 효과만 남는다).
+}
+
+export function stepTargets(t, dt, events) {
+  // 상자: 전부 부서진 뒤 정해진 시간이 지나면 한꺼번에 다시 채운다.
+  if (t.crateRespawnLeft >= 0) {
+    t.crateRespawnLeft -= dt;
+    if (t.crateRespawnLeft <= 1e-9) {
+      t.crateRespawnLeft = -1;
+      for (const c of t.crates) {
+        c.hp = t.cfg.crateHp;
+        c.alive = true;
+        c.solid.active = true;
+      }
+      events.push('cratesRespawn');
+    }
+  }
+  // 표적판: 쓰러진 뒤 정해진 시간이 지나면 다시 선다.
+  for (const b of t.boards) {
+    if (!b.down) continue;
+    b.downLeft -= dt;
+    if (b.downLeft <= 1e-9) {
+      b.down = false;
+      b.downLeft = 0;
+      b.hp = t.cfg.boardHp;
+      b.solid.active = true;
+      const e = events.push('boardUp');
+      e.index = b.index; e.x = b.x; e.z = b.z;
+    }
+  }
+}

@@ -152,6 +152,10 @@ export function createTargetsView(config, targets, scene) {
 
   return {
     update,
+    crateMesh,
+    boardMesh,
+    barrierMesh,
+    wallMesh,
     punchCrate(i) { cratePunch[i] = 0.07; },
     punchBoard(i) { boardPunch[i] = 0.16; },
   };

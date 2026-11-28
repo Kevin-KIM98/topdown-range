@@ -150,4 +150,4 @@ function frame(now) {
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다)
-window.__range = { config: CONFIG, world, renderer, followCam, input, effects, impacts, damageNumbers, settings, ui, frame };
+window.__range = { config: CONFIG, world, renderer, scene, followCam, input, effects, impacts, targetsView, damageNumbers, settings, ui, frame };

@@ -203,8 +203,11 @@ export function createImpacts(config, scene, solids) {
     debris,
     get particlesLive() { return particlesLive; },
     get particlesUsed() { return pRing.used; },
+    get particleCursor() { return pRing.cursor; }, // 다음에 쓸 칸(점검용)
     get decalCount() { return decalRing.used; },
     decalMesh,
+    debrisMesh,
+    particleMesh,
 
     // 탄이 무언가에 맞았을 때(재질별 효과). e는 발사 사건.
     onHit(e) {

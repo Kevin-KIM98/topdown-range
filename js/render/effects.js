@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BodyPool } from '../sim/bodies.js';
 import { Ring } from '../sim/pool.js';
-import { composeInto, hideInstance, mergeColored } from './util.js';
+import { composeInto, hideInstance, mergeColored, syncBodies } from './util.js';
 
 const smooth = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -146,21 +146,6 @@ export function createEffects(config, scene) {
     );
   }
 
-  function syncBodies(pool, mesh) {
-    if (!pool.dirty) return;
-    const m = mesh.instanceMatrix.array;
-    const n = pool.used;
-    for (let i = 0; i < n; i++) {
-      const p = i * 3, q = i * 4;
-      composeInto(m, i, pool.pos[p], pool.pos[p + 1], pool.pos[p + 2],
-        pool.quat[q], pool.quat[q + 1], pool.quat[q + 2], pool.quat[q + 3],
-        pool.size[p], pool.size[p + 1], pool.size[p + 2]);
-    }
-    mesh.count = n;
-    mesh.instanceMatrix.needsUpdate = true;
-    pool.dirty = false;
-  }
-
   // ── 레이저 조준선: 총구에서 조준 방향으로 붉은 선 + 닿은 곳의 점 ─────────────
   const laser = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0), // 한쪽 끝이 원점
@@ -218,7 +203,5 @@ export function createEffects(config, scene) {
         laserDot.position.set(mx + aimX * dist, y, mz + aimZ * dist);
       }
     },
-
-    syncBodies,
   };
 }

@@ -1,0 +1,273 @@
+// 명중·파괴 효과: 판자 파편(물리), 탄흔, 재질별 입자(나무 조각·먼지·불꽃·플라스틱 파편).
+// 종류별 InstancedMesh 하나씩, 개수 상한을 넘으면 오래된 것부터 재사용한다(기획서 7번).
+import * as THREE from 'three';
+import { BodyPool } from '../sim/bodies.js';
+import { Ring } from '../sim/pool.js';
+import { composeInto, hideInstance, canvasTexture, syncBodies } from './util.js';
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+export function createImpacts(config, scene, solids) {
+  const FX = config.effects;
+  const L = config.limits;
+  const A = config.arena;
+  const color = new THREE.Color();
+
+  // ── 판자 파편 ────────────────────────────────────────────────
+  const debris = new BodyPool(L.debris, {
+    ...config.physics,
+    bounds: { minX: -A.halfWidth + 0.08, maxX: A.halfWidth - 0.08, minZ: A.back + 0.08, maxZ: A.front - 0.08 },
+  });
+  const debrisMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ roughness: 0.85 }),
+    debris.capacity,
+  );
+  debrisMesh.count = 0;
+  debrisMesh.frustumCulled = false;
+  debrisMesh.castShadow = true;
+  debrisMesh.setColorAt(0, color.setRGB(1, 1, 1)); // 인스턴스 색 칸을 미리 만든다
+  scene.add(debrisMesh);
+
+  function plank(x, y, z, vx, vy, vz, len, width) {
+    const i = debris.spawn(x, y, z, vx, vy, vz, len, 0.035, width, rand(-14, 14), rand(-14, 14), rand(-14, 14));
+    const k = rand(0.75, 1.1); // 판자마다 색이 조금씩 다르게
+    debrisMesh.setColorAt(i, color.setRGB(0.69 * k, 0.48 * k, 0.26 * k));
+    debrisMesh.instanceColor.needsUpdate = true;
+  }
+
+  // ── 탄흔 ─────────────────────────────────────────────────────
+  const decalRing = new Ring(L.decals);
+  const decalMesh = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({
+      map: canvasTexture(64, 64, (ctx, w, h) => {
+        // 가운데가 진하고 가장자리가 깨진 구멍 모양(색은 인스턴스 색으로 입힌다)
+        const g = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.35, 'rgba(255,255,255,0.95)');
+        g.addColorStop(0.6, 'rgba(255,255,255,0.45)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 7; i++) { // 금 간 자국
+          const a = (i / 7) * Math.PI * 2 + (i % 2) * 0.4;
+          ctx.beginPath();
+          ctx.moveTo(w / 2 + Math.cos(a) * 8, h / 2 + Math.sin(a) * 8);
+          ctx.lineTo(w / 2 + Math.cos(a + 0.2) * (18 + (i % 3) * 5), h / 2 + Math.sin(a + 0.2) * (18 + (i % 3) * 5));
+          ctx.stroke();
+        }
+      }),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      toneMapped: false,
+    }),
+    L.decals,
+  );
+  decalMesh.count = 0;
+  decalMesh.frustumCulled = false;
+  decalMesh.renderOrder = 2;
+  decalMesh.setColorAt(0, color.setRGB(0, 0, 0));
+  scene.add(decalMesh);
+
+  function addDecal(e, r, g, b) {
+    const size = FX.decalSize * rand(0.8, 1.3);
+    const half = size / 2;
+    let x = e.x, y = e.y, z = e.z;
+    // 탄흔이 면 밖으로 삐져나오지 않게 맞은 면 안쪽으로 넣는다.
+    const s = solids[e.index];
+    if (s) {
+      y = Math.max(half, Math.min(s.height - half, y));
+      if (e.nz !== 0) x = Math.max(s.minX + half, Math.min(s.maxX - half, x));
+      else z = Math.max(s.minZ + half, Math.min(s.maxZ - half, z));
+    }
+    const yaw = Math.atan2(e.nx, e.nz); // 판의 앞면(+z)을 맞은 면 방향으로
+    const roll = Math.random() * Math.PI * 2;
+    const sy = Math.sin(yaw / 2), cy = Math.cos(yaw / 2);
+    const sr = Math.sin(roll / 2), cr = Math.cos(roll / 2);
+    const i = decalRing.next();
+    composeInto(decalMesh.instanceMatrix.array, i,
+      x + e.nx * 0.012, y, z + e.nz * 0.012,
+      sy * sr, sy * cr, cy * sr, cy * cr,
+      size, size, 1);
+    decalMesh.setColorAt(i, color.setRGB(r, g, b));
+    decalMesh.count = decalRing.used;
+    decalMesh.instanceMatrix.needsUpdate = true;
+    decalMesh.instanceColor.needsUpdate = true;
+  }
+
+  // ── 입자 ─────────────────────────────────────────────────────
+  const N = L.particles;
+  const pRing = new Ring(N);
+  const P = {
+    pos: new Float32Array(N * 3),
+    vel: new Float32Array(N * 3),
+    age: new Float32Array(N),
+    life: new Float32Array(N), // 0 = 꺼짐
+    size0: new Float32Array(N),
+    size1: new Float32Array(N),
+    grav: new Float32Array(N),
+    drag: new Float32Array(N),
+    stretch: new Uint8Array(N), // 1이면 진행 방향으로 길게(불꽃)
+  };
+  let particlesLive = 0;
+  const particleMesh = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(0.5, 0),
+    new THREE.MeshLambertMaterial(), // 조명을 받아 덩어리감이 보이게
+    N,
+  );
+  particleMesh.frustumCulled = false;
+  for (let i = 0; i < N; i++) {
+    hideInstance(particleMesh.instanceMatrix.array, i);
+    particleMesh.setColorAt(i, color.setRGB(1, 1, 1));
+  }
+  scene.add(particleMesh);
+
+  // n개를 (x,y,z)에서 (dx,dy,dz) 방향 중심으로 흩뿌린다. cone이 클수록 넓게 퍼진다.
+  function emit(n, x, y, z, dx, dy, dz, cone, speedMin, speedMax, lifeMin, lifeMax, size0, size1, grav, drag, r, g, b, stretch) {
+    for (let k = 0; k < n; k++) {
+      const i = pRing.next();
+      if (P.life[i] <= 0) particlesLive += 1;
+      let vx = dx + rand(-cone, cone);
+      let vy = dy + rand(-cone, cone);
+      let vz = dz + rand(-cone, cone);
+      const inv = rand(speedMin, speedMax) / (Math.hypot(vx, vy, vz) || 1);
+      vx *= inv; vy *= inv; vz *= inv;
+      const p = i * 3;
+      P.pos[p] = x; P.pos[p + 1] = y; P.pos[p + 2] = z;
+      P.vel[p] = vx; P.vel[p + 1] = vy; P.vel[p + 2] = vz;
+      P.age[i] = 0;
+      P.life[i] = rand(lifeMin, lifeMax);
+      const sv = rand(0.75, 1.25);
+      P.size0[i] = size0 * sv;
+      P.size1[i] = size1 * sv;
+      P.grav[i] = grav;
+      P.drag[i] = drag;
+      P.stretch[i] = stretch ? 1 : 0;
+      const cv = rand(0.8, 1.1);
+      particleMesh.setColorAt(i, color.setRGB(r * cv, g * cv, b * cv));
+    }
+    particleMesh.instanceColor.needsUpdate = true;
+  }
+
+  function stepParticles(dt) {
+    if (particlesLive === 0) return;
+    const m = particleMesh.instanceMatrix.array;
+    const n = pRing.used;
+    for (let i = 0; i < n; i++) {
+      if (P.life[i] <= 0) continue;
+      P.age[i] += dt;
+      const t = P.age[i] / P.life[i];
+      if (t >= 1) {
+        P.life[i] = 0;
+        particlesLive -= 1;
+        hideInstance(m, i);
+        continue;
+      }
+      const p = i * 3;
+      const k = Math.exp(-P.drag[i] * dt);
+      P.vel[p + 1] -= P.grav[i] * dt;
+      P.vel[p] *= k; P.vel[p + 1] *= k; P.vel[p + 2] *= k;
+      P.pos[p] += P.vel[p] * dt;
+      P.pos[p + 1] += P.vel[p + 1] * dt;
+      P.pos[p + 2] += P.vel[p + 2] * dt;
+      if (P.pos[p + 1] < 0.02) { // 바닥에서 한 번 튀고 구른다
+        P.pos[p + 1] = 0.02;
+        P.vel[p + 1] = Math.abs(P.vel[p + 1]) * 0.3;
+        P.vel[p] *= 0.6; P.vel[p + 2] *= 0.6;
+      }
+      // 크기: 처음→끝 크기로 변하다가 마지막 30%에서 줄어들며 사라진다.
+      let s = P.size0[i] + (P.size1[i] - P.size0[i]) * t;
+      if (t > 0.7) s *= (1 - t) / 0.3;
+      if (P.stretch[i]) {
+        const vx = P.vel[p], vy = P.vel[p + 1], vz = P.vel[p + 2];
+        const sp = Math.hypot(vx, vy, vz) || 1;
+        const ux = vx / sp, uy = vy / sp, uz = vz / sp;
+        let qx = 0, qy = -uz, qz = uy, qw = 1 + ux;
+        if (qw < 1e-6) { qy = 1; qz = 0; qw = 0; }
+        const inv = 1 / Math.hypot(qx, qy, qz, qw);
+        composeInto(m, i, P.pos[p], P.pos[p + 1], P.pos[p + 2], qx * inv, qy * inv, qz * inv, qw * inv, s * (1 + sp * 0.9), s, s);
+      } else {
+        composeInto(m, i, P.pos[p], P.pos[p + 1], P.pos[p + 2], 0, 0, 0, 1, s, s, s);
+      }
+    }
+    particleMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  return {
+    debris,
+    get particlesLive() { return particlesLive; },
+    get particlesUsed() { return pRing.used; },
+    get decalCount() { return decalRing.used; },
+    decalMesh,
+
+    // 탄이 무언가에 맞았을 때(재질별 효과). e는 발사 사건.
+    onHit(e) {
+      const { x, y, z, nx, nz } = e;
+      const px = x + nx * 0.03;
+      const pz = z + nz * 0.03;
+      if (e.material === 'wood') {
+        // 나무 조각 + 먼지 (판자 파편은 onCrateHit에서)
+        emit(7, px, y, pz, nx, 0.5, nz, 0.8, 2, 5, 0.35, 0.7, 0.055, 0.04, 12, 1, 0.74, 0.54, 0.31, false);
+        emit(3, px, y, pz, nx, 0.4, nz, 0.6, 0.5, 1.5, 0.4, 0.7, 0.08, 0.24, -0.5, 3, 0.55, 0.46, 0.35, false);
+      } else if (e.material === 'plastic') {
+        // 작은 파편 + 검은 탄흔
+        emit(6, px, y, pz, nx, 0.5, nz, 0.7, 2.5, 6, 0.3, 0.6, 0.05, 0.035, 12, 0.8, 0.96, 0.47, 0.1, false);
+        addDecal(e, 0.02, 0.02, 0.02);
+      } else if (e.material === 'concrete') {
+        // 불꽃 + 회색 먼지 + 탄흔
+        emit(7, px, y, pz, nx, 0.35, nz, 0.75, 5, 11, 0.08, 0.2, 0.04, 0.025, 6, 1, 2.2, 1.7, 0.7, true);
+        emit(5, px, y, pz, nx, 0.5, nz, 0.6, 0.6, 2, 0.5, 0.9, 0.09, 0.3, -0.4, 3, 0.56, 0.56, 0.57, false);
+        addDecal(e, 0.2, 0.2, 0.21);
+      } else if (e.material === 'board') {
+        emit(4, px, y, pz, nx, 0.4, nz, 0.7, 1.5, 4, 0.3, 0.5, 0.04, 0.03, 10, 1, 0.92, 0.9, 0.82, false);
+      }
+    },
+
+    // 상자가 맞을 때마다 판자 조각이 떨어진다.
+    onCrateHit(e) {
+      for (let k = 0; k < FX.debrisPerHit; k++) {
+        plank(
+          e.x + e.nx * 0.05, e.y, e.z + e.nz * 0.05,
+          e.nx * rand(1.2, 3.2) + rand(-1.4, 1.4), rand(1.8, 4), e.nz * rand(1.2, 3.2) + rand(-1.4, 1.4),
+          rand(0.2, 0.38), rand(0.06, 0.11),
+        );
+      }
+    },
+
+    // 내구도 0: 상자가 완전히 부서져 판자가 사방으로 흩어진다.
+    onCrateBreak(e) {
+      const half = config.targets.crate.size / 2;
+      const h = config.targets.crate.height;
+      for (let k = 0; k < FX.debrisOnBreak; k++) {
+        const ox = rand(-half, half);
+        const oz = rand(-half, half);
+        const oy = rand(0.1, h);
+        const d = Math.hypot(ox, oz) || 1;
+        const out = rand(1.5, 4.5);
+        // 바깥으로 터지되, 탄이 날아온 반대쪽(맞은 면의 안쪽)으로 조금 더 밀린다.
+        plank(
+          e.x + ox, oy, e.z + oz,
+          (ox / d) * out - e.nx * rand(0.5, 2.5), rand(2.5, 6.5), (oz / d) * out - e.nz * rand(0.5, 2.5),
+          rand(0.35, 0.8), rand(0.1, 0.18),
+        );
+      }
+      emit(22, e.x, h * 0.5, e.z, 0, 0.8, 0, 1.2, 2, 6.5, 0.4, 0.9, 0.07, 0.045, 12, 1, 0.74, 0.54, 0.31, false);
+      emit(12, e.x, h * 0.4, e.z, 0, 0.6, 0, 1.0, 0.8, 2.6, 0.6, 1.1, 0.14, 0.46, -0.3, 2.5, 0.55, 0.46, 0.35, false);
+    },
+
+    step(dt) {
+      debris.step(dt);
+      stepParticles(dt);
+    },
+
+    frame() {
+      syncBodies(debris, debrisMesh);
+    },
+  };
+}

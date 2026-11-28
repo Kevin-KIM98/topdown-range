@@ -33,6 +33,22 @@ export function hideInstance(arr, i) {
   arr[o + 15] = 1;
 }
 
+// 물리 풀(BodyPool)의 조각들을 InstancedMesh에 옮겨 적는다. 바뀐 게 없으면 아무것도 하지 않는다.
+export function syncBodies(pool, mesh) {
+  if (!pool.dirty) return;
+  const m = mesh.instanceMatrix.array;
+  const n = pool.used;
+  for (let i = 0; i < n; i++) {
+    const p = i * 3, q = i * 4;
+    composeInto(m, i, pool.pos[p], pool.pos[p + 1], pool.pos[p + 2],
+      pool.quat[q], pool.quat[q + 1], pool.quat[q + 2], pool.quat[q + 3],
+      pool.size[p], pool.size[p + 1], pool.size[p + 2]);
+  }
+  mesh.count = n;
+  mesh.instanceMatrix.needsUpdate = true;
+  pool.dirty = false;
+}
+
 // 여러 도형을 색을 입혀 하나로 합친다 → 한 번에 그려진다.
 // parts: [{ geometry, color(16진수), matrix(선택) }]
 export function mergeColored(parts) {

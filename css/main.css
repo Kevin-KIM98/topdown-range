@@ -19,6 +19,19 @@ html, body {
 
 .hidden { display: none !important; }
 
+/* ── 표적판 데미지 숫자 ──────────────────── */
+#dmg-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.dmg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 800 20px/1 system-ui, sans-serif;
+  color: #ffe27a;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+  will-change: transform, opacity;
+}
+.dmg.strong { color: #ff7a4d; font-size: 26px; }
+
 /* ── 폰용 조작 ───────────────────────────── */
 #touch { position: fixed; inset: 0; pointer-events: none; }
 

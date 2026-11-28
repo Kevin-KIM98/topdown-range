@@ -19,6 +19,8 @@ export class FollowCamera {
     this.kickZ = 0;
     this.width = 1;
     this.height = 1;
+    this.viewHalf = 1;
+    this.arenaHalf = config.arena.halfWidth + config.arena.wallThickness; // 벽 바깥 면까지
     // 방향은 고정(회전하지 않음): 한 번만 맞춘다.
     this.camera.position.copy(this.offsetDir);
     this.camera.lookAt(0, 0, 0);
@@ -33,6 +35,7 @@ export class FollowCamera {
     // 세로 화면에서는 좌우가, 가로 화면에서는 위아래가 최소한 보이도록 거리를 정한다.
     const t = Math.tan((this.cfg.fov * Math.PI) / 360);
     this.dist = Math.max(this.cfg.minHalfWidth / (t * cam.aspect), this.cfg.minHalfHeight / t);
+    this.viewHalf = this.dist * t * cam.aspect; // 화면 가운데 높이에서 좌우로 보이는 거리(m)
   }
 
   addShake(amount) {
@@ -47,8 +50,11 @@ export class FollowCamera {
 
   update(dt, px, pz, aimX, aimZ, shakeOn) {
     const c = this.cfg;
-    const tx = px + aimX * c.lead;
+    let tx = px + aimX * c.lead;
     const tz = pz + aimZ * c.lead;
+    // 좌우 벽 바깥의 빈 공간이 화면을 차지하지 않게, 벽 근처에서는 카메라가 멈춘다.
+    const limit = Math.max(0, this.arenaHalf - this.viewHalf);
+    tx = Math.max(-limit, Math.min(limit, tx));
     if (!this.started) {
       this.target.set(tx, 0, tz);
       this.started = true;

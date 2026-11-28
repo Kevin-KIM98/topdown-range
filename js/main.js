@@ -7,6 +7,8 @@ import { FollowCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
 import { createTargetsView } from './render/targets.js';
 import { createEffects } from './render/effects.js';
+import { createImpacts } from './render/impacts.js';
+import { createDamageNumbers } from './render/damage-numbers.js';
 import { createInput } from './input.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +22,8 @@ const shooter = createShooter(CONFIG);
 scene.add(shooter.group);
 const targetsView = createTargetsView(CONFIG, targets, scene);
 const effects = createEffects(CONFIG, scene);
+const impacts = createImpacts(CONFIG, scene, targets.solids);
+const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
 
 // 효과 켜기/끄기(기획서 5번)
 const settings = { tracer: true, laser: true, shake: true };
@@ -50,10 +54,27 @@ function handleEvents() {
   const aimZ = Math.sin(player.aim);
   for (let i = 0; i < ev.count; i++) {
     const e = ev.items[i];
-    if (e.type === 'shot') {
-      effects.onShot(e, aimX, aimZ, settings);
-      followCam.addShake(CONFIG.camera.shakePerShot);
-      followCam.addKick(aimX, aimZ, CONFIG.camera.kickPerShot);
+    switch (e.type) {
+      case 'shot':
+        effects.onShot(e, aimX, aimZ, settings);
+        if (e.hit) impacts.onHit(e);
+        followCam.addShake(CONFIG.camera.shakePerShot);
+        followCam.addKick(aimX, aimZ, CONFIG.camera.kickPerShot);
+        break;
+      case 'crateHit':
+        impacts.onCrateHit(e);
+        targetsView.punchCrate(e.index);
+        break;
+      case 'crateBreak':
+        impacts.onCrateBreak(e);
+        followCam.addShake(CONFIG.camera.shakeOnBreak);
+        break;
+      case 'boardHit':
+        damageNumbers.spawn(e.x, e.y, e.z, e.damage, e.hp <= 0);
+        targetsView.punchBoard(e.index);
+        break;
+      default:
+        break;
     }
   }
 }
@@ -74,6 +95,7 @@ function frame(now) {
     stepWorld(world, simInput, STEP);
     handleEvents();
     effects.step(STEP);
+    impacts.step(STEP);
     acc -= STEP;
     steps += 1;
   }
@@ -90,10 +112,12 @@ function frame(now) {
   aimLine(world, laserEnd);
   const mf = CONFIG.player.muzzleForward - effects.recoil;
   effects.frame(px + aimX * mf, pz + aimZ * mf, aimX, aimZ, laserEnd.dist, laserEnd.hit, settings);
+  impacts.frame();
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
+  damageNumbers.frame(dt, followCam);
   renderer.render(scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다)
-window.__range = { config: CONFIG, world, renderer, followCam, input, effects, settings, frame };
+window.__range = { config: CONFIG, world, renderer, followCam, input, effects, impacts, damageNumbers, settings, frame };

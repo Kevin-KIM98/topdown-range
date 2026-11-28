@@ -1,11 +1,12 @@
 // 진입점: 규칙(js/sim)과 화면(js/render)을 연결하고 게임 루프를 돌린다.
 // 규칙은 고정 타임스텝(1/60초)으로 진행하고, 화면은 브라우저 주사율에 맞춰 따로 그린다.
 import { CONFIG } from './config.js';
-import { createWorld, createInput as createSimInput, stepWorld } from './sim/world.js';
+import { createWorld, createInput as createSimInput, stepWorld, aimLine } from './sim/world.js';
 import { createScene } from './render/scene.js';
 import { FollowCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
 import { createTargetsView } from './render/targets.js';
+import { createEffects } from './render/effects.js';
 import { createInput } from './input.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +19,10 @@ const { player, targets } = world;
 const shooter = createShooter(CONFIG);
 scene.add(shooter.group);
 const targetsView = createTargetsView(CONFIG, targets, scene);
+const effects = createEffects(CONFIG, scene);
+
+// 효과 켜기/끄기(기획서 5번)
+const settings = { tracer: true, laser: true, shake: true };
 
 const input = createInput(CONFIG, {
   touch: $('touch'),
@@ -38,6 +43,22 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+// 규칙 쪽에서 일어난 일을 효과로 바꾼다.
+function handleEvents() {
+  const ev = world.events;
+  const aimX = Math.cos(player.aim);
+  const aimZ = Math.sin(player.aim);
+  for (let i = 0; i < ev.count; i++) {
+    const e = ev.items[i];
+    if (e.type === 'shot') {
+      effects.onShot(e, aimX, aimZ, settings);
+      followCam.addShake(CONFIG.camera.shakePerShot);
+      followCam.addKick(aimX, aimZ, CONFIG.camera.kickPerShot);
+    }
+  }
+}
+
+const laserEnd = { x: 0, z: 0, dist: 0, hit: false };
 const STEP = CONFIG.sim.step;
 let last = performance.now();
 let acc = 0;
@@ -51,6 +72,8 @@ function frame(now) {
   while (acc >= STEP && steps < CONFIG.sim.maxStepsPerFrame) {
     input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight);
     stepWorld(world, simInput, STEP);
+    handleEvents();
+    effects.step(STEP);
     acc -= STEP;
     steps += 1;
   }
@@ -60,12 +83,17 @@ function frame(now) {
   const a = acc / STEP;
   const px = player.prevX + (player.x - player.prevX) * a;
   const pz = player.prevZ + (player.z - player.prevZ) * a;
-  shooter.update(px, pz, player.aim, 0);
+  const aimX = Math.cos(player.aim);
+  const aimZ = Math.sin(player.aim);
+  shooter.update(px, pz, player.aim, effects.recoil);
   targetsView.update(dt);
-  followCam.update(dt, px, pz, Math.cos(player.aim), Math.sin(player.aim), true);
+  aimLine(world, laserEnd);
+  const mf = CONFIG.player.muzzleForward - effects.recoil;
+  effects.frame(px + aimX * mf, pz + aimZ * mf, aimX, aimZ, laserEnd.dist, laserEnd.hit, settings);
+  followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
   renderer.render(scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다)
-window.__range = { config: CONFIG, world, renderer, followCam, input };
+window.__range = { config: CONFIG, world, renderer, followCam, input, effects, settings, frame };

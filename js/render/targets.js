@@ -1,0 +1,158 @@
+// 표적 그리기: 상자·방벽·표적판·벽을 종류별 InstancedMesh 하나씩으로 그린다.
+// 규칙(내구도, 쓰러짐)은 js/sim/targets.js가 정하고 여기서는 그 상태를 보여주기만 한다.
+import * as THREE from 'three';
+import { composeInto, hideInstance, canvasTexture } from './util.js';
+
+function crateTexture() {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#b07d43';
+    ctx.fillRect(0, 0, w, h);
+    // 판자 결
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.05)';
+      ctx.fillRect(0, (i * h) / 5, w, h / 5);
+      ctx.fillStyle = 'rgba(40,22,8,0.55)';
+      ctx.fillRect(0, (i * h) / 5, w, 2);
+    }
+    // 테두리 틀 + 대각선 보강대
+    ctx.strokeStyle = '#7a4f24';
+    ctx.lineWidth = 16;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(14, 14);
+    ctx.lineTo(w - 14, h - 14);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,16,6,0.6)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(16, 16, w - 32, h - 32);
+  });
+}
+
+function boardTexture() {
+  return canvasTexture(128, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#ece6d6';
+    ctx.fillRect(0, 0, w, h);
+    const cx = w / 2;
+    const cy = h * 0.42;
+    const rings = [['#1b1b1b', 56], ['#ece6d6', 44], ['#1b1b1b', 32], ['#ece6d6', 20], ['#d5302a', 10]];
+    for (const [color, r] of rings) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#1b1b1b';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+  });
+}
+
+export function createTargetsView(config, targets, scene) {
+  const T = config.targets;
+  const dummyColor = new THREE.Color();
+
+  // 상자
+  const crateMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(T.crate.size, T.crate.height, T.crate.size).translate(0, T.crate.height / 2, 0),
+    new THREE.MeshStandardMaterial({ map: crateTexture(), roughness: 0.85 }),
+    targets.crates.length,
+  );
+  // 방벽(주황 플라스틱)
+  const barrierMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(T.barrier.width, T.barrier.height, T.barrier.depth).translate(0, T.barrier.height / 2, 0),
+    new THREE.MeshStandardMaterial({ color: 0xf2761b, roughness: 0.5 }),
+    targets.barriers.length,
+  );
+  // 표적판(바닥을 축으로 넘어간다)
+  const boardMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(T.board.width, T.board.height, T.board.depth).translate(0, T.board.height / 2, 0),
+    new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.7 }),
+    targets.boards.length,
+  );
+  // 콘크리트 벽
+  const wallMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+    new THREE.MeshStandardMaterial({ color: 0x9c9ea1, roughness: 0.92 }),
+    targets.walls.length,
+  );
+
+  for (const m of [crateMesh, barrierMesh, boardMesh, wallMesh]) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.frustumCulled = false; // 인스턴스가 넓게 퍼져 있어 통째 가림 판정을 끈다
+    scene.add(m);
+  }
+
+  targets.barriers.forEach((b, i) => {
+    composeInto(barrierMesh.instanceMatrix.array, i, b.x, 0, b.z, 0, 0, 0, 1, 1, 1, 1);
+  });
+  targets.walls.forEach((w, i) => {
+    composeInto(wallMesh.instanceMatrix.array, i, w.x, 0, w.z, 0, 0, 0, 1, w.halfX * 2, w.height, w.halfZ * 2);
+  });
+  barrierMesh.instanceMatrix.needsUpdate = true;
+  wallMesh.instanceMatrix.needsUpdate = true;
+
+  // 보여주기용 상태(애니메이션)
+  const crateScale = targets.crates.map(() => 1); // 0=부서짐, 1=온전
+  const cratePunch = targets.crates.map(() => 0); // 맞았을 때 움찔
+  const boardAngle = targets.boards.map(() => 0); // 0=서 있음, 1=쓰러짐
+  const boardPunch = targets.boards.map(() => 0);
+  let first = true;
+
+  function update(dt) {
+    let crateDirty = first;
+    targets.crates.forEach((c, i) => {
+      const goal = c.alive ? 1 : 0;
+      const before = crateScale[i] + cratePunch[i];
+      // 부서질 때는 즉시 사라지고(파편이 대신 보인다), 다시 생길 때는 톡 튀어나온다.
+      if (goal === 0) crateScale[i] = 0;
+      else crateScale[i] = Math.min(1, crateScale[i] + dt * 5);
+      cratePunch[i] = Math.max(0, cratePunch[i] - dt * 1.2);
+      if (before !== crateScale[i] + cratePunch[i]) crateDirty = true;
+    });
+    if (crateDirty) {
+      targets.crates.forEach((c, i) => {
+        const s = crateScale[i];
+        if (s <= 0) {
+          hideInstance(crateMesh.instanceMatrix.array, i);
+        } else {
+          const e = s < 1 ? 1 - (1 - s) * (1 - s) : 1; // 튀어나오는 느낌
+          const p = cratePunch[i];
+          composeInto(crateMesh.instanceMatrix.array, i, c.x, 0, c.z, 0, 0, 0, 1, e * (1 + p), e * (1 - p * 0.8), e * (1 + p));
+        }
+        // 내구도가 줄수록 어둡게
+        const k = 0.5 + 0.5 * (c.hp / T.crateHp);
+        crateMesh.setColorAt(i, dummyColor.setRGB(k, k, k));
+      });
+      crateMesh.instanceMatrix.needsUpdate = true;
+      crateMesh.instanceColor.needsUpdate = true;
+    }
+
+    let boardDirty = first;
+    targets.boards.forEach((b, i) => {
+      const goal = b.down ? 1 : 0;
+      const before = boardAngle[i] + boardPunch[i];
+      const speed = b.down ? 7 : 3.5; // 쓰러질 땐 빠르게, 일어날 땐 천천히
+      if (boardAngle[i] < goal) boardAngle[i] = Math.min(goal, boardAngle[i] + dt * speed);
+      else if (boardAngle[i] > goal) boardAngle[i] = Math.max(goal, boardAngle[i] - dt * speed);
+      boardPunch[i] = Math.max(0, boardPunch[i] - dt * 1.5);
+      if (before !== boardAngle[i] + boardPunch[i]) boardDirty = true;
+    });
+    if (boardDirty) {
+      targets.boards.forEach((b, i) => {
+        // 뒤쪽(-z)으로 넘어간다: x축 기준 음의 회전
+        const a = -(boardAngle[i] * 1.5 + boardPunch[i] * 0.9);
+        composeInto(boardMesh.instanceMatrix.array, i, b.x, boardAngle[i] * T.board.depth * 0.5, b.z, Math.sin(a / 2), 0, 0, Math.cos(a / 2), 1, 1, 1);
+      });
+      boardMesh.instanceMatrix.needsUpdate = true;
+    }
+    first = false;
+  }
+
+  return {
+    update,
+    punchCrate(i) { cratePunch[i] = 0.07; },
+    punchBoard(i) { boardPunch[i] = 0.16; },
+  };
+}

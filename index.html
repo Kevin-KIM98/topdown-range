@@ -2,8 +2,9 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>topdown-range</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/main.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three/three.module.js" } }
@@ -11,7 +12,16 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="status">환경 구성 확인용 화면</div>
+
+<!-- 폰용 조작: 왼쪽 스틱(이동), 오른쪽 스틱(조준·사격), 재장전 버튼 -->
+<div id="touch" class="hidden">
+  <div class="zone" id="zone-move"></div>
+  <div class="zone" id="zone-aim"></div>
+  <div class="stick" id="stick-move"><div class="knob"></div></div>
+  <div class="stick" id="stick-aim"><div class="knob"></div></div>
+  <button id="btn-reload" type="button">재장전</button>
+</div>
+
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

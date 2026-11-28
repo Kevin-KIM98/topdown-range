@@ -1,0 +1,101 @@
+// 카메라: 머리 위 탑다운으로 사수를 따라가고, 조준 방향으로 살짝 앞서 본다.
+// 화면 흔들림(사격·파괴)도 여기서 처리한다.
+import * as THREE from 'three';
+
+const _v = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+
+export class FollowCamera {
+  constructor(config) {
+    this.cfg = config.camera;
+    this.camera = new THREE.PerspectiveCamera(this.cfg.fov, 1, 0.5, 150);
+    const tilt = (this.cfg.tiltDeg * Math.PI) / 180;
+    this.offsetDir = new THREE.Vector3(0, Math.cos(tilt), Math.sin(tilt));
+    this.dist = 20;
+    this.target = new THREE.Vector3();
+    this.started = false;
+    this.trauma = 0; // 흔들림 세기 0~1
+    this.kickX = 0;
+    this.kickZ = 0;
+    this.width = 1;
+    this.height = 1;
+    // 방향은 고정(회전하지 않음): 한 번만 맞춘다.
+    this.camera.position.copy(this.offsetDir);
+    this.camera.lookAt(0, 0, 0);
+  }
+
+  resize(w, h) {
+    this.width = w;
+    this.height = h;
+    const cam = this.camera;
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    // 세로 화면에서는 좌우가, 가로 화면에서는 위아래가 최소한 보이도록 거리를 정한다.
+    const t = Math.tan((this.cfg.fov * Math.PI) / 360);
+    this.dist = Math.max(this.cfg.minHalfWidth / (t * cam.aspect), this.cfg.minHalfHeight / t);
+  }
+
+  addShake(amount) {
+    this.trauma = Math.min(this.cfg.shakeMax, this.trauma + amount);
+  }
+
+  // 쏠 때 조준 반대 방향으로 살짝 밀린다.
+  addKick(dx, dz, amount) {
+    this.kickX -= dx * amount;
+    this.kickZ -= dz * amount;
+  }
+
+  update(dt, px, pz, aimX, aimZ, shakeOn) {
+    const c = this.cfg;
+    const tx = px + aimX * c.lead;
+    const tz = pz + aimZ * c.lead;
+    if (!this.started) {
+      this.target.set(tx, 0, tz);
+      this.started = true;
+    } else {
+      const k = 1 - Math.exp(-c.followRate * dt);
+      this.target.x += (tx - this.target.x) * k;
+      this.target.z += (tz - this.target.z) * k;
+    }
+
+    this.trauma = Math.max(0, this.trauma - c.shakeDecay * dt);
+    const kd = Math.exp(-18 * dt);
+    this.kickX *= kd;
+    this.kickZ *= kd;
+
+    let ox = 0;
+    let oz = 0;
+    if (shakeOn) {
+      const s = this.trauma * this.trauma * c.shakeOffset;
+      ox = (Math.random() * 2 - 1) * s + this.kickX;
+      oz = (Math.random() * 2 - 1) * s + this.kickZ;
+    }
+    const cam = this.camera;
+    cam.position.set(
+      this.target.x + ox + this.offsetDir.x * this.dist,
+      this.offsetDir.y * this.dist,
+      this.target.z + oz + this.offsetDir.z * this.dist,
+    );
+    cam.updateMatrixWorld();
+  }
+
+  // 화면 좌표(픽셀) → 높이 y인 수평면 위의 점. out={x,z}. 못 구하면 false.
+  screenToGround(clientX, clientY, y, out) {
+    const cam = this.camera;
+    _v.set((clientX / this.width) * 2 - 1, -(clientY / this.height) * 2 + 1, 0.5).unproject(cam);
+    _dir.copy(_v).sub(cam.position).normalize();
+    if (_dir.y > -1e-4) return false;
+    const t = (y - cam.position.y) / _dir.y;
+    out.x = cam.position.x + _dir.x * t;
+    out.z = cam.position.z + _dir.z * t;
+    return true;
+  }
+
+  // 세계 좌표 → 화면 좌표(픽셀). out={x,y}
+  worldToScreen(x, y, z, out) {
+    _v.set(x, y, z).project(this.camera);
+    out.x = (_v.x * 0.5 + 0.5) * this.width;
+    out.y = (-_v.y * 0.5 + 0.5) * this.height;
+    return out;
+  }
+}

@@ -1,8 +1,7 @@
 // 진입점: 규칙(js/sim)과 화면(js/render)을 연결하고 게임 루프를 돌린다.
 // 규칙은 고정 타임스텝(1/60초)으로 진행하고, 화면은 브라우저 주사율에 맞춰 따로 그린다.
 import { CONFIG } from './config.js';
-import { createPlayer, stepPlayer } from './sim/player.js';
-import { createTargets } from './sim/targets.js';
+import { createWorld, createInput as createSimInput, stepWorld } from './sim/world.js';
 import { createScene } from './render/scene.js';
 import { FollowCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
@@ -14,8 +13,8 @@ const canvas = $('view');
 
 const { renderer, scene } = createScene(canvas, CONFIG);
 const followCam = new FollowCamera(CONFIG);
-const player = createPlayer(CONFIG.player);
-const targets = createTargets(CONFIG);
+const world = createWorld(CONFIG);
+const { player, targets } = world;
 const shooter = createShooter(CONFIG);
 scene.add(shooter.group);
 const targetsView = createTargetsView(CONFIG, targets, scene);
@@ -28,7 +27,7 @@ const input = createInput(CONFIG, {
   stickAim: $('stick-aim'),
   reload: $('btn-reload'),
 });
-const simInput = { moveX: 0, moveZ: 0, aiming: false, aimX: 0, aimZ: -1, fire: false, reload: false };
+const simInput = createSimInput();
 
 function resize() {
   const w = window.innerWidth;
@@ -51,7 +50,7 @@ function frame(now) {
   let steps = 0;
   while (acc >= STEP && steps < CONFIG.sim.maxStepsPerFrame) {
     input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight);
-    stepPlayer(player, simInput, STEP, CONFIG.player, CONFIG.arena, targets.solids);
+    stepWorld(world, simInput, STEP);
     acc -= STEP;
     steps += 1;
   }
@@ -69,4 +68,4 @@ function frame(now) {
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다)
-window.__range = { config: CONFIG, player, targets, renderer, followCam, input };
+window.__range = { config: CONFIG, world, renderer, followCam, input };

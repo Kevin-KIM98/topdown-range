@@ -23,6 +23,24 @@
   <button id="btn-reload" type="button">재장전</button>
 </div>
 
+<!-- 조준점: 퍼짐 크기에 따라 벌어진다 -->
+<div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+
+<!-- 왼쪽 아래: 무기 이름, 남은 탄수/탄창, 재장전 표시 -->
+<div id="hud">
+  <div id="weapon-name"></div>
+  <div id="ammo"><span id="ammo-now">30</span><span id="ammo-max">/30</span></div>
+  <div id="reload-state"><span id="reload-text"></span><div class="bar"><i id="reload-bar"></i></div></div>
+</div>
+
+<!-- 오른쪽 위: 초당 프레임, 효과 켜기/끄기 -->
+<div id="settings">
+  <span id="fps">-- FPS</span>
+  <button class="toggle" type="button" data-key="tracer">궤적</button>
+  <button class="toggle" type="button" data-key="laser">레이저</button>
+  <button class="toggle" type="button" data-key="shake">흔들림</button>
+</div>
+
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

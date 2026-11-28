@@ -27,8 +27,12 @@ export function createInput(config, dom) {
   function showTouchUi(on) {
     dom.touch.classList.toggle('hidden', !on);
   }
+  function markMode() {
+    document.body.classList.toggle('mouse', mode === 'mouse');
+  }
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   if (coarse) { mode = 'touch'; showTouchUi(true); }
+  markMode();
 
   function place(stick) {
     stick.el.style.transform = `translate(${stick.baseX}px, ${stick.baseY}px)`;
@@ -73,6 +77,7 @@ export function createInput(config, dom) {
       if (e.pointerType === 'mouse' || stick.id !== -1) return;
       e.preventDefault();
       mode = 'touch';
+      markMode();
       stick.id = e.pointerId;
       // 손가락이 닿은 곳이 스틱 중심이 된다(어디를 잡아도 편하게).
       stick.baseX = e.clientX;
@@ -112,11 +117,11 @@ export function createInput(config, dom) {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
     mouse.seen = true;
-    if (mode !== 'mouse') { mode = 'mouse'; if (!coarse) showTouchUi(false); }
+    if (mode !== 'mouse') { mode = 'mouse'; markMode(); if (!coarse) showTouchUi(false); }
   });
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse') {
-      if (mode !== 'touch') { mode = 'touch'; showTouchUi(true); layout(); }
+      if (mode !== 'touch') { mode = 'touch'; markMode(); showTouchUi(true); layout(); }
       return;
     }
     if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
@@ -125,6 +130,7 @@ export function createInput(config, dom) {
     mouse.seen = true;
     mouse.down = true;
     mode = 'mouse';
+    markMode();
   });
   window.addEventListener('pointerup', (e) => {
     if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
@@ -152,6 +158,7 @@ export function createInput(config, dom) {
   return {
     get mode() { return mode; },
     mouse,
+    mouseGround: ground, // 마우스가 가리키는 바닥 지점(조준점 계산용)
     aimStick: aim,
     moveStick: move,
 

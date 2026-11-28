@@ -10,6 +10,7 @@ import { createEffects } from './render/effects.js';
 import { createImpacts } from './render/impacts.js';
 import { createDamageNumbers } from './render/damage-numbers.js';
 import { createInput } from './input.js';
+import { createUi } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
@@ -37,6 +38,19 @@ const input = createInput(CONFIG, {
   reload: $('btn-reload'),
 });
 const simInput = createSimInput();
+const ui = createUi(CONFIG, {
+  hud: $('hud'),
+  weaponName: $('weapon-name'),
+  ammoNow: $('ammo-now'),
+  ammoMax: $('ammo-max'),
+  reloadText: $('reload-text'),
+  reloadBar: $('reload-bar'),
+  reloadBtn: $('btn-reload'),
+  crosshair: $('crosshair'),
+  fps: $('fps'),
+  toggles: document.querySelectorAll('#settings .toggle'),
+}, settings);
+const cross = { x: 0, z: 0, dist: 1, screenX: 0, screenY: 0, useScreen: false };
 
 function resize() {
   const w = window.innerWidth;
@@ -115,9 +129,25 @@ function frame(now) {
   impacts.frame();
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
   damageNumbers.frame(dt, followCam);
+
+  // 조준점 위치: PC는 마우스가 가리키는 곳, 폰은 조준선이 닿는 곳
+  if (input.mode === 'mouse' && input.mouse.seen) {
+    cross.x = input.mouseGround.x;
+    cross.z = input.mouseGround.z;
+    cross.dist = Math.hypot(cross.x - px, cross.z - pz);
+    cross.screenX = input.mouse.x;
+    cross.screenY = input.mouse.y;
+    cross.useScreen = true;
+  } else {
+    cross.x = laserEnd.x;
+    cross.z = laserEnd.z;
+    cross.dist = laserEnd.dist + CONFIG.player.muzzleForward;
+    cross.useScreen = false;
+  }
+  ui.frame(dt, world, followCam, cross);
   renderer.render(scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다)
-window.__range = { config: CONFIG, world, renderer, followCam, input, effects, impacts, damageNumbers, settings, frame };
+window.__range = { config: CONFIG, world, renderer, followCam, input, effects, impacts, damageNumbers, settings, ui, frame };

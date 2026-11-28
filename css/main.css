@@ -16,6 +16,7 @@ html, body {
   width: 100%;
   height: 100%;
 }
+body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서를 대신한다 */
 
 .hidden { display: none !important; }
 
@@ -90,3 +91,82 @@ html, body {
   touch-action: none;
 }
 #btn-reload:active { background: rgba(255, 255, 255, 0.25); }
+
+#btn-reload.need { border-color: #ff6a4d; color: #ffb09c; animation: blink 0.7s steps(2, start) infinite; }
+
+/* ── 조준점 ─────────────────────────────── */
+#crosshair {
+  --gap: 6px;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+#crosshair i {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+#crosshair .t, #crosshair .b { left: -1px; width: 2px; height: 8px; }
+#crosshair .l, #crosshair .r { top: -1px; width: 8px; height: 2px; }
+#crosshair .t { top: calc(-8px - var(--gap)); }
+#crosshair .b { top: var(--gap); }
+#crosshair .l { left: calc(-8px - var(--gap)); }
+#crosshair .r { left: var(--gap); }
+#crosshair .dot { left: -1px; top: -1px; width: 2px; height: 2px; }
+
+/* ── 왼쪽 아래: 무기·탄수 ───────────────── */
+#hud {
+  position: fixed;
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  color: #e8ecf1;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+#weapon-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #9aa3ad; }
+#ammo { font-size: 30px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+#ammo-max { font-size: 16px; font-weight: 600; color: #9aa3ad; margin-left: 2px; }
+#reload-state { height: 18px; font-size: 12px; font-weight: 700; color: #ffcf5a; }
+#reload-state .bar { display: none; width: 96px; height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+#reload-state .bar i { display: block; width: 0; height: 100%; background: #ffcf5a; }
+#hud.reloading #reload-state .bar { display: block; }
+#hud.empty #ammo-now { color: #ff6a4d; }
+#hud.empty #reload-state { color: #ff6a4d; animation: blink 0.7s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }
+
+/* ── 오른쪽 위: 프레임, 효과 켜기/끄기 ──── */
+#settings {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  right: calc(10px + env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#fps {
+  margin-right: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b9c2cc;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.toggle {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 17px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(20, 22, 26, 0.6);
+  color: #7d8691;
+  font: 600 13px/1 inherit;
+  font-family: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.toggle::before { content: "○ "; }
+.toggle.on { color: #e8ecf1; border-color: rgba(120, 220, 150, 0.7); }
+.toggle.on::before { content: "● "; color: #78dc96; }

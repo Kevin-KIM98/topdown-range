@@ -14,6 +14,8 @@ python3 -m http.server 8000
 
 브라우저에서 `http://localhost:8000` 을 연다.
 
+폰에서는 서버 없이 바로 열 수 있다: https://claude.ai/artifact/5aczfh5Gk961oCYq23oCqR (비공개 — 저장소 주인만 열림)
+
 ## 테스트
 
 ```

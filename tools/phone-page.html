@@ -1,0 +1,44 @@
+<title>topdown-range</title>
+<!--
+  폰 확인용 페이지(Claude 아티팩트로 게시하는 본문). index.html과 같은 내용이고,
+  게시 도구가 문서 틀(<html>·<head>·<body>)을 직접 씌우기 때문에 그 부분만 뺐다.
+  css/, js/, vendor/three/ 파일을 같은 경로로 함께 올린다. 게시 방법은 CLAUDE.md 참고.
+-->
+<link rel="stylesheet" href="css/main.css">
+<style>
+  /* 한 화면짜리 게임: 어두운 화면 하나로 고정하고, 캔버스는 화면 전체에 붙인다. */
+  :root { color-scheme: dark; }
+  html, body { height: 100%; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js" } }
+</script>
+
+<canvas id="view"></canvas>
+<div id="dmg-layer"></div>
+
+<div id="touch" class="hidden">
+  <div class="zone" id="zone-move"></div>
+  <div class="zone" id="zone-aim"></div>
+  <div class="stick" id="stick-move"><div class="knob"></div></div>
+  <div class="stick" id="stick-aim"><div class="knob"></div></div>
+  <button id="btn-reload" type="button">재장전</button>
+</div>
+
+<div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+
+<div id="hud">
+  <div id="weapon-name"></div>
+  <div id="ammo"><span id="ammo-now">30</span><span id="ammo-max">/30</span></div>
+  <div id="reload-state"><span id="reload-text"></span><div class="bar"><i id="reload-bar"></i></div></div>
+</div>
+
+<div id="settings">
+  <span id="fps">-- FPS</span>
+  <button class="toggle" type="button" data-key="tracer">궤적</button>
+  <button class="toggle" type="button" data-key="laser">레이저</button>
+  <button class="toggle" type="button" data-key="shake">흔들림</button>
+</div>
+
+<script type="module" src="js/main.js"></script>

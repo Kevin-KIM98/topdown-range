@@ -40,6 +40,9 @@
 - 실행: `python3 -m http.server 8000` 후 `http://localhost:8000`
 - 테스트: `node --test`
 - 완료 기준 점검: `node tools/check.cjs` (Playwright 필요, 10분쯤 걸림). 무엇을 왜 고쳤는지는 `design/progress.md`에 남긴다.
+- 폰 확인용 주소: https://claude.ai/artifact/5aczfh5Gk961oCYq23oCqR (영주만 열 수 있는 비공개 페이지. 저장소가 비공개라 GitHub Pages 대신 쓴다)
+  - 게임이 바뀌어 `main`에 병합되면 이 주소도 갱신한다: Artifact 도구로 `tools/phone-page.html`을 위 주소(`url`)에 다시 게시하고,
+    `css/`, `js/`, `vendor/three/` 파일을 같은 경로로 함께 올린다. `index.html` 본문을 바꾸면 `tools/phone-page.html`도 똑같이 맞춘다.
 - 완료 선언 전에 기획서 6번 완료 기준을 하나씩 실제로 확인하고, 통과·실패를 그대로 보고한다.
 - 커밋은 한국어로, 한 가지 변경에 하나씩. `main`에 바로 올리지 말고 작업 브랜치 → 확인 후 병합.
 - 영주는 비개발자이고 주로 폰에서 확인한다. 보고는 쉬운 말로, 무엇이 되고 안 되는지부터 쓴다.

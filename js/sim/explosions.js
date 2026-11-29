@@ -65,8 +65,9 @@ export function explode(world, x, y, z, kind, source = -1) {
     for (const b of targets.barriers) if (b.alive) apply(b, config.targets.barrier.height / 2);
     for (const car of targets.blocks) {
       if (car.kind !== 'car' || car.wrecked || (kind === 'car' && car.index === source)) continue;
+      const armed = car.explodeAt >= 0; // 이미 터지기로 되어 있던 차는 그 시각 그대로 둔다
       apply(car, car.height / 2);
-      if (car.explodeAt === 0) car.explodeAt = world.time + config.destruction.car.chainDelay;
+      if (!armed && car.explodeAt >= 0) car.explodeAt = world.time + config.destruction.car.chainDelay;
     }
   }
   // 사격장의 방벽, 그리고 벽·건물은 파괴되지 않는다.

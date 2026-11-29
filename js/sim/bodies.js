@@ -49,6 +49,36 @@ export class BodyPool {
     return i;
   }
 
+  // 폭풍: (x,z)에서 radius 안에 있는 조각을 바깥으로 밀어 날린다. 가까울수록 세게.
+  // 멈춰 있던 조각도 다시 움직인다. 밀린 조각 수를 돌려준다.
+  blast(x, z, radius, speed, lift) {
+    const { pos, vel, spin, state } = this;
+    const n = this.ring.used;
+    let pushed = 0;
+    for (let i = 0; i < n; i++) {
+      if (state[i] === FREE) continue;
+      const p = i * 3;
+      let dx = pos[p] - x;
+      let dz = pos[p + 2] - z;
+      const d = Math.hypot(dx, dz);
+      if (d >= radius) continue;
+      const k = 1 - d / radius;
+      if (d > 1e-3) { dx /= d; dz /= d; } else { dx = Math.cos(i * 2.4); dz = Math.sin(i * 2.4); }
+      vel[p] += dx * speed * k;
+      vel[p + 1] += lift * k;
+      vel[p + 2] += dz * speed * k;
+      // 조각마다 다른 방향으로 돌게 한다(난수 대신 번호로 정해 재현 가능하게).
+      spin[p] += ((i * 37) % 17 - 8) * 2 * k;
+      spin[p + 1] += ((i * 53) % 13 - 6) * 2 * k;
+      spin[p + 2] += ((i * 29) % 19 - 9) * 2 * k;
+      pos[p + 1] += 0.02; // 바닥에서 살짝 띄워 바로 멈춤 판정을 받지 않게
+      if (state[i] !== MOVING) { state[i] = MOVING; this.moving += 1; }
+      pushed += 1;
+    }
+    if (pushed > 0) this.dirty = true;
+    return pushed;
+  }
+
   step(dt) {
     if (this.moving === 0) return;
     const o = this.opts;

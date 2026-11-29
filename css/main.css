@@ -92,6 +92,26 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 }
 #btn-reload:active { background: rgba(255, 255, 255, 0.25); }
 
+/* 수류탄 버튼: 누른 채 끌어서 조준, 떼면 투척 */
+#btn-grenade {
+  position: absolute;
+  right: 22px;
+  bottom: 308px;
+  width: 76px;
+  height: 46px;
+  border-radius: 23px;
+  border: 2px solid rgba(255, 150, 90, 0.55);
+  background: rgba(20, 22, 26, 0.6);
+  color: #ffe1cf;
+  font: 600 13px/1 inherit;
+  font-family: inherit;
+  pointer-events: auto;
+  touch-action: none;
+}
+#btn-grenade b { font-weight: 800; margin-left: 2px; }
+#btn-grenade.active { background: rgba(255, 122, 61, 0.45); }
+#btn-grenade.empty { opacity: 0.4; }
+
 /* 탄이 떨어지면 색으로만 깜빡인다. 버튼이 사라지게(visibility) 만들면 그 순간에는 눌리지 않는다. */
 #btn-reload.need { border-color: #ff6a4d; color: #ffd2c6; animation: need 0.7s ease-in-out infinite; }
 @keyframes need { 50% { background: rgba(255, 106, 77, 0.55); } }
@@ -132,6 +152,22 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #weapon-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #9aa3ad; }
 #ammo { font-size: 30px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
 #ammo-max { font-size: 16px; font-weight: 600; color: #9aa3ad; margin-left: 2px; }
+#ammo-row { display: flex; align-items: flex-end; gap: 14px; }
+/* 수류탄 개수(●●●○)와 다음 충전까지의 막대 */
+#grenades { padding-bottom: 5px; }
+#grenade-pips { display: flex; gap: 4px; }
+#grenade-pips i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1.5px solid #ff9a5c;
+  background: transparent;
+}
+#grenade-pips i.on { background: #ff9a5c; }
+#grenades .bar { width: 48px; height: 3px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+#grenades .bar i { display: block; width: 0; height: 100%; background: #ff9a5c; }
+#grenades.full .bar { visibility: hidden; }
 #reload-state { height: 18px; font-size: 12px; font-weight: 700; color: #ffcf5a; }
 #reload-state .bar { display: none; width: 96px; height: 4px; margin-top: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
 #reload-state .bar i { display: block; width: 0; height: 100%; background: #ffcf5a; }

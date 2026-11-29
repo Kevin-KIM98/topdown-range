@@ -28,7 +28,10 @@ export function createTargets(config) {
     boards: [],
     barriers: [],
     walls: [],
+    canisters: [],
     crateRespawnLeft: -1, // 0 이상이면 재생성 대기 중
+    canisterRespawnLeft: -1,
+    canisterCfg: config.canister,
   };
   let id = 0;
   const add = (solid) => { t.solids.push(solid); return solid; };
@@ -61,6 +64,16 @@ export function createTargets(config) {
     const solid = add(makeSolid(id++, 'wall', 'concrete', w.x, w.z, w.hx, w.hz, w.h, i));
     t.walls.push({ index: i, x: w.x, z: w.z, halfX: w.hx, halfZ: w.hz, height: w.h, solid });
   });
+
+  // 가스통(2단계): 쏘면 터지고, 폭발에 휘말리면 연달아 터진다.
+  const K = config.canister;
+  if (K) {
+    K.lines.forEach((line, i) => {
+      const solid = add(makeSolid(id++, 'canister', 'metal', K.x, -line, K.halfSize, K.halfSize, K.height, i));
+      // explodeAt: 터질 시각(게임 시간). -1이면 예약 없음
+      t.canisters.push({ index: i, x: K.x, z: -line, line, hp: K.hp, alive: true, explodeAt: -1, solid });
+    });
+  }
   return t;
 }
 
@@ -95,6 +108,15 @@ export function hitSolid(t, solid, damage, events, x, y, z, nx, nz) {
       const d = events.push('boardDown');
       d.index = b.index; d.x = b.x; d.z = b.z;
     }
+  } else if (solid.kind === 'canister') {
+    const c = t.canisters[solid.index];
+    if (!c.alive) return;
+    c.hp = Math.max(0, c.hp - damage);
+    const e = events.push('canisterHit');
+    e.index = c.index; e.hp = c.hp; e.damage = damage;
+    e.x = x; e.y = y; e.z = z; e.nx = nx; e.nz = nz;
+    // 내구도 0: 즉시 폭발하도록 예약한다(실제 폭발은 explosions.js가 같은 스텝에 처리).
+    if (c.hp <= 0 && c.explodeAt < 0) c.explodeAt = 0;
   }
   // 방벽·벽은 파괴되지 않는다(탄흔과 명중 효과만 남는다).
 }
@@ -111,6 +133,20 @@ export function stepTargets(t, dt, events) {
         c.solid.active = true;
       }
       events.push('cratesRespawn');
+    }
+  }
+  // 가스통: 전부 터진 뒤 정해진 시간이 지나면 한꺼번에 다시 채운다.
+  if (t.canisterRespawnLeft >= 0) {
+    t.canisterRespawnLeft -= dt;
+    if (t.canisterRespawnLeft <= 1e-9) {
+      t.canisterRespawnLeft = -1;
+      for (const c of t.canisters) {
+        c.hp = t.canisterCfg.hp;
+        c.alive = true;
+        c.explodeAt = -1;
+        c.solid.active = true;
+      }
+      events.push('canistersRespawn');
     }
   }
   // 표적판: 쓰러진 뒤 정해진 시간이 지나면 다시 선다.

@@ -13,6 +13,7 @@ function makeEvent() {
     ox: 0, oy: 0, oz: 0, // 출발점(총구)
     nx: 0, nz: 0, // 맞은 면의 바깥 방향
     dx: 0, dz: 0, // 탄이 날아간 방향
+    radius: 0, // 폭발 반경
   };
 }
 

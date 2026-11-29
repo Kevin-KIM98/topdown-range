@@ -1,6 +1,7 @@
 // 화면 표시: 무기 이름·탄수·재장전 표시(왼쪽 아래), 조준점, 효과 켜기/끄기와 프레임 표시(오른쪽 위).
 // 값이 바뀔 때만 화면 요소를 고친다.
 import { reloadProgress } from './sim/weapon.js';
+import { rechargeProgress } from './sim/grenades.js';
 
 export function createUi(config, dom, settings) {
   const W = config.weapon;
@@ -20,6 +21,17 @@ export function createUi(config, dom, settings) {
     });
     paint();
   }
+
+  // 수류탄 개수 표시: 개수만큼 동그라미를 만들어 둔다.
+  const G = config.grenade;
+  const pips = [];
+  for (let i = 0; i < G.max; i++) {
+    const pip = document.createElement('i');
+    dom.grenadePips.appendChild(pip);
+    pips.push(pip);
+  }
+  let shownGrenades = -1;
+  let shownCharge = -1;
 
   let shownAmmo = -1;
   let shownState = '';
@@ -62,6 +74,21 @@ export function createUi(config, dom, settings) {
       } else if (shownBar !== 0) {
         shownBar = 0;
         dom.reloadBar.style.width = '0%';
+      }
+
+      // 수류탄: 개수와 다음 충전까지의 진행
+      const g = world.grenades;
+      if (g.count !== shownGrenades) {
+        shownGrenades = g.count;
+        pips.forEach((pip, i) => pip.classList.toggle('on', i < g.count));
+        dom.grenades.classList.toggle('full', g.count >= G.max);
+        dom.grenadeBtnCount.textContent = String(g.count);
+        dom.grenadeBtn.classList.toggle('empty', g.count === 0);
+      }
+      const charge = g.count >= G.max ? 100 : Math.round(rechargeProgress(g, G) * 100);
+      if (charge !== shownCharge) {
+        shownCharge = charge;
+        dom.grenadeBar.style.width = `${charge}%`;
       }
 
       // 조준점: 지금 퍼짐만큼 벌어진다(조준한 거리에서 탄이 흩어지는 폭을 화면 픽셀로 환산).

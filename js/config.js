@@ -90,6 +90,8 @@ export const CONFIG = {
     moveDeadZone: 0.15,
     aimDeadZone: 0.2,
     fireThreshold: 0.9, // 오른쪽 스틱을 이만큼(0~1) 밀면 사격
+    grenadeDragFull: 90, // 수류탄 버튼을 이만큼(픽셀) 끌면 최대 거리
+    grenadeTapMax: 12, // 이보다 덜 끌고 떼면 "톡 누르기"로 본다
   },
   camera: {
     fov: 40,
@@ -123,11 +125,59 @@ export const CONFIG = {
     groundDrag: 5, // 바닥에서 구를 때 초당 감속률
     sleepSpeed: 0.12, // 이보다 느리면 멈춘 것으로 본다
   },
+  // ── 2단계 (design/plan-stage2.md) ─────────────────────────────
+  grenade: {
+    max: 4, // 소지 개수
+    rechargeTime: 5, // 이 시간마다 1개 충전(최대 max)
+    fuse: 2.0, // 던진 뒤 폭발까지(초)
+    minRange: 2, // 투척 거리(m), 사수 기준
+    maxRange: 12,
+    tapRange: 8, // 폰에서 버튼을 톡 눌렀을 때 던지는 거리
+    throwInterval: 0.6, // 연속 투척 간격(초)
+    radius: 3.5, // 폭발 반경(m)
+    damage: 120, // 중심 피해. 반경 끝에서 0이 되도록 거리에 비례해 줄어든다
+    craterRadius: 1.2,
+    flightTimeMin: 0.7, // 최소 거리로 던졌을 때 착지까지 걸리는 시간
+    flightTimeMax: 1.2, // 최대 거리일 때
+    throwForward: 0.4, // 손을 떠나는 위치(몸 앞)
+    throwHeight: 1.1,
+    bodyRadius: 0.09,
+    restitution: 0.35, // 바닥 튕김
+    bounceKeep: 0.55, // 바닥에 튕길 때 남는 수평 속도 비율
+    stopBounce: 0.8, // 튕김 속도가 이보다 작으면 구르기 시작
+    rollDrag: 3, // 구를 때 초당 감속률
+    wallRestitution: 0.4, // 벽·표적 옆면에 부딪혀 튕기는 정도
+    arenaMargin: 0.4, // 착지 지점은 벽에서 이만큼 안쪽으로 제한
+  },
+  canister: {
+    hp: 30,
+    radius: 3.0,
+    damage: 100,
+    craterRadius: 1.05,
+    chainDelay: 0.15, // 폭발에 휘말린 가스통이 터지기까지(초)
+    respawn: 8, // 전부 터진 뒤 다시 채워지기까지(초)
+    halfSize: 0.24, // 위에서 본 크기의 절반
+    height: 0.9,
+    x: -1.6, // 상자 구역과 표적판 구역 사이 구분선
+    lines: [5, 7.5, 10, 12.5, 15, 17], // 사격선에서의 거리(m)
+  },
+  explosion: {
+    blastSpeed: 9, // 폭풍이 중심에서 파편·탄피를 미는 속도(m/s)
+    blastLift: 4.5, // 위로 띄우는 속도(m/s)
+    clods: 8, // 폭발 한 번에 튀는 흙덩이 수(물리 파편 상한에 포함)
+    lightIntensity: 140,
+    lightTime: 0.14,
+    ringTime: 0.32, // 충격파 고리가 퍼지는 시간
+    ringPool: 8,
+    shake: 0.66, // 사격(0.22)의 3배
+  },
   limits: {
     debris: 200,
     decals: 150,
     casings: 120,
     particles: 600,
     drawCalls: 150,
+    craters: 12,
+    grenades: 4, // 동시에 날아가는 수류탄
   },
 };

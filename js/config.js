@@ -272,7 +272,10 @@ export const CONFIG = {
     url: 'assets/models/hero.json',
     texture: 'assets/models/hero.jpg',
     idleTime: 0, // 서 있을 때 멈춰 두는 동작 시점(초)
-    walkRate: 1.7, // 전속력(초속 4m)으로 움직일 때 걷는 동작을 트는 빠르기
+    // 걷는 동작을 트는 빠르기. 받은 동작은 아주 느린 걸음(한 주기 3.3초, 초속 0.23m쯤)이라 그대로 틀면 초속 4m로 움직이는 몸과 맞지 않는다.
+    // 전속력에서 5배로 틀면 1초에 3걸음쯤(달리는 발걸음 수)이 된다. 천천히 움직일 때도 walkRateMin보다 느려지지 않는다.
+    walkRate: 5.0,
+    walkRateMin: 2.0,
     gunLift: 0.0, // 두 손 높이에서 총을 더 올리는 정도(m)
   },
   // ── 3-D: 네온 거리 파괴(design/plan-stage3.md 3-D) ─────────────

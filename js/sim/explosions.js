@@ -3,6 +3,8 @@
 
 import { Ring } from './pool.js';
 import { hitSolid } from './targets.js';
+import { damageZombie } from './zombies.js';
+import { hurtPlayer } from './game.js';
 
 export function createCraters(limit) {
   return {
@@ -59,6 +61,28 @@ export function explode(world, x, y, z, kind, source = -1) {
     if (Math.hypot(x - k.x, z - k.z) < R) k.explodeAt = world.time + config.canister.chainDelay;
   }
   // 방벽·벽은 파괴되지 않는다.
+
+  // 3-A: 좀비도 같은 규칙으로 다치고, 폭발 바깥쪽으로 밀려난다.
+  const zs = world.zombies;
+  if (zs && zs.alive > 0) {
+    for (const q of zs.list) {
+      if (!q.live || q.dying) continue;
+      const dx = q.x - x;
+      const dz = q.z - z;
+      const d = Math.hypot(dx, dz);
+      const dmg = blastDamage(cfg.damage, R, d);
+      if (dmg <= 0) continue;
+      const ux = d > 1e-6 ? dx / d : 0;
+      const uz = d > 1e-6 ? dz / d : 1;
+      damageZombie(world, q, dmg, ux, uz, zs.cfg.blastPush * (1 - d / R), false, q.x, zs.cfg.height * 0.5, q.z);
+    }
+  }
+  // 웨이브 중에는 사수도 자기 폭발에 다친다(표적이 받는 피해의 일부).
+  if (world.game && world.game.mode === 'wave') {
+    const d = Math.hypot(world.player.x - x, world.player.z - z);
+    const dmg = Math.round(blastDamage(cfg.damage, R, d) * config.player.selfBlastRatio);
+    if (dmg > 0) hurtPlayer(world, dmg, x, z);
+  }
 }
 
 // 터질 시각이 된 가스통을 터뜨린다. 매 스텝, 사격·수류탄 처리 뒤에 부른다.

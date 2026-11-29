@@ -23,6 +23,16 @@ export function createWeapon(cfg) {
   };
 }
 
+export function resetWeapon(w) {
+  w.ammo = w.cfg.magazine;
+  w.cooldown = 0;
+  w.reloading = false;
+  w.reloadLeft = 0;
+  w.spread = w.cfg.spreadMin;
+  w.sinceShot = Infinity;
+  w.shots = 0;
+}
+
 // 재장전 진행률 0~1 (재장전 중이 아니면 0)
 export function reloadProgress(w) {
   if (!w.reloading) return 0;

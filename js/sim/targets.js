@@ -130,6 +130,15 @@ export function hitSolid(t, solid, damage, events, x, y, z, nx, nz) {
   // 방벽·벽은 파괴되지 않는다(탄흔과 명중 효과만 남는다).
 }
 
+// 처음 상태로: 상자·표적판·가스통을 모두 되살린다.
+export function resetTargets(t) {
+  for (const c of t.crates) { c.hp = t.cfg.crateHp; c.alive = true; c.solid.active = true; }
+  for (const b of t.boards) { b.hp = t.cfg.boardHp; b.down = false; b.downLeft = 0; b.solid.active = true; }
+  for (const c of t.canisters) { c.hp = t.canisterCfg.hp; c.alive = true; c.explodeAt = -1; c.leakCount = 0; c.solid.active = true; }
+  t.crateRespawnLeft = -1;
+  t.canisterRespawnLeft = -1;
+}
+
 export function stepTargets(t, dt, events) {
   // 상자: 전부 부서진 뒤 정해진 시간이 지나면 한꺼번에 다시 채운다.
   if (t.crateRespawnLeft >= 0) {

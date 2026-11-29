@@ -10,6 +10,8 @@ import { createTargets, hitSolid, stepTargets } from './targets.js';
 import { castRay, applySpread, hitHeight } from './ballistics.js';
 import { createGrenades, stepGrenades } from './grenades.js';
 import { createCraters, stepExplosions } from './explosions.js';
+import { createZombies, stepZombies, rayZombies, damageZombie } from './zombies.js';
+import { createGame, stepGame, startWaves, resetWorld } from './game.js';
 
 export function createInput() {
   return {
@@ -21,6 +23,8 @@ export function createInput() {
     grenadeAiming: false, // 수류탄 조준 중(미리보기 표시용 — 규칙에는 영향 없음)
     grenadeThrow: false, // 이번 스텝에 수류탄을 던진다
     grenadeX: 0, grenadeZ: 0, // 던질 목표 지점
+    startWaves: false, // "웨이브 시작" 버튼
+    restart: false, // 결과 화면의 "다시 하기" 버튼
   };
 }
 
@@ -34,13 +38,16 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
     targets: createTargets(config),
     grenades: createGrenades(config),
     craters: createCraters(config.limits.craters),
-    events: new EventQueue(64),
+    zombies: createZombies(config),
+    game: createGame(config),
+    events: new EventQueue(192),
     stats: { shots: 0, hits: 0, explosions: 0 },
   };
 }
 
 const ray = { hit: false, t: 0, solid: null, nx: 0, nz: 0 };
 const spreadOut = { yaw: 0, pitch: 0, vertical: 0 };
+const zray = { zombie: null, t: 0 };
 
 function fireShot(world) {
   const { config, player, weapon, targets, events } = world;
@@ -63,15 +70,30 @@ function fireShot(world) {
   const maxT = P.muzzleForward + W.range;
   castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
 
+  // 좀비: 표적보다 앞에 있으면 총알은 처음 닿은 좀비에서 멈춘다.
+  const hitZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
+  const hitT = hitZombie ? zray.t : ray.t;
+
   const e = events.push('shot');
   e.dx = dx; e.dz = dz;
   e.ox = muzzleX; e.oy = P.muzzleHeight; e.oz = muzzleZ;
-  e.x = player.x + dx * ray.t;
-  e.z = player.z + dz * ray.t;
-  const rise = Math.tan(spreadOut.pitch) * ray.t;
+  e.x = player.x + dx * hitT;
+  e.z = player.z + dz * hitT;
+  const rise = Math.tan(spreadOut.pitch) * hitT;
   world.stats.shots += 1;
 
-  if (ray.hit) {
+  if (hitZombie) {
+    const Z = config.zombie;
+    e.hit = true;
+    e.material = 'flesh';
+    e.index = -1;
+    e.nx = -dx; e.nz = -dz;
+    e.y = Math.max(0.05, hitHeight(Z.height, spread, W, spreadOut.vertical));
+    if (hitT < P.muzzleForward) { e.ox = e.x; e.oz = e.z; }
+    world.stats.hits += 1;
+    const x = e.x, y = e.y, z = e.z; // 아래에서 사건이 더 쌓여도 값이 섞이지 않게 따로 둔다
+    damageZombie(world, zray.zombie, W.damage, dx, dz, Z.bulletPush, true, x, y, z);
+  } else if (ray.hit) {
     const s = ray.solid;
     e.hit = true;
     e.material = s.material;
@@ -89,22 +111,34 @@ function fireShot(world) {
 }
 
 // input은 createInput() 모양. dt는 고정 타임스텝.
+const frozenInput = createInput(); // 결과 화면에서는 조작을 받지 않는다
+
 export function stepWorld(world, input, dt) {
-  const { config, player, weapon, targets, events } = world;
+  const { config, player, weapon, targets, events, game } = world;
   events.clear();
   world.time += dt;
 
-  stepPlayer(player, input, dt, config.player, config.arena, targets.solids);
+  // 3-A: 한 판의 흐름
+  if (input.restart && (game.mode === 'won' || game.mode === 'lost')) resetWorld(world);
+  if (input.startWaves) startWaves(world);
+  const over = game.mode === 'won' || game.mode === 'lost';
+  const inp = over ? frozenInput : input;
+
+  stepPlayer(player, inp, dt, config.player, config.arena, targets.solids, world.zombies.alive > 0 ? world.zombies.list : null);
   stepTargets(targets, dt, events);
 
-  const shots = stepWeapon(weapon, dt, input.fire, input.reload);
+  const shots = stepWeapon(weapon, dt, inp.fire, inp.reload);
   if (weapon.reloadStarted) events.push('reloadStart');
   if (weapon.reloadDone) events.push('reloadDone');
   for (let i = 0; i < shots; i++) fireShot(world);
 
   // 2단계: 수류탄(투척·비행·폭발) → 터질 시각이 된 가스통 폭발(연쇄)
-  stepGrenades(world, input, dt);
+  stepGrenades(world, inp, dt);
   stepExplosions(world);
+
+  // 3-A: 좀비(패배한 뒤에는 멈춘다. 쓰러진 좀비가 사라지는 것은 계속 진행한다) → 웨이브 진행·체력 회복
+  if (game.mode !== 'lost') stepZombies(world, dt);
+  stepGame(world, dt);
 }
 
 // 레이저 조준선·조준점용: 퍼짐 없는 조준선이 어디까지 가는지 구한다.
@@ -116,10 +150,11 @@ export function aimLine(world, out) {
   const dz = Math.sin(player.aim);
   const maxT = P.muzzleForward + config.weapon.range;
   castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
-  const t = Math.max(ray.t, P.muzzleForward);
+  const onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
+  const t = Math.max(onZombie ? zray.t : ray.t, P.muzzleForward);
   out.x = player.x + dx * t;
   out.z = player.z + dz * t;
   out.dist = t - P.muzzleForward;
-  out.hit = ray.hit;
+  out.hit = ray.hit || onZombie;
   return out;
 }

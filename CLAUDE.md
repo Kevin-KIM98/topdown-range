@@ -45,8 +45,11 @@
 - 테스트: `node --test`
 - 완료 기준 점검: `node tools/check.cjs` (Playwright 필요, 1시간 반쯤 걸림. 한 단계만: `CHECK_ONLY=3 node tools/check.cjs` — 2 = 2단계, 3 = 3-A, 4 = 3-B, 5 = 3-C, 6 = 3-D). 무엇을 왜 고쳤는지는 `design/progress.md`에 남긴다.
 - 폰 확인용 주소: https://claude.ai/artifact/5aczfh5Gk961oCYq23oCqR (영주만 열 수 있는 비공개 페이지. 저장소가 비공개라 GitHub Pages 대신 쓴다)
-  - 갱신 방법: Artifact 도구로 `tools/phone-page.html`을 위 주소(`url`)에 다시 게시하고, `css/`, `js/`, `vendor/three/` 파일을
-    같은 경로로 함께 올린다. `index.html` 본문을 바꾸면 `tools/phone-page.html`도 똑같이 맞춘다.
+  - 갱신 방법: Artifact 도구로 `tools/phone-page.html`을 위 주소(`url`)에 다시 게시하고, `css/`, `js/`, `vendor/three/`(`addons/` 포함),
+    `assets/` 파일을 같은 경로로 함께 올린다. `index.html` 본문을 바꾸면 `tools/phone-page.html`도 똑같이 맞춘다.
+  - 이 페이지의 제약(로컬 서버에는 없어서 로컬 확인만으로는 놓친다): ① `.glb` 같은 형식은 올릴 수 없다(`.json`·`.jpg`·`.png` 등만 가능)
+    ② 보안 정책 때문에 `data:` 주소와 `blob:` 주소를 읽지 못한다. 그래서 주인공 모델은 자료(`hero.json`)와 질감 그림(`hero.jpg`)으로 나눠 두고
+    메모리에서 합친다(`js/render/shooter.js`의 `loadHeroFiles`). 새 에셋을 넣으면 폰 페이지와 같은 환경(artifact-emulator 스킬)에서 한 번 띄워 본다.
   - 영주가 폰에서 확인해야 하는 변경은 병합 전에 이 주소에 먼저 올리고(무엇을 올렸는지 보고에 적는다), 병합 뒤에는 `main`과 같게 맞춘다.
 - 완료 선언 전에 기획서 6번 완료 기준을 하나씩 실제로 확인하고, 통과·실패를 그대로 보고한다.
 - 커밋은 한국어로, 한 가지 변경에 하나씩. `main`에 바로 올리지 말고 작업 브랜치 → 확인 후 병합.

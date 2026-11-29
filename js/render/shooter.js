@@ -9,6 +9,42 @@ const DARK = 0x1d2025;
 const STEEL = 0x2a2e35;
 const WOOD = 0x6b4a2a;
 
+// 주인공 모델 파일을 읽는다. 모델 자료(.json: glTF 내용 + 꼭짓점·동작 자료)와 질감 그림(.jpg)을 따로 받아 합친다.
+// 한 파일(.glb)이나 파일 안에 넣은 자료(data: 주소)로 읽지 않는 이유: 폰 확인용 페이지는 .glb를 올릴 수 없고,
+// 보안 정책 때문에 data: 주소와 임시(blob:) 주소를 읽지 못한다. 같은 자리의 .json과 .jpg는 읽을 수 있다.
+async function loadHeroFiles(H) {
+  const res = await fetch(H.url);
+  if (!res.ok) throw new Error(`모델 자료를 받지 못함(${res.status})`);
+  const data = await res.json();
+  // 받은 자료를 메모리에서 GLB 한 덩어리로 묶어 로더에 넘긴다(로더가 다른 주소를 읽으러 가지 않게).
+  const text = atob(data.bin);
+  const bin = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bin[i] = text.charCodeAt(i);
+  const json = new TextEncoder().encode(JSON.stringify(data.gltf));
+  const jl = (json.length + 3) & ~3; // 4바이트 단위로 맞춘다
+  const bl = (bin.length + 3) & ~3;
+  const glb = new ArrayBuffer(28 + jl + bl);
+  const view = new DataView(glb);
+  const bytes = new Uint8Array(glb);
+  view.setUint32(0, 0x46546c67, true); // 'glTF'
+  view.setUint32(4, 2, true);
+  view.setUint32(8, glb.byteLength, true);
+  view.setUint32(12, jl, true);
+  view.setUint32(16, 0x4e4f534a, true); // 'JSON'
+  bytes.set(json, 20);
+  bytes.fill(0x20, 20 + json.length, 20 + jl);
+  view.setUint32(20 + jl, bl, true);
+  view.setUint32(24 + jl, 0x004e4942, true); // 'BIN'
+  bytes.set(bin, 28 + jl);
+  const [gltf, texture] = await Promise.all([
+    new GLTFLoader().parseAsync(glb, ''),
+    new THREE.TextureLoader().loadAsync(H.texture),
+  ]);
+  texture.flipY = false; // glTF의 그림 좌표 방식
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return { gltf, texture };
+}
+
 // opts.hero = 주인공 3D 모델(3-E 시험)을 쓸 것인가. 모델을 불러오는 동안, 그리고 못 불러왔을 때는 도형 사수가 그대로 보인다.
 export function createShooter(config, opts = {}) {
   const P = config.player;
@@ -108,18 +144,21 @@ export function createShooter(config, opts = {}) {
   // ── 3-E: 주인공 3D 모델(뼈대 + 걷는 동작). 총은 지금 도형을 두 손 높이에 맞춰 든다 ──
   let hero = null; // { model, mixer, action, right, left }
   let ready = !opts.hero; // 모델을 쓰지 않으면 처음부터 준비 끝
+  let loadError = ''; // 모델을 못 불러왔을 때의 이유
   let muzzleY = gy; // 화면에 보이는 총구 높이(도형 사수는 규칙의 총구 높이와 같다)
   const hand = new THREE.Vector3();
   if (opts.hero) {
-    new GLTFLoader().load(H.url, (gltf) => {
+    loadHeroFiles(H).then(({ gltf, texture }) => {
       const model = gltf.scene;
       model.rotation.y = Math.PI / 2; // 모델은 +z를 보고 있다 → 사수가 보는 +x로 돌린다
       model.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true;
         o.frustumCulled = false; // 뼈대로 움직이는 모델은 가림 판정 범위가 맞지 않는다
+        o.material.map = texture;
         o.material.metalness = 0;
         o.material.roughness = 0.85;
+        o.material.needsUpdate = true;
       });
       const mixer = new THREE.AnimationMixer(model);
       const action = mixer.clipAction(gltf.animations[0]);
@@ -139,7 +178,12 @@ export function createShooter(config, opts = {}) {
       arms.visible = false;
       hero = { model, mixer, action, right, left, clipLength: gltf.animations[0].duration };
       ready = true;
-    }, undefined, () => { ready = true; }); // 못 불러오면 도형 사수를 그대로 쓴다
+    }).catch((err) => {
+      // 못 불러오면 도형 사수를 그대로 쓴다. 왜 못 불러왔는지는 남겨 둔다(조용히 넘어가면 알 수 없다).
+      loadError = String(err && err.message ? err.message : err);
+      console.warn(`주인공 모델을 불러오지 못해 도형 사수로 대신합니다: ${loadError}`);
+      ready = true;
+    });
   }
 
   return {
@@ -147,6 +191,7 @@ export function createShooter(config, opts = {}) {
     parts,
     get ready() { return ready; }, // 모델을 다 불러왔는가(또는 쓰지 않는가)
     get hero() { return hero; },
+    get loadError() { return loadError; },
     get muzzleY() { return muzzleY; },
     // 주인공 모델의 걷는 동작을 진행한다. speed = 이동 속도(m/s), along = 조준 방향으로 가는 정도(-1 뒤로 ~ 1 앞으로)
     animate(dt, speed, along) {

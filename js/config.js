@@ -268,7 +268,9 @@ export const CONFIG = {
   },
   // ── 3-E: 주인공 3D 모델(시험) ──────────────────────────────────
   hero: {
-    url: 'assets/models/hero.json', // 힉스필드로 만든 모델(뼈 24개, 걷는 동작 1개). 내용은 glTF이고, 폰 확인용 페이지가 받는 형식이라 .json으로 둔다
+    // 힉스필드로 만든 모델(뼈 24개, 걷는 동작 1개). 자료(.json)와 질감 그림(.jpg)으로 나눠 둔다 — 폰 확인용 페이지가 읽을 수 있는 형식이다.
+    url: 'assets/models/hero.json',
+    texture: 'assets/models/hero.jpg',
     idleTime: 0, // 서 있을 때 멈춰 두는 동작 시점(초)
     walkRate: 1.7, // 전속력(초속 4m)으로 움직일 때 걷는 동작을 트는 빠르기
     gunLift: 0.0, // 두 손 높이에서 총을 더 올리는 정도(m)

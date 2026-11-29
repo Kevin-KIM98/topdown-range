@@ -609,7 +609,8 @@ async function runStage2({ browser, url, openGame, aimStick, criterion, check, n
     const tap = await g.runTrack(140, 'explosion');
     const thrTap = tap.events.find((e) => e.type === 'grenadeThrow');
     const s7 = await g.state();
-    check(thrTap && dist(thrTap, { x: s6.px, z: s6.pz - 8 }) < 0.05, '끌지 않고 톡 누르면 지금 조준 방향으로 8m 던진다',
+    // (3-E부터 조준하지 않고 이동하면 이동하는 쪽을 바라본다. 앞에서 왼쪽 스틱으로 오른쪽으로 걸었으므로 지금은 오른쪽을 보고 있다.)
+    check(thrTap && dist(thrTap, { x: s6.px + Math.cos(s6.aim) * 8, z: s6.pz + Math.sin(s6.aim) * 8 }) < 0.05, '끌지 않고 톡 누르면 지금 바라보는 방향으로 8m 던진다',
       thrTap ? `사수 (${s6.px.toFixed(2)}, ${s6.pz.toFixed(2)}) 조준 ${(s6.aim * 180 / Math.PI).toFixed(0)}도 → 출발 (${thrTap.ox.toFixed(2)}, ${thrTap.oz.toFixed(2)}) 목표 (${thrTap.x.toFixed(2)}, ${thrTap.z.toFixed(2)}), 뒤 조준 ${(s7.aim * 180 / Math.PI).toFixed(0)}도` : '투척 없음');
     // 오른쪽 스틱(사격)과 겹치지 않는다: 수류탄 버튼을 눌러도 탄이 나가지 않는다
     check((await g.state()).ammo === s0.ammo, '수류탄 버튼을 누르는 동안 총은 나가지 않는다(오른쪽 스틱과 따로)');

@@ -368,10 +368,13 @@ export function createInput(config, dom) {
         if (followCam.screenToGround(mouse.x, mouse.y, aimHeight, ground)) {
           const dx = ground.x - player.x;
           const dz = ground.z - player.z;
-          if (dx * dx + dz * dz > 0.04) { // 발밑을 가리킬 때는 방향을 바꾸지 않는다
-            out.aiming = true;
+          out.aiming = true; // 마우스는 항상 조준이다(이동 방향을 따라 돌지 않는다)
+          if (dx * dx + dz * dz > 0.04) {
             out.aimX = dx;
             out.aimZ = dz;
+          } else { // 발밑을 가리킬 때는 지금 방향을 유지한다
+            out.aimX = Math.cos(player.aim);
+            out.aimZ = Math.sin(player.aim);
           }
         }
         out.fire = mouse.down || fireLatch;

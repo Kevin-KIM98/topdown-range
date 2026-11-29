@@ -59,7 +59,12 @@ async function runHero({ browser, url, openGame, aimStick, criterion, check, nea
     const { page } = g;
     C(1, '만든 모델·동작 파일을 이 작업 환경으로 내려받아 게임에서 불러올 수 있다');
     let s = await page.evaluate(() => window.__t.h());
-    const size = await page.evaluate(async () => { const res = await fetch(window.__range.config.hero.url); return { ok: res.ok, bytes: (await res.arrayBuffer()).byteLength }; });
+    // 모델 자료(.json)와 질감 그림(.jpg)을 합친 크기
+    const size = await page.evaluate(async () => {
+      const H = window.__range.config.hero;
+      const a = await fetch(H.url), b = await fetch(H.texture);
+      return { ok: a.ok && b.ok, bytes: (await a.arrayBuffer()).byteLength + (await b.arrayBuffer()).byteLength };
+    });
     check(s.hero && s.ready && s.skinned === 1 && s.bones >= 20 && s.clip > 1, '게임이 모델 파일을 불러와 뼈대와 걷는 동작을 쓴다', `뼈 ${s.bones}개, 동작 길이 ${s.clip.toFixed(2)}초, 삼각형 ${s.tris}개`);
     check(s.primitive === 0, '모델을 불러온 뒤에는 도형 몸통·팔이 보이지 않는다(총 도형은 그대로)', `보이는 도형 몸통·팔 ${s.primitive}개`);
 

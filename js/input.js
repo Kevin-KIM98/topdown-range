@@ -186,18 +186,35 @@ export function createInput(config, dom) {
     if (mode !== 'mouse') { mode = 'mouse'; markMode(); if (!coarse) showTouchUi(false); }
     syncMouseButtons(e, isDown && !!(e.target.closest && e.target.closest('button')));
   }
+  // 터치 직후에는 브라우저가 가짜 마우스 신호(화면 구석 좌표의 "움직임" 등)를 끼워 보내는 일이 있다.
+  // 그걸 진짜 마우스로 믿으면 조준이 엉뚱한 곳으로 돌아가므로, 터치가 있은 뒤 잠깐은 마우스 신호를 무시한다.
+  const TOUCH_GUARD_MS = 800;
+  let lastTouchAt = -Infinity;
+  const noteTouch = (e) => { if (e.pointerType !== 'mouse') lastTouchAt = e.timeStamp; };
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+    window.addEventListener(type, noteTouch, true);
+  }
+  const realMouse = (e) => e.pointerType === 'mouse' && e.timeStamp - lastTouchAt > TOUCH_GUARD_MS;
+  const ghost = { x: 0, y: 0, seen: false };
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') onMouse(e, false);
+    if (!realMouse(e)) return;
+    if (mode === 'touch') {
+      // 터치로 쓰는 중: 같은 자리에서 되풀이되는 "움직임"은 가짜일 수 있다. 자리가 실제로 바뀐 때에만 마우스로 넘어간다.
+      const moved = ghost.seen && (e.clientX !== ghost.x || e.clientY !== ghost.y);
+      ghost.x = e.clientX; ghost.y = e.clientY; ghost.seen = true;
+      if (!moved) return;
+    }
+    onMouse(e, false);
   });
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse') {
       if (mode !== 'touch') { mode = 'touch'; markMode(); showTouchUi(true); layout(); }
       return;
     }
-    onMouse(e, true);
+    if (realMouse(e)) onMouse(e, true);
   });
   window.addEventListener('pointerup', (e) => {
-    if (e.pointerType === 'mouse') onMouse(e, false);
+    if (realMouse(e) && mode === 'mouse') onMouse(e, false);
   });
 
   // 키보드: 한글 입력 상태여도 되도록 글자가 아니라 키 위치(code)로 읽는다.

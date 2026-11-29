@@ -319,17 +319,18 @@ export const CONFIG = {
         { x: -14.3, z: 0, side: 'left' },
         { x: 14.3, z: 0, side: 'right' },
       ],
-      // 네온 간판 8개(지어낸 가게 이름). face = 간판이 바라보는 쪽(s = 화면 아래, e = 오른쪽, w = 왼쪽), roof = 낮은 건물 지붕 위에 세움
+      // 네온 간판 8개(지어낸 가게 이름). 모두 화면 쪽을 보고 위로 조금 젖혀져 있다.
+      // 위쪽 건물의 벽 간판 4개, 세로 거리로 튀어나온 돌출 간판 2개(w = 폭), 아래쪽 낮은 건물 지붕 위 간판 2개(roof).
       colors: { pink: 0xff3d9a, cyan: 0x2fe6e0, purple: 0xa45cff, yellow: 0xffd23a },
       signs: [
-        { text: '국수', color: 'pink', x: -10.5, z: -4, face: 's' },
-        { text: '24시', color: 'cyan', x: -6.2, z: -4, face: 's' },
-        { text: '약', color: 'yellow', x: 6.2, z: -4, face: 's' },
-        { text: '노래', color: 'purple', x: 10.5, z: -4, face: 's' },
-        { text: '만화', color: 'cyan', x: -4, z: -9.0, face: 'e' },
-        { text: '분식', color: 'pink', x: 4, z: -11.5, face: 'w' },
-        { text: '세탁', color: 'yellow', x: -9.0, z: 4.3, face: 's', roof: true },
-        { text: '꽃', color: 'purple', x: 8.5, z: 4.3, face: 's', roof: true },
+        { text: '국수', color: 'pink', x: -10.5, z: -4 },
+        { text: '24시', color: 'cyan', x: -6.2, z: -4 },
+        { text: '약', color: 'yellow', x: 6.2, z: -4 },
+        { text: '노래', color: 'purple', x: 10.5, z: -4 },
+        { text: '만화', color: 'cyan', x: -3.05, z: -5.8, w: 1.8 },
+        { text: '분식', color: 'pink', x: 3.05, z: -11.5, w: 1.8 },
+        { text: '세탁', color: 'yellow', x: -9.0, z: 4.1, roof: true },
+        { text: '꽃', color: 'purple', x: 8.5, z: 4.1, roof: true },
       ],
       // 색 조명 4개(그림자 없음): 간판 근처 바닥과 물체를 물들인다
       lights: [
@@ -342,7 +343,7 @@ export const CONFIG = {
       // 가로등 4개(보이기만 함, 조명 수에는 넣지 않는다)
       lamps: [{ x: -3.75, z: -3.75 }, { x: 3.75, z: -3.75 }, { x: -3.75, z: 3.75 }, { x: 3.75, z: 3.75 }],
       // 손전등: 사수가 든 총 앞에서 조준 방향으로 원뿔 모양으로 비춘다. 그림자를 만드는 조명은 이것 하나(1024).
-      flashlight: { intensity: 170, distance: 18, angle: 0.5, penumbra: 0.55, forward: 0.75, height: 1.0, aimAhead: 8 },
+      flashlight: { intensity: 300, distance: 18, angle: 0.52, penumbra: 0.55, forward: 0.75, height: 1.5, aimAhead: 7 },
       ambient: 0.32, // 손전등 밖의 어두운 정도(낮은 3-A까지의 1.25)
     },
   },

@@ -92,7 +92,66 @@ export function createTargetsView(config, targets, scene) {
   );
   canisterMesh.count = targets.canisters.length;
 
-  for (const m of [crateMesh, barrierMesh, boardMesh, wallMesh, canisterMesh]) {
+  // 3-C: 건물(상자 모양, 건물마다 크기가 다르다)과 세워 둔 차. 맵에 없으면 만들지 않는다.
+  const buildings = targets.blocks.filter((b) => b.kind === 'building');
+  const cars = targets.blocks.filter((b) => b.kind === 'car');
+  const extra = [];
+  let buildingMesh = null;
+  let carMesh = null;
+  let windowMesh = null;
+  if (buildings.length) {
+    buildingMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
+      buildings.length,
+    );
+    buildings.forEach((b, i) => {
+      composeInto(buildingMesh.instanceMatrix.array, i, b.x, 0, b.z, 0, 0, 0, 1, b.w, b.height, b.d);
+      buildingMesh.setColorAt(i, dummyColor.set(b.height > 2 ? 0x3a3e4a : 0x444854));
+    });
+    extra.push(buildingMesh);
+    // 창문: 높은 건물의 화면 쪽 벽에 불 켜진 창·꺼진 창을 섞어 붙인다(빛나 보이기만 하는 그림).
+    const panes = [];
+    let seed = 5;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (const b of buildings) {
+      if (b.height <= 2) continue;
+      const z = b.z + b.d / 2 + 0.012;
+      for (let x = b.x - b.w / 2 + 0.9; x <= b.x + b.w / 2 - 0.9; x += 1.55) {
+        const lit = rnd();
+        const colorHex = lit < 0.38 ? 0xffd28a : lit < 0.52 ? 0x9fd8ff : 0x10131a;
+        panes.push({ geometry: new THREE.PlaneGeometry(0.95, 0.8), color: colorHex, matrix: new THREE.Matrix4().makeTranslation(x, 1.05, z) });
+      }
+    }
+    windowMesh = new THREE.Mesh(mergeColored(panes), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+    windowMesh.material.color.setScalar(0.55);
+    scene.add(windowMesh);
+  }
+  if (cars.length) {
+    const L = config.maps.neon.car;
+    const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+    // 차 모델은 +x 방향을 본다. 몸통 색은 차마다 다르게 입힌다(인스턴스 색).
+    carMesh = new THREE.InstancedMesh(
+      mergeColored([
+        { geometry: new THREE.BoxGeometry(L.length, 0.62, L.width), color: 0xffffff, matrix: at(0, 0.56, 0) },
+        { geometry: new THREE.BoxGeometry(L.length * 0.52, 0.5, L.width * 0.88), color: 0x4a5261, matrix: at(-0.15, 1.1, 0) }, // 지붕·유리
+        { geometry: new THREE.BoxGeometry(0.7, 0.6, L.width + 0.06), color: 0x1a1a1c, matrix: at(1.3, 0.3, 0) }, // 앞바퀴
+        { geometry: new THREE.BoxGeometry(0.7, 0.6, L.width + 0.06), color: 0x1a1a1c, matrix: at(-1.3, 0.3, 0) }, // 뒷바퀴
+        { geometry: new THREE.BoxGeometry(0.05, 0.14, L.width * 0.8), color: 0xfff3c4, matrix: at(L.length / 2 + 0.01, 0.62, 0) }, // 전조등
+        { geometry: new THREE.BoxGeometry(0.05, 0.12, L.width * 0.8), color: 0xff5040, matrix: at(-L.length / 2 - 0.01, 0.66, 0) }, // 후미등
+      ]),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 }),
+      cars.length,
+    );
+    cars.forEach((c, i) => {
+      const h = c.along === 'z' ? Math.SQRT1_2 : 0; // 세로로 놓인 차는 90도 돌린다
+      composeInto(carMesh.instanceMatrix.array, i, c.x, 0, c.z, 0, h, 0, c.along === 'z' ? Math.SQRT1_2 : 1, 1, 1, 1);
+      carMesh.setColorAt(i, dummyColor.set(c.color));
+    });
+    extra.push(carMesh);
+  }
+
+  for (const m of [crateMesh, barrierMesh, boardMesh, wallMesh, canisterMesh, ...extra]) {
     m.castShadow = true;
     m.receiveShadow = true;
     m.frustumCulled = false; // 인스턴스가 넓게 퍼져 있어 통째 가림 판정을 끈다
@@ -100,7 +159,8 @@ export function createTargetsView(config, targets, scene) {
   }
 
   targets.barriers.forEach((b, i) => {
-    composeInto(barrierMesh.instanceMatrix.array, i, b.x, 0, b.z, 0, 0, 0, 1, 1, 1, 1);
+    const h = b.rot ? Math.SQRT1_2 : 0; // 세로로 놓인 방벽은 90도 돌린다
+    composeInto(barrierMesh.instanceMatrix.array, i, b.x, 0, b.z, 0, h, 0, b.rot ? Math.SQRT1_2 : 1, 1, 1, 1);
   });
   targets.walls.forEach((w, i) => {
     composeInto(wallMesh.instanceMatrix.array, i, w.x, 0, w.z, 0, 0, 0, 1, w.halfX * 2, w.height, w.halfZ * 2);
@@ -195,6 +255,9 @@ export function createTargetsView(config, targets, scene) {
     barrierMesh,
     wallMesh,
     canisterMesh,
+    buildingMesh,
+    carMesh,
+    windowMesh,
     punchCanister(i) { canPunch[i] = 0.08; },
     punchCrate(i) { cratePunch[i] = 0.07; },
     punchBoard(i) { boardPunch[i] = 0.16; },

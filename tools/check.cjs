@@ -14,6 +14,7 @@ const { runStage2 } = require('./check-stage2.cjs');
 const { runStage3 } = require('./check-stage3.cjs');
 const { runStage3b } = require('./check-stage3b.cjs');
 const { runStage3c } = require('./check-stage3c.cjs');
+const { runStage3d } = require('./check-stage3d.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'check-out');
@@ -988,6 +989,16 @@ async function main() {
     }
   }
 
+  // ════ 3-D(네온 거리 파괴) ════
+  if (ONLY === '' || ONLY === '6' || ONLY === '3d') {
+    try {
+      await runStage3d({ browser, url, openGame, aimStick, criterion, check, near, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
+    } catch (e) {
+      criterion(0, '점검 스크립트가 중간에 멈춘 구간(아래 구간의 뒤쪽 확인은 하지 못함)', 6);
+      check(false, '3-D 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+    }
+  }
+
   // ════ 콘솔 오류: 화면을 읽지 않는 깨끗한 실행(실시간) ════
   // 위 점검에서는 스크린샷·픽셀 읽기 때문에 그래픽 드라이버 안내가 섞일 수 있으므로,
   // 아무것도 읽지 않고 실제 속도로 켜서 움직이고 쏘고 재장전하는 동안의 콘솔을 전부(걸러내지 않고) 모은다.
@@ -1236,6 +1247,16 @@ async function main() {
     check(allLogs.length === 0, '3-C 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
+  // 3-D의 7번(뒷부분): 앞 단계(1·2단계, 3-A·3-B·3-C)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  if (ONLY === '' || ONLY === '6' || ONLY === '3d') {
+    const earlier = results.filter((r) => r.stage >= 1 && r.stage <= 5);
+    criterion(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 3-A·3-B·3-C 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 6);
+    check(ONLY === '' && earlier.length === 54 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 3-A 10개 + 3-B 12개 + 3-C 7개 기준이 모두 통과',
+      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3-D만 돌려서 판정하지 않음');
+    check(cleanLogs.length === 0, '실제 속도 실행(네온 거리에서 쏘고 수류탄을 터뜨리는 장면 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
+    check(allLogs.length === 0, '3-D 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
+  }
+
   // ════ 폰 세로 화면 스크린샷(보고용, 2배 해상도) ════
   if (!ONLY2) {
     const g = await openGame(browser, url, 'phone', 2);
@@ -1294,8 +1315,9 @@ async function main() {
   let failed = 0;
   const HEAD = { 1: '\n══ 1단계 완료 기준 (design/plan.md 6번) ══', 2: '\n\n══ 2단계 완료 기준 (design/plan-stage2.md 6번) ══', 3: '\n\n══ 3단계 3-A 완료 기준 (design/plan-stage3.md A6) ══',
     4: '\n\n══ 3단계 3-B 완료 기준 (design/plan-stage3.md B4의 1~7, 시작 화면 M3의 8~12) ══',
-    5: '\n\n══ 3단계 3-C 완료 기준 (design/plan-stage3.md C3) ══' };
-  for (const stage of [1, 2, 3, 4, 5]) {
+    5: '\n\n══ 3단계 3-C 완료 기준 (design/plan-stage3.md C3) ══',
+    6: '\n\n══ 3단계 3-D 완료 기준 (design/plan-stage3.md D5) ══' };
+  for (const stage of [1, 2, 3, 4, 5, 6]) {
     console.log(HEAD[stage]);
     for (const r of results.filter((x) => x.stage === stage).sort((a, b) => a.id - b.id)) {
       const ok = r.checks.every((k) => k.ok);
@@ -1329,6 +1351,11 @@ async function main() {
     if (!ok) failed += 1;
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
   }
+  console.log('\n══ 3-D 성능 상한 ══');
+  for (const [name, value, limit, ok] of perf.stage3dRows || []) {
+    if (!ok) failed += 1;
+    console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
+  }
   if (perf.stage3cPathMs !== undefined) console.log(`   · 길 찾기 계산 한 번(네온 거리, 0.2초마다): ${perf.stage3cPathMs.toFixed(2)}ms — 이 서버 기준, 참고용`);
   console.log(`   · 삼각형 수(최악 장면): 1단계 ${perf.triangles}, 3단계 ${perf.stage3Triangles}`);
   console.log(`   · 이 서버(그래픽 카드 없이 CPU로 그림)에서의 프레임: 폰 크기 ${liveInfo.phone.fps} FPS, PC 크기 ${liveInfo.desktop.fps} FPS — 실제 폰 성능과 무관, 참고용`);
@@ -1337,7 +1364,7 @@ async function main() {
   const passed = results.reduce((a, r) => a + r.checks.filter((k) => k.ok).length, 0);
   const okCount = (stage) => results.filter((r) => r.stage === stage && r.checks.every((k) => k.ok)).length;
   const allCount = (stage) => results.filter((r) => r.stage === stage).length;
-  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-C ${okCount(5)}/${allCount(5)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
+  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-C ${okCount(5)}/${allCount(5)}, 3-D ${okCount(6)}/${allCount(6)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
 
   fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ results, perf, perfRows, liveInfo, readbackNotes, cleanLogs, allLogs }, null, 2));
   process.exit(failed ? 1 : 0);

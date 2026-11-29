@@ -141,15 +141,23 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
       await page.mouse.move(p.x, p.y);
       await g.run(4);
     };
-    // 사수를 (x,z)에 놓고 (ax,az) 쪽을 조준한다. 카메라가 조준 방향을 따라 움직이므로, 자리 잡을 때까지 몇 번 다시 맞춘다.
-    // 가리키는 점은 2.5m 앞(화면 가운데 근처)이라 어느 쪽을 봐도 화면 밖으로 나가지 않는다.
+    // 사수를 (x,z)에 놓고 (ax,az) 쪽을 조준한다.
+    // 5m 앞을 마우스로 가리키되, 그 점이 화면 밖이면 사수와 그 점을 잇는 선 위에서 화면 안쪽 점을 가리킨다.
+    // 카메라가 조준 방향을 따라 움직이므로 자리 잡을 때까지 몇 번 다시 맞춘다.
+    // (가리키는 점이 너무 가까우면 카메라 중심과 겹쳐 조준이 출렁이므로 멀리 가리킨다.)
     const stand = async (x, z, ax, az) => {
       const len = Math.hypot(ax, az);
       await g.place(x, z);
-      for (let i = 0; i < 4; i++) {
-        const p = await g.project(x + (ax / len) * 2.5, 0.8, z + (az / len) * 2.5);
-        await page.mouse.move(p.x, p.y);
-        await g.run(i === 0 ? 60 : 25);
+      await g.run(50); // 카메라가 사수 쪽으로 올 때까지
+      for (let i = 0; i < 5; i++) {
+        const a = await g.project(x, 0.8, z);
+        const b = await g.project(x + (ax / len) * 5, 0.8, z + (az / len) * 5);
+        let k = 1;
+        const fit = (v0, v1, lo, hi) => { if (v1 < lo) k = Math.min(k, (lo - v0) / (v1 - v0)); if (v1 > hi) k = Math.min(k, (hi - v0) / (v1 - v0)); };
+        fit(a.x, b.x, 30, g.vp.width - 30);
+        fit(a.y, b.y, 80, g.vp.height - 30);
+        await page.mouse.move(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+        await g.run(i === 0 ? 50 : 30);
       }
     };
     await g.freeze();
@@ -218,6 +226,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     s = await S();
     const dirUp = Math.atan2(s.flash.tz - s.flash.z, s.flash.tx - s.flash.x);
     const upA = lumOf(o.pixels[0].hi), upB = lumOf(o.pixels[1].hi);
+    check(near(s.aim, -Math.PI / 2, 0.05), '(준비) 사수가 위쪽을 조준하고 있다', `조준 ${(s.aim * 180 / Math.PI).toFixed(1)}도`);
     check(near(dirUp, s.aim, 0.01) && near(Math.hypot(s.flash.x - s.px, s.flash.z - s.pz), 0.75, 0.01), '손전등은 총 앞(0.75m)에서 조준 방향을 향한다', `조준 ${(s.aim * 180 / Math.PI).toFixed(0)}도, 손전등 ${(dirUp * 180 / Math.PI).toFixed(0)}도`);
     check(upA > 70 && upA > upB * 3 && upB < 45, '위를 조준: 앞쪽 4m 바닥은 밝고, 등 뒤 바닥은 어둡다', `앞 밝기 ${upA.toFixed(0)}, 뒤 밝기 ${upB.toFixed(0)}`);
     await g.shot('pc-s3c-c-flashlight.png');
@@ -494,8 +503,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     check(s.map === 'neon' && s.mode === 'wave' && s.wave === 1 && s.decals === 0 && s.casings === 0 && s.craters === 0 && s.gren === 4 && s.crates.every(Boolean) && near(s.px, 0, 1e-9),
       '다시 네온 거리를 골라 "웨이브 도전"을 누르면 처음 상태에서 웨이브 1이 시작된다', `상태 ${s.mode}, 탄흔 ${s.decals}, 크레이터 ${s.craters}`);
     // 맵을 여러 번 오가도 그래픽 자원이 쌓이지 않는다(앞 맵의 것을 치운다)
-    for (let i = 0; i < 3; i++) {
-      await page.click('#btn-menu'); await g.run(2);
+    await page.click('#btn-menu'); await g.run(2);
+    for (let i = 0; i < 3; i++) { // 시작 화면에서 맵 버튼만 번갈아 누른다
       await page.click('.map[data-map=range]'); await g.run(2);
       await page.click('.map[data-map=neon]'); await g.run(2);
     }

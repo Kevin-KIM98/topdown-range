@@ -96,6 +96,7 @@ export function createTargetsView(config, targets, scene) {
   const buildings = targets.blocks.filter((b) => b.kind === 'building');
   const cars = targets.blocks.filter((b) => b.kind === 'car');
   const extra = [];
+  const panes = []; // 창문 하나하나: { x, y, z, w, h, color, broken }
   let buildingMesh = null;
   let carMesh = null;
   let windowMesh = null;
@@ -111,7 +112,7 @@ export function createTargetsView(config, targets, scene) {
     });
     extra.push(buildingMesh);
     // 창문: 높은 건물의 화면 쪽 벽에 불 켜진 창·꺼진 창을 섞어 붙인다(빛나 보이기만 하는 그림).
-    const panes = [];
+    // 3-D: 창문은 맞으면 깨져 불이 꺼진다(창마다 색을 따로 바꿀 수 있게 인스턴스로 그린다).
     let seed = 5;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (const b of buildings) {
@@ -120,11 +121,15 @@ export function createTargetsView(config, targets, scene) {
       for (let x = b.x - b.w / 2 + 0.9; x <= b.x + b.w / 2 - 0.9; x += 1.55) {
         const lit = rnd();
         const colorHex = lit < 0.38 ? 0xffd28a : lit < 0.52 ? 0x9fd8ff : 0x10131a;
-        panes.push({ geometry: new THREE.PlaneGeometry(0.95, 0.8), color: colorHex, matrix: new THREE.Matrix4().makeTranslation(x, 1.05, z) });
+        panes.push({ x, y: 1.05, z, w: 0.95, h: 0.8, color: colorHex, broken: false });
       }
     }
-    windowMesh = new THREE.Mesh(mergeColored(panes), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
-    windowMesh.material.color.setScalar(0.55);
+    windowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), panes.length);
+    windowMesh.frustumCulled = false;
+    panes.forEach((pane, i) => {
+      composeInto(windowMesh.instanceMatrix.array, i, pane.x, pane.y, pane.z, 0, 0, 0, 1, pane.w, pane.h, 1);
+      windowMesh.setColorAt(i, dummyColor.set(pane.color).multiplyScalar(0.55));
+    });
     scene.add(windowMesh);
   }
   if (cars.length) {
@@ -175,6 +180,15 @@ export function createTargetsView(config, targets, scene) {
   const boardPunch = targets.boards.map(() => 0);
   const canScale = targets.canisters.map(() => 1);
   const canPunch = targets.canisters.map(() => 0);
+  // 3-D: 부서지는 방벽과 차(파괴가 켜진 맵에서만 움직인다)
+  const D = targets.destruction;
+  const barScale = targets.barriers.map(() => 1); // 0=부서짐, 1=온전
+  const barPunch = targets.barriers.map(() => 0);
+  const barHp = targets.barriers.map(() => -1); // 마지막으로 그린 내구도
+  const carPunch = cars.map(() => 0);
+  const carShown = cars.map(() => -2); // 마지막으로 그린 상태(내구도, 잔해면 -1)
+  const carSlot = new Map(cars.map((c, i) => [c.index, i])); // 규칙 쪽 번호 → 여기서의 순서
+  const baseColor = new THREE.Color();
   let first = true;
 
   function update(dt) {
@@ -245,6 +259,56 @@ export function createTargetsView(config, targets, scene) {
       });
       canisterMesh.instanceMatrix.needsUpdate = true;
     }
+    if (D) {
+      // 방벽: 닳을수록 어두워지고, 부서지면 사라졌다가 다시 생길 때 톡 튀어나온다.
+      let barDirty = first;
+      targets.barriers.forEach((b, i) => {
+        const before = barScale[i] + barPunch[i];
+        if (!b.alive) barScale[i] = 0;
+        else barScale[i] = Math.min(1, barScale[i] + dt * 5);
+        barPunch[i] = Math.max(0, barPunch[i] - dt * 1.2);
+        if (before !== barScale[i] + barPunch[i] || barHp[i] !== b.hp) barDirty = true;
+      });
+      if (barDirty) {
+        targets.barriers.forEach((b, i) => {
+          barHp[i] = b.hp;
+          const sc = barScale[i];
+          if (sc <= 0) {
+            hideInstance(barrierMesh.instanceMatrix.array, i);
+          } else {
+            const e = sc < 1 ? 1 - (1 - sc) * (1 - sc) : 1;
+            const p = barPunch[i];
+            const h = b.rot ? Math.SQRT1_2 : 0;
+            composeInto(barrierMesh.instanceMatrix.array, i, b.x, 0, b.z, 0, h, 0, b.rot ? Math.SQRT1_2 : 1, e * (1 + p), e * (1 - p * 0.7), e * (1 + p));
+          }
+          const k = 0.4 + 0.6 * (b.hp / D.barrier.hp);
+          barrierMesh.setColorAt(i, dummyColor.setRGB(k, k, k));
+        });
+        barrierMesh.instanceMatrix.needsUpdate = true;
+        barrierMesh.instanceColor.needsUpdate = true;
+      }
+      // 차: 닳을수록 찌그러지고 어두워진다. 폭발하면 검게 탄 잔해로 주저앉는다.
+      let carDirty = first;
+      cars.forEach((c, i) => {
+        const state = c.wrecked ? -1 : c.hp;
+        if (carPunch[i] > 0) { carPunch[i] = Math.max(0, carPunch[i] - dt * 1.4); carDirty = true; }
+        if (carShown[i] !== state) carDirty = true;
+      });
+      if (carDirty) {
+        cars.forEach((c, i) => {
+          carShown[i] = c.wrecked ? -1 : c.hp;
+          const worn = 1 - c.hp / D.car.hp; // 0=새 차, 1=내구도 0
+          const h = c.along === 'z' ? Math.SQRT1_2 : 0;
+          const squash = c.wrecked ? 0.66 : 1 - worn * 0.12 - carPunch[i] * 0.5;
+          const wide = c.wrecked ? 1.04 : 1 + carPunch[i] * 0.3;
+          composeInto(carMesh.instanceMatrix.array, i, c.x, 0, c.z, 0, h, 0, c.along === 'z' ? Math.SQRT1_2 : 1, wide, squash, wide);
+          if (c.wrecked) carMesh.setColorAt(i, dummyColor.set(0x1a1a1c));
+          else carMesh.setColorAt(i, dummyColor.copy(baseColor.set(c.color)).multiplyScalar(1 - worn * 0.6));
+        });
+        carMesh.instanceMatrix.needsUpdate = true;
+        carMesh.instanceColor.needsUpdate = true;
+      }
+    }
     first = false;
   }
 
@@ -258,7 +322,32 @@ export function createTargetsView(config, targets, scene) {
     buildingMesh,
     carMesh,
     windowMesh,
+    panes,
     punchCanister(i) { canPunch[i] = 0.08; },
+    punchBarrier(i) { barPunch[i] = 0.06; },
+    // i = 규칙 쪽 차 번호(targets.blocks 안에서의 번호)
+    punchCar(i) { const k = carSlot.get(i); if (k !== undefined) carPunch[k] = 0.07; },
+    // (x,y,z)에 맞은 창문이 있으면 깨뜨리고(불이 꺼진다) true를 돌려준다.
+    breakWindowAt(x, y, z) {
+      for (let i = 0; i < panes.length; i++) {
+        const pane = panes[i];
+        if (pane.broken || Math.abs(z - pane.z) > 0.1 || Math.abs(x - pane.x) > pane.w / 2 || Math.abs(y - pane.y) > pane.h / 2) continue;
+        pane.broken = true;
+        windowMesh.setColorAt(i, dummyColor.set(0x04050a));
+        windowMesh.instanceColor.needsUpdate = true;
+        return true;
+      }
+      return false;
+    },
+    // 깨진 창문을 처음대로("다시 하기")
+    resetDecor() {
+      if (!windowMesh) return;
+      panes.forEach((pane, i) => {
+        pane.broken = false;
+        windowMesh.setColorAt(i, dummyColor.set(pane.color).multiplyScalar(0.55));
+      });
+      windowMesh.instanceColor.needsUpdate = true;
+    },
     punchCrate(i) { cratePunch[i] = 0.07; },
     punchBoard(i) { boardPunch[i] = 0.16; },
   };

@@ -153,7 +153,7 @@ export function createExplosionsView(config, scene, world) {
     onExplosion(e) {
       lightLeft = X.lightTime;
       light.position.set(e.x, Math.max(0.8, e.y + 0.6), e.z);
-      light.color.setHex(e.material === 'canister' ? 0xff7a3a : 0xffb060);
+      light.color.setHex(e.material === 'grenade' ? 0xffb060 : 0xff7a3a);
 
       const i = ringAlloc.next();
       if (rings.age[i] < 0) ringsLive += 1;

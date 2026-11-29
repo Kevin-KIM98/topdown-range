@@ -266,6 +266,22 @@ export const CONFIG = {
     // 표적 너머 벽의 출입구 3곳(좀비가 나오는 자리)
     doors: [{ x: -3.6, z: -17.3 }, { x: 0, z: -17.3 }, { x: 3.6, z: -17.3 }],
   },
+  // ── 3-D: 네온 거리 파괴(design/plan-stage3.md 3-D) ─────────────
+  // maps.<맵>.destructible 이 켜진 맵에서만 적용된다(사격장의 방벽·벽은 부서지지 않는다).
+  destruction: {
+    car: {
+      hp: 200,
+      smokeAt: 0.5, // 내구도가 이 비율 아래면 연기가 난다
+      burnAt: 0.25, // 이 비율 아래면 불이 붙는다
+      burnRate: 12, // 불이 붙으면 초당 이만큼 스스로 닳는다
+      radius: 4.5, // 폭발 반경(m)
+      damage: 160, // 중심 피해
+      craterRadius: 1.5,
+      chainDelay: 0.15, // 다른 폭발에 내구도가 다한 차가 터지기까지(초)
+      respawn: 15, // 전부 잔해가 된 뒤 새 차로 돌아오기까지(초)
+    },
+    barrier: { hp: 150, respawn: 10 },
+  },
   // ── 3-C: 맵 ───────────────────────────────────────────────────
   // 'range'(사격장)는 위의 arena·targets·canister·waves 그대로다.
   // 다른 맵은 여기 적힌 배치로 그 값들을 바꿔 끼운다(js/sim/maps.js의 configForMap).
@@ -279,6 +295,7 @@ export const CONFIG = {
       name: '네온 거리',
       desc: '밤 · 손전등',
       night: true,
+      destructible: true, // 3-D: 차·방벽이 부서지고 건물 겉이 파인다
       arena: { halfWidth: 15, back: -15, front: 15, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
       start: { x: 0, z: 0 },
       // 건물 블록(벽으로 판정, 파괴 안 됨). 카메라 쪽(아래쪽) 두 채는 낮게 해서 거리를 가리지 않게 한다.

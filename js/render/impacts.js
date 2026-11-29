@@ -268,6 +268,33 @@ export function createImpacts(config, scene, solids) {
       emit(12, e.x, h * 0.4, e.z, 0, 0.6, 0, 1.0, 0.8, 2.6, 0.6, 1.1, 0.14, 0.46, -0.3, 2.5, 0.55, 0.46, 0.35, false);
     },
 
+    // 좀비가 맞았을 때(3-A): 초록빛 파편이 튄다(순한 표현). e는 zombieHit 사건.
+    onFleshHit(e) {
+      emit(5, e.x, e.y, e.z, e.nx, 0.4, e.nz, 0.8, 1.5, 4.5, 0.3, 0.6, 0.06, 0.04, 11, 1, 0.36, 0.62, 0.22, false);
+      emit(2, e.x, e.y, e.z, e.dx, 0.3, e.dz, 0.6, 1.5, 3.5, 0.3, 0.5, 0.05, 0.035, 11, 1, 0.2, 0.36, 0.14, false);
+    },
+
+    // 좀비가 쓰러질 때: 파편이 한 번 크게 튄다.
+    onZombieDie(e) {
+      const big = e.material === 'brute';
+      emit(big ? 22 : 12, e.x, 0.9, e.z, e.dx, 0.8, e.dz, 1.1, 1.5, 5.5, 0.4, 0.8, 0.08, 0.05, 11, 1, 0.34, 0.6, 0.2, false);
+      emit(big ? 8 : 4, e.x, 0.6, e.z, 0, 0.5, 0, 1.0, 0.6, 1.8, 0.5, 0.9, 0.15, 0.45, -0.3, 2.5, 0.28, 0.4, 0.2, false);
+    },
+
+    // 모두 치운다("다시 하기"): 파편·탄흔·입자
+    reset() {
+      debris.reset();
+      debrisMesh.count = 0;
+      decalRing.reset();
+      decalMesh.count = 0;
+      pRing.reset();
+      P.life.fill(0);
+      particlesLive = 0;
+      leakAcc.fill(0);
+      for (let i = 0; i < N; i++) hideInstance(particleMesh.instanceMatrix.array, i);
+      particleMesh.instanceMatrix.needsUpdate = true;
+    },
+
     // 폭발(2단계): 화염 → 연기, 불꽃, 흙먼지, 흙덩이. kind = 'grenade' | 'canister'
     // 입자는 600, 흙덩이는 물리 파편 200 상한 안에서 쓴다(넘으면 오래된 것부터 재사용).
     onExplosion(e) {

@@ -18,7 +18,23 @@ test('성능 상한이 기획서와 같다', () => {
     drawCalls: 150,
     craters: 12,
     grenades: 4,
+    zombies: 40,
+    stains: 60,
   });
+});
+
+test('3-A 수치가 기획서와 같다', () => {
+  const T = CONFIG.zombie.types;
+  assert.deepEqual([T.walker.hp, T.walker.speed, T.walker.damage, T.walker.attackInterval, T.walker.radius], [60, 1.5, 10, 1.0, 0.35]);
+  assert.deepEqual([T.runner.hp, T.runner.speed, T.runner.damage, T.runner.attackInterval, T.runner.radius], [40, 3.5, 8, 0.8, 0.30]);
+  assert.deepEqual([T.brute.hp, T.brute.speed, T.brute.damage, T.brute.attackInterval, T.brute.radius], [250, 1.0, 25, 1.5, 0.55]);
+  assert.deepEqual([CONFIG.zombie.attackReach, CONFIG.zombie.attackWindup, CONFIG.zombie.staggerTime, CONFIG.zombie.corpseTime], [0.25, 0.35, 0.12, 2.0]);
+  const W = CONFIG.waves;
+  assert.deepEqual(W.list.map((w) => [w.walker, w.runner, w.brute]), [[8, 0, 0], [10, 4, 0], [12, 6, 1], [14, 10, 2], [16, 12, 4]]);
+  assert.deepEqual(W.list.map((w) => w.walker + w.runner + w.brute), [8, 14, 19, 26, 32]);
+  assert.deepEqual([W.spawnInterval, W.restTime, W.doors.length], [0.6, 5, 3]);
+  const P = CONFIG.player;
+  assert.deepEqual([P.maxHp, P.regenDelay, P.regenRate, P.selfBlastRatio], [100, 5, 10, 0.5]);
 });
 
 test('2단계 수치가 기획서와 같다', () => {

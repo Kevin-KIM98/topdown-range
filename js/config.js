@@ -25,6 +25,11 @@ export const CONFIG = {
     startZ: 0,
     muzzleForward: 0.62, // 몸 중심에서 총구까지
     muzzleHeight: 0.8,
+    // 3-A: 체력(웨이브 중에만 닳는다)
+    maxHp: 100,
+    regenDelay: 5, // 이 시간(초) 동안 맞지 않으면 회복 시작
+    regenRate: 10, // 초당 회복량
+    selfBlastRatio: 0.5, // 자기 폭발에는 표적이 받는 피해의 이 비율만큼 다친다
   },
   weapon: {
     name: 'SMG',
@@ -106,6 +111,7 @@ export const CONFIG = {
     shakeDecay: 3.2, // 초당 감소
     shakeOffset: 0.16, // 최대 흔들림(m)
     kickPerShot: 0.05, // 쏠 때 조준 반대쪽으로 밀리는 거리(m)
+    shakeOnHurt: 0.5, // 좀비에게 맞았을 때
   },
   effects: {
     tracerPool: 24,
@@ -173,6 +179,42 @@ export const CONFIG = {
     ringPool: 8,
     shake: 0.66, // 사격(0.22)의 3배
   },
+  // ── 3단계 (design/plan-stage3.md) ─────────────────────────────
+  zombie: {
+    types: {
+      // pushScale: 밀리는 정도(덩치는 총알에 밀리지 않는다 → 총알 쪽은 staggers=false로 막고, 폭발에만 조금 밀린다)
+      walker: { hp: 60, speed: 1.5, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
+      runner: { hp: 40, speed: 3.5, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
+      brute: { hp: 250, speed: 1.0, damage: 25, attackInterval: 1.5, radius: 0.55, staggers: false, pushScale: 0.4 },
+    },
+    attackReach: 0.25, // 몸이 맞닿고 이 거리 이내면 공격
+    attackWindup: 0.35, // 때리기 전 뜸(초)
+    attackSlack: 0.1, // 뜸이 끝났을 때 이만큼 더 멀어져 있어도 맞는다
+    staggerTime: 0.12, // 총알에 맞고 멈칫하는 시간
+    bulletPush: 1.5, // 총알에 밀리는 속도(m/s) — 약 0.15m 밀린다
+    blastPush: 9, // 폭발 중심에서 밀리는 속도(m/s)
+    fallTime: 0.4, // 쓰러지는 시간
+    corpseTime: 2.0, // 쓰러진 뒤 사라지기까지
+    height: 1.7, // 명중 높이 계산용
+    stainSize: 1.1, // 쓰러진 자리에 남는 얼룩 크기(m)
+    // 길 찾기: 사격장을 이 크기의 칸으로 나눠 사수까지의 길을 계산한다
+    pathCell: 0.25,
+    pathMargin: 0.04, // 표적에서 몸 반지름 + 이만큼 떨어진 칸만 지나간다
+    pathInterval: 0.2, // 길을 다시 계산하는 간격(초)
+  },
+  waves: {
+    list: [
+      { walker: 8, runner: 0, brute: 0 },
+      { walker: 10, runner: 4, brute: 0 },
+      { walker: 12, runner: 6, brute: 1 },
+      { walker: 14, runner: 10, brute: 2 },
+      { walker: 16, runner: 12, brute: 4 },
+    ],
+    spawnInterval: 0.6, // 좀비가 나오는 간격(초)
+    restTime: 5, // 웨이브 사이 쉬는 시간(초)
+    // 표적 너머 벽의 출입구 3곳(좀비가 나오는 자리)
+    doors: [{ x: -3.6, z: -17.3 }, { x: 0, z: -17.3 }, { x: 3.6, z: -17.3 }],
+  },
   limits: {
     debris: 200,
     decals: 150,
@@ -181,5 +223,7 @@ export const CONFIG = {
     drawCalls: 150,
     craters: 12,
     grenades: 4, // 동시에 날아가는 수류탄
+    zombies: 40, // 동시에 살아 있는 좀비
+    stains: 60, // 좀비가 쓰러진 자리의 얼룩
   },
 };

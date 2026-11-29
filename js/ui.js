@@ -2,6 +2,7 @@
 // 값이 바뀔 때만 화면 요소를 고친다.
 import { reloadProgress } from './sim/weapon.js';
 import { rechargeProgress } from './sim/grenades.js';
+import { zombiesLeft } from './sim/game.js';
 
 export function createUi(config, dom, settings) {
   const W = config.weapon;
@@ -33,6 +34,12 @@ export function createUi(config, dom, settings) {
   let shownGrenades = -1;
   let shownCharge = -1;
 
+  // 3-A: 체력·웨이브·결과 화면
+  let shownHp = -1;
+  let shownMode = '';
+  let shownWaveText = '';
+  let hurtTimer = 0;
+
   let shownAmmo = -1;
   let shownState = '';
   let shownBar = -1;
@@ -45,6 +52,12 @@ export function createUi(config, dom, settings) {
 
   return {
     get fps() { return fps; },
+
+    // 좀비에게 맞았을 때: 화면 가장자리가 붉게 번쩍인다.
+    hurt() {
+      dom.hurt.classList.add('flash');
+      hurtTimer = 0.06;
+    },
 
     // 화면을 그릴 때마다 호출.
     // cross: { x, z, dist, screenX, screenY, useScreen } — 조준점이 놓일 곳
@@ -74,6 +87,46 @@ export function createUi(config, dom, settings) {
       } else if (shownBar !== 0) {
         shownBar = 0;
         dom.reloadBar.style.width = '0%';
+      }
+
+      // 체력 막대
+      const hp = Math.ceil(world.player.hp);
+      if (hp !== shownHp) {
+        shownHp = hp;
+        dom.healthBar.style.width = `${(hp / config.player.maxHp) * 100}%`;
+        dom.healthNum.textContent = String(hp);
+        dom.health.classList.toggle('low', hp <= config.player.maxHp * 0.3);
+      }
+      if (hurtTimer > 0) {
+        hurtTimer -= dt;
+        if (hurtTimer <= 0) dom.hurt.classList.remove('flash'); // 번쩍인 뒤 천천히 사라진다
+      }
+      // 웨이브 버튼·진행 표시·결과 화면
+      const game = world.game;
+      if (game.mode !== shownMode) {
+        shownMode = game.mode;
+        dom.waveBtn.classList.toggle('hidden', game.mode !== 'practice');
+        dom.waveStatus.classList.toggle('hidden', game.mode !== 'wave');
+        const over = game.mode === 'won' || game.mode === 'lost';
+        dom.result.classList.toggle('hidden', !over);
+        dom.crosshair.classList.toggle('hidden', over); // 결과 화면에서는 조준점을 숨긴다
+        dom.result.classList.toggle('won', game.mode === 'won');
+        dom.result.classList.toggle('lost', game.mode === 'lost');
+        if (over) {
+          dom.resultTitle.textContent = game.mode === 'won' ? '승리' : '패배';
+          dom.resultSub.textContent = game.mode === 'won'
+            ? `${game.totalWaves}웨이브를 모두 막았습니다`
+            : `웨이브 ${game.wave}/${game.totalWaves}에서 쓰러졌습니다`;
+        }
+      }
+      if (game.mode === 'wave') {
+        const text = game.restLeft >= 0
+          ? `웨이브 ${game.wave}/${game.totalWaves} 완료 · 다음까지 ${Math.ceil(game.restLeft)}초`
+          : `웨이브 ${game.wave}/${game.totalWaves} · 남은 좀비 ${zombiesLeft(world)}`;
+        if (text !== shownWaveText) {
+          shownWaveText = text;
+          dom.waveStatus.textContent = text;
+        }
       }
 
       // 수류탄: 개수와 다음 충전까지의 진행

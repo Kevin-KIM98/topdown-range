@@ -17,6 +17,13 @@ export function createGrenades(config) {
   };
 }
 
+export function resetGrenades(g, config) {
+  g.count = config.grenade.max;
+  g.rechargeLeft = 0;
+  g.cooldown = 0;
+  for (const s of g.active) s.live = false;
+}
+
 // 다음 충전까지의 진행률 0~1 (가득 차 있으면 1)
 export function rechargeProgress(g, cfg) {
   if (g.count >= cfg.max) return 1;

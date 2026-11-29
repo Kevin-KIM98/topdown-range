@@ -30,6 +30,14 @@ export class BodyPool {
     return this.ring.used;
   }
 
+  // 모두 치운다("다시 하기").
+  reset() {
+    this.ring.reset();
+    this.state.fill(FREE);
+    this.moving = 0;
+    this.dirty = true;
+  }
+
   // 새 조각을 던진다. 가득 차 있으면 가장 오래된 조각 자리를 쓴다.
   spawn(x, y, z, vx, vy, vz, sx, sy, sz, wx, wy, wz, tint = 0) {
     const i = this.ring.next();

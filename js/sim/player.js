@@ -9,7 +9,45 @@ export function createPlayer(cfg) {
     prevZ: cfg.startZ,
     aim: -Math.PI / 2,
     radius: cfg.radius,
+    hp: cfg.maxHp, // 체력(웨이브 중에만 닳는다)
+    lastHitAt: -Infinity, // 마지막으로 맞은 시각
   };
+}
+
+export function resetPlayer(p, cfg) {
+  p.x = cfg.startX; p.z = cfg.startZ;
+  p.prevX = p.x; p.prevZ = p.z;
+  p.aim = -Math.PI / 2;
+  p.hp = cfg.maxHp;
+  p.lastHitAt = -Infinity;
+}
+
+// 반지름 radius인 원(obj.x, obj.z)이 사각형 s에 겹치면 가장 가까운 바깥으로 밀어낸다.
+// out이 있으면 밀렸는지(hit)와 밀린 방향(nx,nz)을 적는다. 사수·좀비가 함께 쓴다.
+export function pushOutCircle(obj, radius, s, out) {
+  if (out) out.hit = false;
+  const cx = Math.max(s.minX, Math.min(obj.x, s.maxX));
+  const cz = Math.max(s.minZ, Math.min(obj.z, s.maxZ));
+  const dx = obj.x - cx;
+  const dz = obj.z - cz;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= radius * radius) return;
+  let nx = 0, nz = 0;
+  if (d2 > 1e-12) {
+    const d = Math.sqrt(d2);
+    nx = dx / d; nz = dz / d;
+    obj.x = cx + nx * radius;
+    obj.z = cz + nz * radius;
+  } else {
+    // 중심이 사각형 안에 있음 → 가장 가까운 변 밖으로
+    const left = obj.x - s.minX, right = s.maxX - obj.x, top = obj.z - s.minZ, bottom = s.maxZ - obj.z;
+    const m = Math.min(left, right, top, bottom);
+    if (m === left) { nx = -1; obj.x = s.minX - radius; }
+    else if (m === right) { nx = 1; obj.x = s.maxX + radius; }
+    else if (m === top) { nz = -1; obj.z = s.minZ - radius; }
+    else { nz = 1; obj.z = s.maxZ + radius; }
+  }
+  if (out) { out.hit = true; out.nx = nx; out.nz = nz; }
 }
 
 // 원(사수)이 사각형에 겹치면 가장 가까운 바깥으로 밀어낸다.
@@ -40,7 +78,8 @@ function pushOut(p, s) {
 }
 
 // input: { moveX, moveZ, aiming, aimX, aimZ }
-export function stepPlayer(p, input, dt, cfg, arena, solids) {
+// zombies(선택): 살아 있는 좀비는 사수의 길을 막는다.
+export function stepPlayer(p, input, dt, cfg, arena, solids, zombies) {
   p.prevX = p.x;
   p.prevZ = p.z;
 
@@ -51,6 +90,18 @@ export function stepPlayer(p, input, dt, cfg, arena, solids) {
   p.x += mx * cfg.moveSpeed * dt;
   p.z += mz * cfg.moveSpeed * dt;
 
+  // 좀비는 뚫고 지나갈 수 없다(사수가 밀려난다).
+  if (zombies) {
+    for (let i = 0; i < zombies.length; i++) {
+      const q = zombies[i];
+      if (!q.live || q.dying) continue;
+      const dx = p.x - q.x;
+      const dz = p.z - q.z;
+      const min = p.radius + q.radius;
+      const d = Math.hypot(dx, dz);
+      if (d < min && d > 1e-6) { p.x = q.x + (dx / d) * min; p.z = q.z + (dz / d) * min; }
+    }
+  }
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < solids.length; i++) {
       const s = solids[i];

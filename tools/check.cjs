@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, devices } = require('playwright');
 const { runStage2 } = require('./check-stage2.cjs');
+const { runStage3 } = require('./check-stage3.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'check-out');
@@ -272,8 +273,9 @@ async function aimStick(g, dx, dz, amount, extra = []) {
 }
 
 // ── 점검 본문 ──────────────────────────────────────────────────
-// CHECK_ONLY=2 로 실행하면 2단계 구간만 돈다(고치는 중에 빨리 보려고). 납품 판정은 전체 실행으로 한다.
-const ONLY2 = process.env.CHECK_ONLY === '2';
+// CHECK_ONLY=2 (또는 3)로 실행하면 그 단계 구간만 돈다(고치는 중에 빨리 보려고). 납품 판정은 전체 실행으로 한다.
+const ONLY = process.env.CHECK_ONLY || '';
+const ONLY2 = ONLY !== ''; // 한 단계만 돌릴 때는 1단계 구간을 건너뛴다
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
@@ -944,11 +946,23 @@ async function main() {
   }
 
   // ════ 2단계 ════
-  try {
-    await runStage2({ browser, url, openGame, aimStick, criterion, check, near, lum, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
-  } catch (e) {
-    criterion(0, '점검 스크립트가 중간에 멈춘 구간(아래 구간의 뒤쪽 확인은 하지 못함)', 2);
-    check(false, '2단계 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+  if (ONLY === '' || ONLY === '2') {
+    try {
+      await runStage2({ browser, url, openGame, aimStick, criterion, check, near, lum, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
+    } catch (e) {
+      criterion(0, '점검 스크립트가 중간에 멈춘 구간(아래 구간의 뒤쪽 확인은 하지 못함)', 2);
+      check(false, '2단계 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+    }
+  }
+
+  // ════ 3단계 ════
+  if (ONLY === '' || ONLY === '3') {
+    try {
+      await runStage3({ browser, url, openGame, aimStick, criterion, check, near, lum, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
+    } catch (e) {
+      criterion(0, '점검 스크립트가 중간에 멈춘 구간(아래 구간의 뒤쪽 확인은 하지 못함)', 3);
+      check(false, '3단계 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+    }
   }
 
   // ════ 콘솔 오류: 화면을 읽지 않는 깨끗한 실행(실시간) ════
@@ -990,6 +1004,12 @@ async function main() {
       await page.waitForTimeout(500);
       await t('touchEnd', []);
       await page.waitForTimeout(3200);
+      // 3-A: 웨이브를 시작해 좀비가 나오고 다가오는 동안 쏜다.
+      await page.tap('#btn-wave');
+      await t('touchStart', [{ x: Rx, y: Ry, id: 2 }]);
+      await t('touchMove', [{ x: Rx, y: Ry - 56, id: 2 }]);
+      await page.waitForTimeout(9000);
+      await t('touchEnd', []);
     } else {
       await page.mouse.move(400, 150);
       await page.keyboard.down('KeyW');
@@ -1004,10 +1024,12 @@ async function main() {
       await page.waitForTimeout(1500);
       await page.mouse.up();
       // 2단계: 우클릭으로 조준했다 던지고, G로도 던지고, 가스통을 쏴서 연쇄 폭발까지 본다.
+      // (이 서버는 화면을 느리게 그려서 게임 시간이 실제 시간보다 천천히 간다. 투척 간격 0.6초를 넉넉히 넘겨 기다린다.)
       await page.mouse.move(700, 250);
       await page.mouse.down({ button: 'right' });
       await page.waitForTimeout(500);
       await page.mouse.up({ button: 'right' });
+      await page.waitForTimeout(2000);
       await page.keyboard.down('KeyG');
       await page.waitForTimeout(700);
       await page.keyboard.up('KeyG');
@@ -1021,11 +1043,17 @@ async function main() {
       await page.waitForTimeout(1500);
       await page.mouse.up();
       await page.waitForTimeout(3000);
+      // 3-A: 웨이브를 시작해 좀비가 나오고 다가오는 동안 쏜다.
+      await page.click('#btn-wave');
+      await page.mouse.move(640, 200);
+      await page.mouse.down();
+      await page.waitForTimeout(9000);
+      await page.mouse.up();
     }
     liveInfo[kind] = await page.evaluate(() => {
       const r = window.__range;
       return { shots: r.world.stats.shots, ammo: r.world.weapon.ammo, fps: r.ui.fps, fpsText: document.getElementById('fps').textContent, calls: r.renderer.info.render.calls,
-        explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown };
+        explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown, zombies: r.world.zombies.spawned, mode: r.world.game.mode };
     });
     await ctx.close();
   }
@@ -1036,14 +1064,27 @@ async function main() {
   check(allLogs.length === 0, '완료 기준 1~10을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   check(/^\d+ FPS$/.test(liveInfo.phone.fpsText), '프레임 표시가 숫자로 나온다', liveInfo.phone.fpsText);
 
-  // 2단계의 마지막 두 기준은 위 결과를 모아서 판정한다.
-  const stage1 = results.filter((r) => r.stage === 1);
-  criterion(12, '1단계 완료 기준 11개가 그대로 통과한다', 2);
-  check(!ONLY2 && stage1.length === 11 && stage1.every((r) => r.checks.every((k) => k.ok)), '1단계 기준 11개 모두 통과', ONLY2 ? '이번 실행은 2단계만 돌려서 판정하지 않음' : `${stage1.filter((r) => r.checks.every((k) => k.ok)).length}/${stage1.length}`);
-  criterion(13, '콘솔 오류 0건', 2);
-  check(cleanLogs.length === 0, '실제 속도 실행(수류탄 투척·가스통 연쇄 폭발 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
-  check(liveInfo.phone.thrown >= 2 && liveInfo.desktop.thrown >= 2 && liveInfo.desktop.explosions >= 3, '그 실행에서 실제로 수류탄을 던지고 폭발이 일어났다', `폰 투척 ${liveInfo.phone.thrown}회·폭발 ${liveInfo.phone.explosions}회, PC 투척 ${liveInfo.desktop.thrown}회·폭발 ${liveInfo.desktop.explosions}회`);
-  check(allLogs.length === 0, '2단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
+  if (ONLY === '' || ONLY === '2') {
+    // 2단계의 마지막 두 기준은 위 결과를 모아서 판정한다.
+    const stage1 = results.filter((r) => r.stage === 1);
+    criterion(12, '1단계 완료 기준 11개가 그대로 통과한다', 2);
+    check(!ONLY2 && stage1.length === 11 && stage1.every((r) => r.checks.every((k) => k.ok)), '1단계 기준 11개 모두 통과', ONLY2 ? '이번 실행은 한 단계만 돌려서 판정하지 않음' : `${stage1.filter((r) => r.checks.every((k) => k.ok)).length}/${stage1.length}`);
+    criterion(13, '콘솔 오류 0건', 2);
+    check(cleanLogs.length === 0, '실제 속도 실행(수류탄 투척·가스통 연쇄 폭발 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
+    check(liveInfo.phone.thrown >= 2 && liveInfo.desktop.thrown >= 2 && liveInfo.desktop.explosions >= 3, '그 실행에서 실제로 수류탄을 던지고 폭발이 일어났다', `폰 투척 ${liveInfo.phone.thrown}회·폭발 ${liveInfo.phone.explosions}회, PC 투척 ${liveInfo.desktop.thrown}회·폭발 ${liveInfo.desktop.explosions}회`);
+    check(allLogs.length === 0, '2단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
+  }
+
+  // 3-A의 10번: 앞 단계가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  if (ONLY === '' || ONLY === '3') {
+    const earlier = results.filter((r) => r.stage === 1 || r.stage === 2);
+    criterion(10, '1·2단계 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 3);
+    check(ONLY === '' && earlier.length === 25 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 기준이 모두 통과',
+      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3단계만 돌려서 판정하지 않음');
+    check(cleanLogs.length === 0, '실제 속도 실행(웨이브 시작·좀비 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
+    check(liveInfo.phone.zombies >= 5 && liveInfo.desktop.zombies >= 5, '그 실행에서 실제로 좀비가 나왔다', `폰 ${liveInfo.phone.zombies}마리, PC ${liveInfo.desktop.zombies}마리`);
+    check(allLogs.length === 0, '3단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
+  }
 
   // ════ 폰 세로 화면 스크린샷(보고용, 2배 해상도) ════
   if (!ONLY2) {
@@ -1101,8 +1142,9 @@ async function main() {
   ];
 
   let failed = 0;
-  for (const stage of [1, 2]) {
-    console.log(stage === 1 ? '\n══ 1단계 완료 기준 (design/plan.md 6번) ══' : '\n\n══ 2단계 완료 기준 (design/plan-stage2.md 6번) ══');
+  const HEAD = { 1: '\n══ 1단계 완료 기준 (design/plan.md 6번) ══', 2: '\n\n══ 2단계 완료 기준 (design/plan-stage2.md 6번) ══', 3: '\n\n══ 3단계 3-A 완료 기준 (design/plan-stage3.md A6) ══' };
+  for (const stage of [1, 2, 3]) {
+    console.log(HEAD[stage]);
     for (const r of results.filter((x) => x.stage === stage).sort((a, b) => a.id - b.id)) {
       const ok = r.checks.every((k) => k.ok);
       if (!ok) failed += 1;
@@ -1120,14 +1162,19 @@ async function main() {
     if (!ok) failed += 1;
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
   }
-  console.log(`   · 삼각형 수(1단계 최악 장면): ${perf.triangles}`);
+  console.log('\n══ 3단계 성능 상한 (design/plan-stage3.md) ══');
+  for (const [name, value, limit, ok] of perf.stage3Rows || []) {
+    if (!ok) failed += 1;
+    console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
+  }
+  console.log(`   · 삼각형 수(최악 장면): 1단계 ${perf.triangles}, 3단계 ${perf.stage3Triangles}`);
   console.log(`   · 이 서버(그래픽 카드 없이 CPU로 그림)에서의 프레임: 폰 크기 ${liveInfo.phone.fps} FPS, PC 크기 ${liveInfo.desktop.fps} FPS — 실제 폰 성능과 무관, 참고용`);
   console.log(`   · 점검 도구가 화면을 읽을 때 그래픽 드라이버가 낸 안내 ${readbackNotes}건(게임과 무관, 오류 집계에서 제외)`);
   const total = results.reduce((a, r) => a + r.checks.length, 0);
   const passed = results.reduce((a, r) => a + r.checks.filter((k) => k.ok).length, 0);
   const okCount = (stage) => results.filter((r) => r.stage === stage && r.checks.every((k) => k.ok)).length;
   const allCount = (stage) => results.filter((r) => r.stage === stage).length;
-  console.log(`\n합계: 1단계 완료 기준 ${okCount(1)}/${allCount(1)} 통과, 2단계 완료 기준 ${okCount(2)}/${allCount(2)} 통과, 세부 확인 ${passed}/${total}개 통과`);
+  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
 
   fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ results, perf, perfRows, liveInfo, readbackNotes, cleanLogs, allLogs }, null, 2));
   process.exit(failed ? 1 : 0);

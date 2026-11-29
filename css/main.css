@@ -479,3 +479,20 @@ body.menu-open #dmg-layer { display: none !important; }
 body.mouse #howto-mouse { display: block; }
 body.mouse #howto-touch { display: none; }
 #menu .ver { margin-top: 16px; font-size: 11px; color: #6d7680; }
+/* 가로로 눕힌 폰처럼 세로가 짧은 화면: 두 칸으로 나눠 한 화면에 들어오게 한다(화면을 끌어 넘길 수 없으므로). */
+@media (max-height: 560px) {
+  #menu .panel {
+    width: min(680px, calc(100% - 48px));
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+    align-items: center;
+    padding: 10px 0;
+  }
+  #menu h1 { font-size: 34px; }
+  #menu .lead { margin-bottom: 14px; }
+  #menu .mode { padding: 10px 14px; margin-bottom: 8px; }
+  #menu .howto { margin-top: 0; padding-top: 0; border-top: 0; }
+}
+/* 결과 화면의 두 버튼 글자 굵기를 맞춘다 */
+#btn-restart { font-size: 16px; font-weight: 700; line-height: 1; }

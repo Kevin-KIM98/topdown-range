@@ -38,7 +38,20 @@ test('조준 입력 방향을 바라본다', () => {
   run(p, { ...idle(), aiming: true, aimX: 1, aimZ: 0 }, STEP);
   assert.ok(Math.abs(p.aim) < 1e-9);
   run(p, { ...idle(), aiming: false, aimX: 0, aimZ: 1 }, STEP);
-  assert.ok(Math.abs(p.aim) < 1e-9, '조준 입력이 없으면 마지막 방향을 유지한다');
+  assert.ok(Math.abs(p.aim) < 1e-9, '조준 입력도 이동도 없으면 마지막 방향을 유지한다');
+  // 3-E: 조준하지 않고 이동하면 이동하는 쪽을 바라본다
+  run(p, { ...idle(), moveX: 0, moveZ: 1 }, STEP);
+  assert.ok(Math.abs(p.aim - Math.PI / 2) < 1e-9, '조준 없이 아래로 이동하면 아래를 본다');
+  run(p, { ...idle(), moveX: -1, moveZ: -1 }, STEP);
+  assert.ok(Math.abs(p.aim - Math.atan2(-1, -1)) < 1e-9, '대각선으로 이동하면 그쪽을 본다');
+  // 조준하면서 다른 쪽으로 이동하면 조준 방향이 이긴다(뒷걸음·옆걸음)
+  run(p, { ...idle(), moveX: 0, moveZ: 1, aiming: true, aimX: 0, aimZ: -1 }, STEP);
+  assert.ok(Math.abs(p.aim + Math.PI / 2) < 1e-9, '조준하며 뒤로 물러나면 조준 방향을 본다');
+  // 이동을 멈추면 그 방향 그대로 선다. 아주 약한 이동 입력에는 돌지 않는다.
+  run(p, idle(), STEP);
+  assert.ok(Math.abs(p.aim + Math.PI / 2) < 1e-9);
+  run(p, { ...idle(), moveX: 0.05, moveZ: 0 }, STEP);
+  assert.ok(Math.abs(p.aim + Math.PI / 2) < 1e-9, '아주 약한 이동 입력에는 돌지 않는다');
 });
 
 test('벽을 뚫고 나가지 못한다', () => {

@@ -113,7 +113,11 @@ export function stepPlayer(p, input, dt, cfg, arena, solids, zombies) {
   p.x = Math.max(-arena.halfWidth + r, Math.min(arena.halfWidth - r, p.x));
   p.z = Math.max(arena.back + r, Math.min(arena.front - r, p.z));
 
+  // 바라보는 방향: 조준 입력이 있으면 그 방향, 없으면 이동하는 방향(이동도 없으면 그대로).
+  // (예전에는 조준 입력이 없으면 마지막 방향을 유지했다. 사람 모델에서 뒷걸음·옆걸음으로 미끄러져 보여서 바꿨다 — 기획서 3-E의 E4)
   if (input.aiming && (input.aimX !== 0 || input.aimZ !== 0)) {
     p.aim = Math.atan2(input.aimZ, input.aimX);
+  } else if (len > cfg.faceMoveMin) {
+    p.aim = Math.atan2(mz, mx);
   }
 }

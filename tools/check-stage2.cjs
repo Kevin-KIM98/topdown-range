@@ -603,14 +603,20 @@ async function runStage2({ browser, url, openGame, aimStick, criterion, check, n
     const ghost = await page.evaluate(() => ({ aim: window.__range.world.player.aim, mode: window.__range.input.mode }));
     check(near(ghost.aim, aimBefore, 1e-6) && ghost.mode === 'touch', '터치로 쓰는 중에는 가짜 마우스 신호가 와도 조준이 돌아가지 않는다',
       `조준 ${(aimBefore * 180 / Math.PI).toFixed(1)}도 → ${(ghost.aim * 180 / Math.PI).toFixed(1)}도, 조작 방식 ${ghost.mode}`);
+    // (3-E부터 조준하지 않고 이동하면 이동하는 쪽을 바라본다. 앞에서 왼쪽 스틱으로 오른쪽으로 걸었으므로 지금은 오른쪽 벽을 보고 있다.
+    //  그대로 던지면 8m 지점이 벽 너머라 벽 안쪽으로 당겨지므로, 왼쪽 스틱으로 앞으로 몇 걸음 걸어 앞을 보게 한 뒤 던진다.)
+    await g.touch('touchStart', [{ x: g.L.x, y: g.L.y, id: 1 }]);
+    await g.touch('touchMove', [{ x: g.L.x, y: g.L.y - 56, id: 1 }]);
+    await g.run(8);
+    await g.touch('touchEnd', []);
+    await g.run(5);
     const s6 = await g.state();
     await g.touch('touchStart', [{ x: btn.x, y: btn.y, id: 3 }]);
     await g.touch('touchEnd', []);
     const tap = await g.runTrack(140, 'explosion');
     const thrTap = tap.events.find((e) => e.type === 'grenadeThrow');
     const s7 = await g.state();
-    // (3-E부터 조준하지 않고 이동하면 이동하는 쪽을 바라본다. 앞에서 왼쪽 스틱으로 오른쪽으로 걸었으므로 지금은 오른쪽을 보고 있다.)
-    check(thrTap && dist(thrTap, { x: s6.px + Math.cos(s6.aim) * 8, z: s6.pz + Math.sin(s6.aim) * 8 }) < 0.05, '끌지 않고 톡 누르면 지금 바라보는 방향으로 8m 던진다',
+    check(thrTap && near(s6.aim, -Math.PI / 2, 0.01) && dist(thrTap, { x: s6.px + Math.cos(s6.aim) * 8, z: s6.pz + Math.sin(s6.aim) * 8 }) < 0.05, '끌지 않고 톡 누르면 지금 바라보는 방향(앞)으로 8m 던진다',
       thrTap ? `사수 (${s6.px.toFixed(2)}, ${s6.pz.toFixed(2)}) 조준 ${(s6.aim * 180 / Math.PI).toFixed(0)}도 → 출발 (${thrTap.ox.toFixed(2)}, ${thrTap.oz.toFixed(2)}) 목표 (${thrTap.x.toFixed(2)}, ${thrTap.z.toFixed(2)}), 뒤 조준 ${(s7.aim * 180 / Math.PI).toFixed(0)}도` : '투척 없음');
     // 오른쪽 스틱(사격)과 겹치지 않는다: 수류탄 버튼을 눌러도 탄이 나가지 않는다
     check((await g.state()).ammo === s0.ammo, '수류탄 버튼을 누르는 동안 총은 나가지 않는다(오른쪽 스틱과 따로)');

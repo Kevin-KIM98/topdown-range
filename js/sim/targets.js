@@ -4,8 +4,8 @@
 function makeSolid(id, kind, material, x, z, halfX, halfZ, height, index) {
   return {
     id,
-    kind, // crate | board | barrier | wall
-    material, // wood | board | plastic | concrete
+    kind, // crate | board | barrier | wall | canister | building | car
+    material, // wood | board | plastic | concrete | metal
     index, // 같은 종류 안에서의 번호
     x, z,
     minX: x - halfX,
@@ -15,6 +15,7 @@ function makeSolid(id, kind, material, x, z, halfX, halfZ, height, index) {
     height,
     active: true, // false면 탄도·충돌에서 빠진다
     blocksPlayer: true,
+    tall: kind === 'wall' || kind === 'building', // 수류탄이 높이 날아도 넘지 못한다
   };
 }
 
@@ -29,6 +30,7 @@ export function createTargets(config) {
     barriers: [],
     walls: [],
     canisters: [],
+    blocks: [], // 3-C: 건물·차(지나갈 수도 부술 수도 없는 장애물)
     crateRespawnLeft: -1, // 0 이상이면 재생성 대기 중
     canisterRespawnLeft: -1,
     canisterCfg: config.canister,
@@ -36,18 +38,31 @@ export function createTargets(config) {
   let id = 0;
   const add = (solid) => { t.solids.push(solid); return solid; };
 
+  // 자리: 사격장은 line(사격선에서의 거리), 다른 맵은 z로 적는다.
+  const zOf = (o) => (o.z !== undefined ? o.z : -o.line);
   T.layout.crates.forEach((c, i) => {
     const h = T.crate.size / 2;
-    const solid = add(makeSolid(id++, 'crate', 'wood', c.x, -c.line, h, h, T.crate.height, i));
-    t.crates.push({ index: i, x: c.x, z: -c.line, line: c.line, hp: T.crateHp, alive: true, solid });
+    const z = zOf(c);
+    const solid = add(makeSolid(id++, 'crate', 'wood', c.x, z, h, h, T.crate.height, i));
+    t.crates.push({ index: i, x: c.x, z, line: c.line, hp: T.crateHp, alive: true, solid });
   });
   T.layout.boards.forEach((b, i) => {
-    const solid = add(makeSolid(id++, 'board', 'board', b.x, -b.line, T.board.width / 2, T.board.depth / 2, T.board.height, i));
-    t.boards.push({ index: i, x: b.x, z: -b.line, line: b.line, hp: T.boardHp, down: false, downLeft: 0, solid });
+    const z = zOf(b);
+    const solid = add(makeSolid(id++, 'board', 'board', b.x, z, T.board.width / 2, T.board.depth / 2, T.board.height, i));
+    t.boards.push({ index: i, x: b.x, z, line: b.line, hp: T.boardHp, down: false, downLeft: 0, solid });
   });
   T.layout.barriers.forEach((b, i) => {
-    const solid = add(makeSolid(id++, 'barrier', 'plastic', b.x, -b.line, T.barrier.width / 2, T.barrier.depth / 2, T.barrier.height, i));
-    t.barriers.push({ index: i, x: b.x, z: -b.line, line: b.line, solid });
+    const z = zOf(b);
+    // rot = 세로로 놓인 방벽(가로·세로 크기를 바꾼다)
+    const hx = (b.rot ? T.barrier.depth : T.barrier.width) / 2;
+    const hz = (b.rot ? T.barrier.width : T.barrier.depth) / 2;
+    const solid = add(makeSolid(id++, 'barrier', 'plastic', b.x, z, hx, hz, T.barrier.height, i));
+    t.barriers.push({ index: i, x: b.x, z, line: b.line, rot: !!b.rot, solid });
+  });
+  // 3-C: 건물·차. 총알·수류탄·사수·좀비 모두 막고, 부서지지 않는다.
+  (T.layout.blocks || []).forEach((b, i) => {
+    const solid = add(makeSolid(id++, b.kind, b.material, b.x, b.z, b.w / 2, b.d / 2, b.height, i));
+    t.blocks.push({ index: i, kind: b.kind, x: b.x, z: b.z, w: b.w, d: b.d, height: b.height, along: b.along, color: b.color, solid });
   });
 
   // 콘크리트 벽 4면(사격장 경계). 안쪽 면이 arena 수치와 맞는다.
@@ -68,12 +83,15 @@ export function createTargets(config) {
   // 가스통(2단계): 쏘면 터지고, 폭발에 휘말리면 연달아 터진다.
   const K = config.canister;
   if (K) {
-    K.lines.forEach((line, i) => {
-      const solid = add(makeSolid(id++, 'canister', 'metal', K.x, -line, K.halfSize, K.halfSize, K.height, i));
+    // 자리: 사격장은 한 줄(x 고정, lines), 다른 맵은 positions로 하나씩 적는다.
+    const spots = K.positions || K.lines.map((line) => ({ x: K.x, z: -line, line }));
+    spots.forEach((spot, i) => {
+      const line = spot.line;
+      const solid = add(makeSolid(id++, 'canister', 'metal', spot.x, spot.z, K.halfSize, K.halfSize, K.height, i));
       // explodeAt: 터질 시각(게임 시간). -1이면 예약 없음
       // leaks: 총알구멍에서 가스가 새는 자리(맞은 위치와 면 방향). 터지거나 다시 채워지면 사라진다.
       const leaks = Array.from({ length: K.leakMax }, () => ({ x: 0, y: 0, z: 0, nx: 0, nz: 0 }));
-      t.canisters.push({ index: i, x: K.x, z: -line, line, hp: K.hp, alive: true, explodeAt: -1, solid, leaks, leakCount: 0 });
+      t.canisters.push({ index: i, x: spot.x, z: spot.z, line, hp: K.hp, alive: true, explodeAt: -1, solid, leaks, leakCount: 0 });
     });
   }
   return t;

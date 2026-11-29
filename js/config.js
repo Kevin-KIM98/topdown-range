@@ -266,6 +266,86 @@ export const CONFIG = {
     // 표적 너머 벽의 출입구 3곳(좀비가 나오는 자리)
     doors: [{ x: -3.6, z: -17.3 }, { x: 0, z: -17.3 }, { x: 3.6, z: -17.3 }],
   },
+  // ── 3-C: 맵 ───────────────────────────────────────────────────
+  // 'range'(사격장)는 위의 arena·targets·canister·waves 그대로다.
+  // 다른 맵은 여기 적힌 배치로 그 값들을 바꿔 끼운다(js/sim/maps.js의 configForMap).
+  mapId: 'range',
+  maps: {
+    order: ['range', 'neon'],
+    range: { name: '사격장', desc: '낮 · 표적 연습' },
+    // 네온 거리: 30m × 30m 밤 교차로. 네 모서리에 건물, 가운데가 트여 있고 좀비는 거리의 네 끝에서 나온다.
+    // 좌표: 가운데가 (0,0), 화면 위쪽이 -z. 세로 거리는 x -4~4, 가로 거리는 z -4~4.
+    neon: {
+      name: '네온 거리',
+      desc: '밤 · 손전등',
+      night: true,
+      arena: { halfWidth: 15, back: -15, front: 15, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
+      start: { x: 0, z: 0 },
+      // 건물 블록(벽으로 판정, 파괴 안 됨). 카메라 쪽(아래쪽) 두 채는 낮게 해서 거리를 가리지 않게 한다.
+      buildings: [
+        { x: -9.5, z: -9.5, w: 11, d: 11, height: 3.0 },
+        { x: 9.5, z: -9.5, w: 11, d: 11, height: 3.0 },
+        { x: -9.5, z: 9.5, w: 11, d: 11, height: 1.2 },
+        { x: 9.5, z: 9.5, w: 11, d: 11, height: 1.2 },
+      ],
+      // 세워 둔 차(지나갈 수 없는 장애물, 파괴 안 됨). along = 차가 놓인 방향
+      car: { length: 4.2, width: 1.8, height: 1.4 },
+      cars: [
+        { x: -2.9, z: -9.0, along: 'z', color: 0x9a2f2a },
+        { x: 9.0, z: -2.9, along: 'x', color: 0x2f5f9a },
+        { x: 2.9, z: 9.5, along: 'z', color: 0xb9bec6 },
+      ],
+      crates: [
+        { x: 2.9, z: -6.2 }, { x: 2.9, z: -5.3 },
+        { x: -9.5, z: 2.9 }, { x: -8.6, z: 2.9 },
+        { x: -2.9, z: 6.5 },
+        { x: 7.2, z: 2.9 },
+      ],
+      // 가스통 6개: 2개씩 세 무리
+      canisters: [
+        { x: 1.0, z: -11.0 }, { x: 1.55, z: -11.0 },
+        { x: -6.5, z: -1.6 }, { x: -6.5, z: -1.05 },
+        { x: -1.2, z: 9.0 }, { x: -0.65, z: 9.0 },
+      ],
+      // 방벽 4개(가운데를 둘러싼 엄폐물). rot = 세로로 놓음
+      barriers: [
+        { x: 0, z: -3.0 }, { x: 0, z: 3.0 },
+        { x: -3.0, z: 0, rot: true }, { x: 3.0, z: 0, rot: true },
+      ],
+      // 좀비가 나오는 자리: 거리의 네 끝. side = 문이 달린 벽
+      doors: [
+        { x: 0, z: -14.3, side: 'back' },
+        { x: 0, z: 14.3, side: 'front' },
+        { x: -14.3, z: 0, side: 'left' },
+        { x: 14.3, z: 0, side: 'right' },
+      ],
+      // 네온 간판 8개(지어낸 가게 이름). face = 간판이 바라보는 쪽(s = 화면 아래, e = 오른쪽, w = 왼쪽), roof = 낮은 건물 지붕 위에 세움
+      colors: { pink: 0xff3d9a, cyan: 0x2fe6e0, purple: 0xa45cff, yellow: 0xffd23a },
+      signs: [
+        { text: '국수', color: 'pink', x: -10.5, z: -4, face: 's' },
+        { text: '24시', color: 'cyan', x: -6.2, z: -4, face: 's' },
+        { text: '약', color: 'yellow', x: 6.2, z: -4, face: 's' },
+        { text: '노래', color: 'purple', x: 10.5, z: -4, face: 's' },
+        { text: '만화', color: 'cyan', x: -4, z: -9.0, face: 'e' },
+        { text: '분식', color: 'pink', x: 4, z: -11.5, face: 'w' },
+        { text: '세탁', color: 'yellow', x: -9.0, z: 4.3, face: 's', roof: true },
+        { text: '꽃', color: 'purple', x: 8.5, z: 4.3, face: 's', roof: true },
+      ],
+      // 색 조명 4개(그림자 없음): 간판 근처 바닥과 물체를 물들인다
+      lights: [
+        { color: 'pink', x: -9.6, y: 2.0, z: -3.0 },
+        { color: 'cyan', x: -3.3, y: 2.2, z: -6.0 },
+        { color: 'yellow', x: 6.6, y: 2.0, z: -3.0 },
+        { color: 'purple', x: 8.5, y: 2.0, z: 3.2 },
+      ],
+      neonLight: { intensity: 34, distance: 10 },
+      // 가로등 4개(보이기만 함, 조명 수에는 넣지 않는다)
+      lamps: [{ x: -3.75, z: -3.75 }, { x: 3.75, z: -3.75 }, { x: -3.75, z: 3.75 }, { x: 3.75, z: 3.75 }],
+      // 손전등: 사수가 든 총 앞에서 조준 방향으로 원뿔 모양으로 비춘다. 그림자를 만드는 조명은 이것 하나(1024).
+      flashlight: { intensity: 170, distance: 18, angle: 0.5, penumbra: 0.55, forward: 0.75, height: 1.0, aimAhead: 8 },
+      ambient: 0.32, // 손전등 밖의 어두운 정도(낮은 3-A까지의 1.25)
+    },
+  },
   limits: {
     debris: 200,
     decals: 150,

@@ -1,0 +1,27 @@
+// 맵(3-C): 맵마다 다른 것(크기, 놓이는 것, 좀비가 나오는 자리, 사수 시작 위치)을 수치 묶음에 바꿔 끼운다.
+// 규칙 코드는 config.arena·targets·canister·waves만 보면 되므로, 맵이 달라도 같은 규칙이 그대로 돈다.
+
+// base(CONFIG)에서 id 맵용 수치 묶음을 만든다. 사격장('range')은 base 그대로다.
+export function configForMap(base, id) {
+  const M = base.maps[id];
+  if (!M) throw new Error(`없는 맵: ${id}`);
+  if (!M.arena) return base;
+  const car = M.car;
+  const blocks = [
+    ...M.buildings.map((b) => ({ kind: 'building', material: 'concrete', x: b.x, z: b.z, w: b.w, d: b.d, height: b.height })),
+    // 차는 놓인 방향에 따라 가로·세로 크기가 바뀐다.
+    ...M.cars.map((c) => ({
+      kind: 'car', material: 'metal', x: c.x, z: c.z, height: car.height, along: c.along, color: c.color,
+      w: c.along === 'x' ? car.length : car.width, d: c.along === 'x' ? car.width : car.length,
+    })),
+  ];
+  return {
+    ...base,
+    mapId: id,
+    arena: M.arena,
+    player: { ...base.player, startX: M.start.x, startZ: M.start.z },
+    targets: { ...base.targets, zones: [], layout: { crates: M.crates, boards: [], barriers: M.barriers, blocks } },
+    canister: { ...base.canister, positions: M.canisters },
+    waves: { ...base.waves, doors: M.doors },
+  };
+}

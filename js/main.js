@@ -1,9 +1,11 @@
 // 진입점: 규칙(js/sim)과 화면(js/render)을 연결하고 게임 루프를 돌린다.
 // 규칙은 고정 타임스텝(1/60초)으로 진행하고, 화면은 브라우저 주사율에 맞춰 따로 그린다.
+// 3-C: 맵(사격장·네온 거리)을 바꾸면 "한 판에 딸린 것"(세계·장면·효과)을 통째로 새로 만든다.
 import { CONFIG } from './config.js';
 import { createWorld, createInput as createSimInput, stepWorld, aimLine } from './sim/world.js';
 import { resetWorld } from './sim/game.js';
-import { createScene } from './render/scene.js';
+import { configForMap } from './sim/maps.js';
+import { createRenderer, buildScene, disposeScene } from './render/scene.js';
 import { FollowCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
 import { createTargetsView } from './render/targets.js';
@@ -18,18 +20,9 @@ import { createUi } from './ui.js';
 const $ = (id) => document.getElementById(id);
 const canvas = $('view');
 
-const { renderer, scene } = createScene(canvas, CONFIG);
-const followCam = new FollowCamera(CONFIG);
-const world = createWorld(CONFIG);
-const { player, targets } = world;
-const shooter = createShooter(CONFIG);
-scene.add(shooter.group);
-const targetsView = createTargetsView(CONFIG, targets, scene);
-const effects = createEffects(CONFIG, scene);
-const impacts = createImpacts(CONFIG, scene, targets.solids);
+// ── 맵이 바뀌어도 그대로 쓰는 것: 렌더러, 입력, 화면 표시, 데미지 숫자 ──────────
+const renderer = createRenderer(canvas);
 const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
-const explosions = createExplosionsView(CONFIG, scene, world);
-const zombiesView = createZombiesView(CONFIG, scene, world);
 
 // 효과 켜기/끄기(기획서 5번)
 const settings = { tracer: true, laser: true, shake: true };
@@ -81,17 +74,48 @@ const ui = createUi(CONFIG, {
 }, settings);
 const cross = { x: 0, z: 0, dist: 1, screenX: 0, screenY: 0, useScreen: false };
 
+// ── 한 판에 딸린 것(맵마다 새로 만든다) ─────────────────────────────────
+// S = { mapId, config, stage, scene, world, followCam, shooter, targetsView, effects, impacts, explosions, zombiesView }
+let S = null;
+
 function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
-  followCam.resize(w, h);
+  if (S) S.followCam.resize(w, h);
 }
 window.addEventListener('resize', resize);
-resize();
+
+function buildSession(mapId) {
+  if (S) disposeScene(S.scene, renderer); // 앞 맵의 도형·재질·그림을 치운다
+  const config = configForMap(CONFIG, mapId);
+  const stage = buildScene(config, renderer);
+  const scene = stage.scene;
+  const world = createWorld(config);
+  const followCam = new FollowCamera(config);
+  const shooter = createShooter(config);
+  scene.add(shooter.group);
+  S = {
+    mapId,
+    config,
+    stage,
+    scene,
+    world,
+    followCam,
+    shooter,
+    targetsView: createTargetsView(config, world.targets, scene),
+    effects: createEffects(config, scene),
+    impacts: createImpacts(config, scene, world.targets.solids),
+    explosions: createExplosionsView(config, scene, world),
+    zombiesView: createZombiesView(config, scene, world),
+  };
+  resize();
+}
 
 // 규칙 쪽에서 일어난 일을 효과로 바꾼다.
 function handleEvents() {
+  const { world, effects, impacts, targetsView, explosions, zombiesView, followCam } = S;
+  const player = world.player;
   const ev = world.events;
   const aimX = Math.cos(player.aim);
   const aimZ = Math.sin(player.aim);
@@ -164,12 +188,27 @@ function handleEvents() {
 }
 
 // ── 시작 화면(메인): 떠 있는 동안 게임은 멈춰 있다 ─────────────────────
-// 주소에 ?start=practice 또는 ?start=wave 를 붙이면 시작 화면을 건너뛴다(점검 스크립트용).
+// 주소에 ?start=practice 또는 ?start=wave 를 붙이면 시작 화면을 건너뛰고, ?map=neon 을 붙이면 네온 거리로 연다(점검 스크립트용).
 let menuOpen = false;
+const mapButtons = document.querySelectorAll('#menu .map');
+function paintMapButtons() {
+  for (const b of mapButtons) {
+    const on = b.dataset.map === S.mapId;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
+// 맵을 고른다: 다른 맵이면 한 판을 통째로 새로 만든다(처음 상태로 시작).
+function selectMap(mapId) {
+  if (!CONFIG.maps[mapId]) return;
+  if (mapId !== S.mapId) buildSession(mapId);
+  input.flush();
+  paintMapButtons();
+}
 function openMenu() {
   // 하던 판을 정리하고(처음 상태) 시작 화면을 띄운다.
-  world.events.clear();
-  resetWorld(world);
+  S.world.events.clear();
+  resetWorld(S.world);
   handleEvents();
   input.flush();
   menuOpen = true;
@@ -181,11 +220,16 @@ function startGame(mode) {
   document.body.classList.remove('menu-open');
   if (mode === 'wave') input.requestWave();
 }
+for (const b of mapButtons) b.addEventListener('click', () => selectMap(b.dataset.map));
 $('btn-play-practice').addEventListener('click', () => startGame('practice'));
 $('btn-play-wave').addEventListener('click', () => startGame('wave'));
 $('btn-menu').addEventListener('click', openMenu);
 $('btn-result-menu').addEventListener('click', openMenu);
-const startParam = new URLSearchParams(window.location.search).get('start');
+
+const params = new URLSearchParams(window.location.search);
+buildSession(CONFIG.maps[params.get('map')] ? params.get('map') : 'range');
+paintMapButtons();
+const startParam = params.get('start');
 if (startParam === 'practice' || startParam === 'wave') startGame(startParam);
 else openMenu();
 
@@ -195,6 +239,8 @@ let last = performance.now();
 let acc = 0;
 
 function frame(now) {
+  const { world, stage, followCam, shooter, targetsView, effects, impacts, explosions, zombiesView } = S;
+  const player = world.player;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   acc += dt;
@@ -206,7 +252,7 @@ function frame(now) {
     stepWorld(world, simInput, STEP);
     handleEvents();
     effects.step(STEP);
-    impacts.stepLeaks(targets.canisters, STEP);
+    impacts.stepLeaks(world.targets.canisters, STEP);
     impacts.step(STEP);
     explosions.step(STEP);
     acc -= STEP;
@@ -228,6 +274,7 @@ function frame(now) {
   impacts.frame();
   explosions.frame(simInput.grenadeAiming, simInput.grenadeX, simInput.grenadeZ, px, pz, player.aim);
   zombiesView.frame(a);
+  stage.frame(px, pz, aimX, aimZ); // 네온 거리: 손전등이 조준 방향을 따라간다
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
   damageNumbers.frame(dt, followCam);
 
@@ -246,12 +293,25 @@ function frame(now) {
     cross.useScreen = false;
   }
   ui.frame(dt, world, followCam, cross, input.wheel);
-  renderer.render(scene, followCam.camera);
+  renderer.render(S.scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
 
-// 자동 확인용(완료 기준 점검 스크립트가 읽는다)
+// 자동 확인용(완료 기준 점검 스크립트가 읽는다). 맵을 바꾸면 딸린 것들이 새로 만들어지므로 그때그때 지금 것을 돌려준다.
 window.__range = {
-  config: CONFIG, world, renderer, scene, followCam, input, effects, impacts, targetsView, damageNumbers, explosions, zombiesView, shooter, settings, ui, frame,
-  get menuOpen() { return menuOpen; }, openMenu, startGame,
+  renderer, input, damageNumbers, settings, ui, frame, baseConfig: CONFIG,
+  get config() { return S.config; },
+  get mapId() { return S.mapId; },
+  get stage() { return S.stage; },
+  get world() { return S.world; },
+  get scene() { return S.scene; },
+  get followCam() { return S.followCam; },
+  get shooter() { return S.shooter; },
+  get targetsView() { return S.targetsView; },
+  get effects() { return S.effects; },
+  get impacts() { return S.impacts; },
+  get explosions() { return S.explosions; },
+  get zombiesView() { return S.zombiesView; },
+  get menuOpen() { return menuOpen; },
+  openMenu, startGame, selectMap,
 };

@@ -84,9 +84,22 @@ export function createZombiesView(config, scene, world) {
   );
   const lampMaterial = new THREE.MeshBasicMaterial({ color: 0x3a3f46, toneMapped: false });
   const lampMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.12, 0.14), lampMaterial, doors.length);
+  // 문은 그 문이 달린 벽(side: back·front·left·right, 기본은 표적 너머 벽)의 안쪽 면에 붙인다.
+  // 카메라 쪽 벽(front)은 낮아서 문도 낮게 그린다.
+  const onWall = (d, out) => {
+    const side = d.side || 'back';
+    if (side === 'back') return { x: d.x, z: A.back + out, turn: false, low: false };
+    if (side === 'front') return { x: d.x, z: A.front - out, turn: false, low: true };
+    if (side === 'left') return { x: -A.halfWidth + out, z: d.z, turn: true, low: false };
+    return { x: A.halfWidth - out, z: d.z, turn: true, low: false };
+  };
   doors.forEach((d, i) => {
-    composeInto(doorMesh.instanceMatrix.array, i, d.x, 0, A.back + 0.03, 0, 0, 0, 1, 1, 1, 1);
-    composeInto(lampMesh.instanceMatrix.array, i, d.x, 1.95, A.back + 0.06, 0, 0, 0, 1, 1, 1, 1);
+    const a = onWall(d, 0.03);
+    const b = onWall(d, 0.06);
+    const qy = a.turn ? Math.SQRT1_2 : 0, qw = a.turn ? Math.SQRT1_2 : 1;
+    const lowScale = (A.frontWallHeight - 0.08) / 1.85;
+    composeInto(doorMesh.instanceMatrix.array, i, a.x, 0, a.z, 0, qy, 0, qw, 1, a.low ? lowScale : 1, 1);
+    composeInto(lampMesh.instanceMatrix.array, i, b.x, a.low ? A.frontWallHeight + 0.07 : 1.95, b.z, 0, qy, 0, qw, 1, 1, 1);
   });
   doorMesh.frustumCulled = false;
   lampMesh.frustumCulled = false;

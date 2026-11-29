@@ -1,6 +1,7 @@
-// 장면: 렌더러, 조명(그림자 1개·1024), 바닥과 바닥 글씨(거리 표시선·구역 이름).
+// 장면: 렌더러, 맵별 바닥과 조명. 사격장은 여기(해 1개·그림자 1024, 바닥 글씨), 네온 거리는 neon.js.
 import * as THREE from 'three';
 import { canvasTexture } from './util.js';
+import { createNeonScene } from './neon.js';
 
 const FLOOR = { minX: -6, maxX: 6, minZ: -19, maxZ: 5 }; // 바닥 판 범위(m)
 
@@ -74,11 +75,37 @@ function drawFloor(ctx, w, h, config) {
   }
 }
 
-export function createScene(canvas, config) {
+// 렌더러는 한 번만 만든다(맵을 바꿔도 그대로 쓴다).
+export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
+  return renderer;
+}
 
+// 맵에 맞는 장면(바닥·조명)을 만든다. 돌려주는 frame(px, pz, aimX, aimZ)은 화면을 그리기 직전에 부른다(손전등 등).
+export function buildScene(config, renderer) {
+  if (config.mapId === 'neon') return createNeonScene(config, renderer);
+  return createRangeScene(config, renderer);
+}
+
+// 장면에 딸린 것들(도형·재질·그림·그림자 지도)을 모두 치운다. 맵을 바꿀 때 부른다.
+export function disposeScene(scene, renderer) {
+  scene.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+    for (const m of mats) {
+      if (m.map) m.map.dispose();
+      m.dispose();
+    }
+    if (o.isInstancedMesh) o.dispose();
+    if (o.isLight && o.dispose) o.dispose(); // 그림자 지도
+  });
+  renderer.renderLists.dispose();
+}
+
+// 사격장(낮): 해 하나가 그림자를 만든다.
+function createRangeScene(config, renderer) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x14161a);
 
@@ -113,5 +140,5 @@ export function createScene(canvas, config) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  return { renderer, scene, sun, floor };
+  return { scene, sun, floor, frame() {} };
 }

@@ -143,11 +143,11 @@ function moveGrenade(s, dt, config, solids) {
     }
   }
 
-  // 벽·표적: 옆면에 닿으면 튕긴다. 벽은 높이와 상관없이 막고, 낮은 표적은 그보다 높이 날면 넘어간다.
+  // 벽·표적: 옆면에 닿으면 튕긴다. 벽·건물은 높이와 상관없이 막고, 낮은 표적은 그보다 높이 날면 넘어간다.
   for (let i = 0; i < solids.length; i++) {
     const o = solids[i];
     if (!o.active) continue;
-    if (o.kind !== 'wall' && s.y - r >= o.height) continue;
+    if (!o.tall && s.y - r >= o.height) continue;
     const cx = Math.max(o.minX, Math.min(s.x, o.maxX));
     const cz = Math.max(o.minZ, Math.min(s.z, o.maxZ));
     let nx = s.x - cx;

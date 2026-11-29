@@ -21,10 +21,10 @@ export function blastDamage(damage, radius, d) {
   return Math.round(damage * (1 - d / radius));
 }
 
-// (x,y,z)에서 kind('grenade' | 'canister') 폭발을 일으킨다. source는 터진 가스통 번호(없으면 -1).
+// (x,y,z)에서 kind('grenade' | 'canister' | 'car') 폭발을 일으킨다. source는 터진 가스통(또는 차) 번호(없으면 -1).
 export function explode(world, x, y, z, kind, source = -1) {
   const { config, targets, events, craters } = world;
-  const cfg = kind === 'grenade' ? config.grenade : config.canister;
+  const cfg = kind === 'grenade' ? config.grenade : kind === 'car' ? config.destruction.car : config.canister;
   const R = cfg.radius;
 
   // 크레이터 자리 기록
@@ -57,10 +57,19 @@ export function explode(world, x, y, z, kind, source = -1) {
 
   // 연쇄: 반경 안에 든 가스통은 남은 내구도와 상관없이 잠시 뒤 터진다.
   for (const k of targets.canisters) {
-    if (!k.alive || k.index === source || k.explodeAt >= 0) continue;
+    if (!k.alive || (kind === 'canister' && k.index === source) || k.explodeAt >= 0) continue;
     if (Math.hypot(x - k.x, z - k.z) < R) k.explodeAt = world.time + config.canister.chainDelay;
   }
-  // 방벽·벽은 파괴되지 않는다.
+  // 3-D: 파괴가 켜진 맵에서는 방벽과 차도 폭발에 닳는다. 내구도가 다한 차는 잠시 뒤 따라 터진다(연쇄).
+  if (targets.destruction) {
+    for (const b of targets.barriers) if (b.alive) apply(b, config.targets.barrier.height / 2);
+    for (const car of targets.blocks) {
+      if (car.kind !== 'car' || car.wrecked || (kind === 'car' && car.index === source)) continue;
+      apply(car, car.height / 2);
+      if (car.explodeAt === 0) car.explodeAt = world.time + config.destruction.car.chainDelay;
+    }
+  }
+  // 사격장의 방벽, 그리고 벽·건물은 파괴되지 않는다.
 
   // 3-A: 좀비도 같은 규칙으로 다치고, 폭발 바깥쪽으로 밀려난다.
   const zs = world.zombies;
@@ -100,5 +109,22 @@ export function stepExplosions(world) {
     k.solid.active = false;
     explode(world, k.x, config.canister.height / 2, k.z, 'canister', k.index);
     if (list.every((o) => !o.alive)) targets.canisterRespawnLeft = config.canister.respawn;
+  }
+  // 3-D: 내구도가 다한 차가 폭발해 잔해가 된다(잔해는 계속 길과 총알을 막는다).
+  if (targets.destruction) {
+    const blocks = targets.blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const c = blocks[i];
+      if (c.kind !== 'car' || c.wrecked || c.explodeAt < 0) continue;
+      if (world.time < c.explodeAt - 1e-9) continue;
+      c.wrecked = true;
+      c.burning = false;
+      c.hp = 0;
+      c.explodeAt = -1;
+      const w = world.events.push('carWreck');
+      w.index = c.index; w.x = c.x; w.z = c.z;
+      explode(world, c.x, c.height / 2, c.z, 'car', c.index);
+      if (blocks.every((o) => o.kind !== 'car' || o.wrecked)) targets.carRespawnLeft = config.destruction.car.respawn;
+    }
   }
 }

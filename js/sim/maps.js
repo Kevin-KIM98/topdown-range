@@ -20,7 +20,7 @@ export function configForMap(base, id) {
     mapId: id,
     arena: M.arena,
     player: { ...base.player, startX: M.start.x, startZ: M.start.z },
-    targets: { ...base.targets, zones: [], layout: { crates: M.crates, boards: [], barriers: M.barriers, blocks } },
+    targets: { ...base.targets, zones: [], destructible: !!M.destructible, layout: { crates: M.crates, boards: [], barriers: M.barriers, blocks } },
     canister: { ...base.canister, positions: M.canisters },
     waves: { ...base.waves, doors: M.doors },
   };

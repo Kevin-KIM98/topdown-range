@@ -1,4 +1,5 @@
-// 표적 규칙: 상자 내구도·재생성, 표적판 쓰러짐·복귀, 방벽·벽(파괴 안 됨).
+// 표적 규칙: 상자 내구도·재생성, 표적판 쓰러짐·복귀, 방벽·벽(사격장에서는 파괴 안 됨).
+// 3-D: 파괴가 켜진 맵(네온 거리)에서는 방벽이 부서지고, 차는 불붙어 폭발한 뒤 잔해로 남는다.
 // 모든 표적은 위에서 본 사각형(solid)으로 판정한다.
 
 function makeSolid(id, kind, material, x, z, halfX, halfZ, height, index) {
@@ -34,7 +35,12 @@ export function createTargets(config) {
     crateRespawnLeft: -1, // 0 이상이면 재생성 대기 중
     canisterRespawnLeft: -1,
     canisterCfg: config.canister,
+    // 3-D: 파괴 수치(파괴가 꺼진 맵에서는 null → 방벽·차가 부서지지 않는다)
+    destruction: T.destructible ? config.destruction : null,
+    carRespawnLeft: -1,
+    barrierRespawnLeft: -1,
   };
+  const D = t.destruction;
   let id = 0;
   const add = (solid) => { t.solids.push(solid); return solid; };
 
@@ -57,12 +63,20 @@ export function createTargets(config) {
     const hx = (b.rot ? T.barrier.depth : T.barrier.width) / 2;
     const hz = (b.rot ? T.barrier.width : T.barrier.depth) / 2;
     const solid = add(makeSolid(id++, 'barrier', 'plastic', b.x, z, hx, hz, T.barrier.height, i));
-    t.barriers.push({ index: i, x: b.x, z, line: b.line, rot: !!b.rot, solid });
+    t.barriers.push({ index: i, x: b.x, z, line: b.line, rot: !!b.rot, hp: D ? D.barrier.hp : Infinity, alive: true, solid });
   });
   // 3-C: 건물·차. 총알·수류탄·사수·좀비 모두 막고, 부서지지 않는다.
   (T.layout.blocks || []).forEach((b, i) => {
     const solid = add(makeSolid(id++, b.kind, b.material, b.x, b.z, b.w / 2, b.d / 2, b.height, i));
-    t.blocks.push({ index: i, kind: b.kind, x: b.x, z: b.z, w: b.w, d: b.d, height: b.height, along: b.along, color: b.color, solid });
+    const block = { index: i, kind: b.kind, x: b.x, z: b.z, w: b.w, d: b.d, height: b.height, along: b.along, color: b.color, solid };
+    if (b.kind === 'car') {
+      // burning = 불이 붙어 스스로 닳는 중, wrecked = 폭발해 잔해가 됨(계속 길을 막는다), explodeAt = 터질 시각(-1 = 예약 없음)
+      block.hp = D ? D.car.hp : Infinity;
+      block.burning = false;
+      block.wrecked = false;
+      block.explodeAt = -1;
+    }
+    t.blocks.push(block);
   });
 
   // 콘크리트 벽 4면(사격장 경계). 안쪽 면이 arena 수치와 맞는다.
@@ -144,8 +158,38 @@ export function hitSolid(t, solid, damage, events, x, y, z, nx, nz) {
       const l = events.push('canisterLeak');
       l.index = c.index; l.x = x; l.y = y; l.z = z; l.nx = nx; l.nz = nz;
     }
+  } else if (solid.kind === 'barrier' && t.destruction) {
+    // 3-D: 방벽은 내구도가 다하면 조각나 사라진다(그 자리는 지나갈 수 있고 총알도 지나간다).
+    const b = t.barriers[solid.index];
+    if (!b.alive) return;
+    b.hp = Math.max(0, b.hp - damage);
+    const e = events.push('barrierHit');
+    e.index = b.index; e.hp = b.hp; e.damage = damage;
+    e.x = x; e.y = y; e.z = z; e.nx = nx; e.nz = nz;
+    if (b.hp <= 0) {
+      b.alive = false;
+      solid.active = false;
+      const k = events.push('barrierBreak');
+      k.index = b.index; k.x = b.x; k.y = t.cfg.barrier.height / 2; k.z = b.z; k.nx = nx; k.nz = nz;
+      if (t.barriers.every((o) => !o.alive)) t.barrierRespawnLeft = t.destruction.barrier.respawn;
+    }
+  } else if (solid.kind === 'car' && t.destruction) {
+    // 3-D: 차는 닳다가 불이 붙고, 내구도가 다하면 폭발한다(실제 폭발은 explosions.js가 처리). 잔해는 더 부서지지 않는다.
+    const c = t.blocks[solid.index];
+    if (c.wrecked) return;
+    const C = t.destruction.car;
+    c.hp = Math.max(0, c.hp - damage);
+    const e = events.push('carHit');
+    e.index = c.index; e.hp = c.hp; e.damage = damage;
+    e.x = x; e.y = y; e.z = z; e.nx = nx; e.nz = nz;
+    if (!c.burning && c.hp <= C.hp * C.burnAt) {
+      c.burning = true;
+      const f = events.push('carIgnite');
+      f.index = c.index; f.x = c.x; f.z = c.z;
+    }
+    if (c.hp <= 0 && c.explodeAt < 0) c.explodeAt = 0;
   }
-  // 방벽·벽은 파괴되지 않는다(탄흔과 명중 효과만 남는다).
+  // 사격장의 방벽, 그리고 벽·건물은 파괴되지 않는다(탄흔과 명중 효과만 남는다).
 }
 
 // 처음 상태로: 상자·표적판·가스통을 모두 되살린다.
@@ -153,11 +197,46 @@ export function resetTargets(t) {
   for (const c of t.crates) { c.hp = t.cfg.crateHp; c.alive = true; c.solid.active = true; }
   for (const b of t.boards) { b.hp = t.cfg.boardHp; b.down = false; b.downLeft = 0; b.solid.active = true; }
   for (const c of t.canisters) { c.hp = t.canisterCfg.hp; c.alive = true; c.explodeAt = -1; c.leakCount = 0; c.solid.active = true; }
+  restoreBarriers(t);
+  restoreCars(t);
   t.crateRespawnLeft = -1;
   t.canisterRespawnLeft = -1;
 }
 
+function restoreBarriers(t) {
+  for (const b of t.barriers) { b.hp = t.destruction ? t.destruction.barrier.hp : Infinity; b.alive = true; b.solid.active = true; }
+  t.barrierRespawnLeft = -1;
+}
+
+function restoreCars(t) {
+  for (const c of t.blocks) {
+    if (c.kind !== 'car') continue;
+    c.hp = t.destruction ? t.destruction.car.hp : Infinity;
+    c.burning = false;
+    c.wrecked = false;
+    c.explodeAt = -1;
+  }
+  t.carRespawnLeft = -1;
+}
+
 export function stepTargets(t, dt, events) {
+  // 3-D: 불붙은 차는 스스로 닳다가 폭발한다. 전부 부서진 방벽·차는 정해진 시간 뒤 새것으로 돌아온다.
+  if (t.destruction) {
+    const C = t.destruction.car;
+    for (const c of t.blocks) {
+      if (c.kind !== 'car' || !c.burning || c.wrecked) continue;
+      c.hp = Math.max(0, c.hp - C.burnRate * dt);
+      if (c.hp <= 1e-9 && c.explodeAt < 0) { c.hp = 0; c.explodeAt = 0; }
+    }
+    if (t.carRespawnLeft >= 0) {
+      t.carRespawnLeft -= dt;
+      if (t.carRespawnLeft <= 1e-9) { restoreCars(t); events.push('carsRespawn'); }
+    }
+    if (t.barrierRespawnLeft >= 0) {
+      t.barrierRespawnLeft -= dt;
+      if (t.barrierRespawnLeft <= 1e-9) { restoreBarriers(t); events.push('barriersRespawn'); }
+    }
+  }
   // 상자: 전부 부서진 뒤 정해진 시간이 지나면 한꺼번에 다시 채운다.
   if (t.crateRespawnLeft >= 0) {
     t.crateRespawnLeft -= dt;

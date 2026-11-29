@@ -304,7 +304,7 @@ export const CONFIG = {
       // 가스통 6개: 2개씩 세 무리
       canisters: [
         { x: 1.0, z: -11.0 }, { x: 1.55, z: -11.0 },
-        { x: -6.5, z: -1.6 }, { x: -6.5, z: -1.05 },
+        { x: -8.2, z: -1.6 }, { x: -8.2, z: -1.05 },
         { x: -1.2, z: 9.0 }, { x: -0.65, z: 9.0 },
       ],
       // 방벽 4개(가운데를 둘러싼 엄폐물). rot = 세로로 놓음
@@ -326,10 +326,10 @@ export const CONFIG = {
         { text: '국수', color: 'pink', x: -10.5, z: -4 },
         { text: '24시', color: 'cyan', x: -6.2, z: -4 },
         { text: '약', color: 'yellow', x: 6.2, z: -4 },
-        { text: '노래', color: 'purple', x: 10.5, z: -4 },
+        { text: '노래', color: 'purple', x: 12.8, z: -4 },
         { text: '만화', color: 'cyan', x: -3.05, z: -5.8, w: 1.8 },
         { text: '분식', color: 'pink', x: 3.05, z: -11.5, w: 1.8 },
-        { text: '세탁', color: 'yellow', x: -9.0, z: 4.1, roof: true },
+        { text: '세탁', color: 'yellow', x: -6.8, z: 4.1, roof: true },
         { text: '꽃', color: 'purple', x: 8.5, z: 4.1, roof: true },
       ],
       // 색 조명 4개(그림자 없음): 간판 근처 바닥과 물체를 물들인다

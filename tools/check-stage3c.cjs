@@ -141,12 +141,19 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
       await page.mouse.move(p.x, p.y);
       await g.run(4);
     };
-    // 사수를 (x,z)에 놓고 (ax,az) 쪽을 조준한다.
+    // 사수를 (x,z)에 놓고 (ax,az) 쪽을 조준한다. 카메라가 조준 방향을 따라 움직이므로, 자리 잡을 때까지 몇 번 다시 맞춘다.
+    // 가리키는 점은 2.5m 앞(화면 가운데 근처)이라 어느 쪽을 봐도 화면 밖으로 나가지 않는다.
     const stand = async (x, z, ax, az) => {
+      const len = Math.hypot(ax, az);
       await g.place(x, z);
-      await aimMouse(x + ax * 5, 0.8, z + az * 5);
+      for (let i = 0; i < 4; i++) {
+        const p = await g.project(x + (ax / len) * 2.5, 0.8, z + (az / len) * 2.5);
+        await page.mouse.move(p.x, p.y);
+        await g.run(i === 0 ? 60 : 25);
+      }
     };
     await g.freeze();
+    await page.click('.toggle[data-key=shake]'); // 흔들림을 꺼서 쏘는 동안 조준이 밀리지 않게 한다
     await stand(0, 0, 0, -1);
 
     C(2, '네온 거리에서 이동·사격·수류탄·가스통 폭발이 사격장과 똑같이 동작한다');
@@ -160,21 +167,22 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await page.keyboard.up('KeyD');
     const moved = await S();
     check(near(moved.px - s.px, 2, 0.05), 'PC: D를 0.5초 누르면 오른쪽으로 2m 움직인다(초속 4m 그대로)', `${(moved.px - s.px).toFixed(2)}m`);
-    // 사격: 상자(2.9, -6.2)를 쏜다 — 6발에 부서진다
-    await stand(0.5, -6.2, 1, 0);
+    // 사격: 혼자 놓인 상자(-2.9, 6.5)를 쏜다 — 6발에 부서진다
+    await stand(-0.5, 6.5, -1, 0);
     await page.mouse.down();
     let out = await g.run(40);
     await page.mouse.up();
     s = await S();
-    check(out.events.filter((e) => e.type === 'crateHit').length === 6 && out.events.filter((e) => e.type === 'crateBreak').length === 1 && s.crates[0] === false,
+    check(out.events.filter((e) => e.type === 'crateHit').length === 6 && out.events.filter((e) => e.type === 'crateBreak').length === 1 && s.crates[4] === false,
       '사격: 상자를 6발 쏘면 부서진다(사격장과 같은 내구도)', `맞은 횟수 ${out.events.filter((e) => e.type === 'crateHit').length}, 부서짐 ${out.events.filter((e) => e.type === 'crateBreak').length}`);
     check(s.casings >= 6 && s.ammo === 30 - shotsOf(out.events).length, '탄피가 남고 탄수가 준다', `탄피 ${s.casings}, 탄 ${s.ammo}/30`);
     await page.keyboard.press('KeyR');
     out = await g.run(100);
     check(out.events.some((e) => e.type === 'reloadDone') && (await S()).ammo === 30, '재장전하면 30발로 찬다');
     // 수류탄: 우클릭으로 던진다 → 2초 뒤 폭발, 크레이터
-    await stand(0, 0, 0, 1);
-    const tgt = await g.project(0, 0, 6);
+    // (가스통에서 5m 넘게 떨어진 곳으로 던진다)
+    await stand(0, 0, 1, 0.6);
+    const tgt = await g.project(5.5, 0, 0.8);
     await page.mouse.move(tgt.x, tgt.y);
     await page.mouse.down({ button: 'right' });
     await g.run(5);
@@ -202,7 +210,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     s = await S();
     check(s.lights.shadow === 1 && s.lights.spot === 1 && s.flash && s.flash.cast && s.flash.size === 1024, '그림자를 만드는 조명은 손전등 하나(그림자 지도 1024)', `그림자 조명 ${s.lights.shadow}개, 지도 ${s.flash ? s.flash.size : '-'}`);
     // 아래쪽 세로 거리(간판·가로등 빛이 닿지 않는 곳)에서 위를 볼 때와 아래를 볼 때
-    const P = { x: 0.9, z: 10.5 };
+    const P = { x: 1.2, z: 10.8 };
     const ahead = { x: P.x, y: 0.03, z: P.z - 4, r: 3 };
     const behind = { x: P.x, y: 0.03, z: P.z + 3.4, r: 3 };
     await stand(P.x, P.z, 0, -1);
@@ -238,8 +246,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     const seenColors = {};
     for (const sign of signs) {
       const roof = sign.glow.z < sign.z; // 지붕 위 간판: 빛이 위쪽(거리)으로 번진다
-      // 빛 무늬에서 3m 떨어져, 손전등이 반대쪽을 보게 선다.
-      await stand(sign.glow.x, sign.glow.z + (roof ? -3 : 3), 0, roof ? -1 : 1);
+      // 빛 무늬에서 조금 떨어져, 손전등이 반대쪽을 보게 선다(지붕 간판은 화면 아래쪽에 있어서 가까이 선다).
+      await stand(sign.glow.x, sign.glow.z + (roof ? -1.6 : 3), 0, roof ? -1 : 1);
       const px = await g.run(2, [{ x: sign.x, y: sign.y, z: sign.z, r: 6 }, { x: sign.glow.x, y: 0.03, z: sign.glow.z, r: 4 }]);
       const signPx = px.pixels[0].hi, groundPx = px.pixels[1].hi;
       const okSign = lumOf(signPx) > 150;
@@ -260,8 +268,9 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await page.keyboard.up('KeyA');
     await page.keyboard.up('KeyW');
     s = await S();
-    const insideBuilding = s.px < -4 + 0.35 - 0.001 && s.pz < -4 + 0.35 - 0.001;
-    check(!insideBuilding && s.px >= -15 && s.pz >= -15, '사수: 건물 쪽으로 4초 걸어도 건물 안으로 들어가지 못한다', `위치 (${s.px.toFixed(2)}, ${s.pz.toFixed(2)}) — 건물은 x < -4, z < -4`);
+    // 건물(x ≤ -4, z ≤ -4)의 가장 가까운 점까지의 거리가 몸 반지름(0.35m)보다 작으면 파고든 것이다.
+    const gap = Math.hypot(s.px - Math.min(s.px, -4), s.pz - Math.min(s.pz, -4));
+    check(gap >= 0.35 - 0.005, '사수: 건물 쪽으로 4초 걸어도 건물 안으로 들어가지 못한다', `위치 (${s.px.toFixed(2)}, ${s.pz.toFixed(2)}), 건물까지 ${gap.toFixed(2)}m(몸 반지름 0.35m)`);
     // 차: 위쪽 차(x -3.8 ~ -2.0) 옆에서 차 쪽으로 걷는다
     await stand(0, -9, -1, 0);
     await page.keyboard.down('KeyA');
@@ -281,7 +290,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     out = await g.run(20);
     await page.mouse.up();
     const wallShots = shotsOf(out.events);
-    check(wallShots.length >= 3 && wallShots.every((e) => e.hit && e.material === 'concrete' && e.x >= -4.01 && e.z >= -4.01), '총알: 건물 겉면에서 멈춘다(건물 안쪽으로 들어가지 않는다)',
+    const onFace = (e) => (near(e.x, -4, 0.01) && e.z <= -4 + 0.01) || (near(e.z, -4, 0.01) && e.x <= -4 + 0.01);
+    check(wallShots.length >= 3 && wallShots.every((e) => e.hit && e.material === 'concrete' && onFace(e)), '총알: 건물 겉면에서 멈춘다(건물 안쪽으로 들어가지 않는다)',
       wallShots[0] ? `${wallShots.length}발, 첫 명중점 (${wallShots[0].x.toFixed(2)}, ${wallShots[0].z.toFixed(2)})` : '발사 없음');
     // 좀비: 건물 뒤·차 뒤에 놓고 30초 — 파고들지 않고 돌아서 온다
     await stand(0, 0, 0, -1);

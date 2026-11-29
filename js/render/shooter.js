@@ -198,7 +198,8 @@ export function createShooter(config, opts = {}) {
       if (!hero) return;
       if (speed > 0.3) {
         // 뒤로 물러날 때는 걷는 동작을 거꾸로 튼다. 빠르기는 이동 속도에 맞춘다.
-        hero.mixer.timeScale = (along < -0.35 ? -1 : 1) * H.walkRate * Math.min(1, speed / P.moveSpeed);
+        const rate = Math.max(H.walkRateMin, H.walkRate * Math.min(1, speed / P.moveSpeed));
+        hero.mixer.timeScale = (along < -0.35 ? -1 : 1) * rate;
         hero.mixer.update(dt);
       }
       // 총을 두 손 높이에 맞춘다(걸을 때 손이 오르내리는 만큼 총도 따라 움직인다).

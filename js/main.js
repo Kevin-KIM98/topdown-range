@@ -2,6 +2,7 @@
 // 규칙은 고정 타임스텝(1/60초)으로 진행하고, 화면은 브라우저 주사율에 맞춰 따로 그린다.
 import { CONFIG } from './config.js';
 import { createWorld, createInput as createSimInput, stepWorld, aimLine } from './sim/world.js';
+import { resetWorld } from './sim/game.js';
 import { createScene } from './render/scene.js';
 import { FollowCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
@@ -41,6 +42,7 @@ const input = createInput(CONFIG, {
   stickAim: $('stick-aim'),
   reload: $('btn-reload'),
   grenade: $('btn-grenade'),
+  weapon: $('btn-weapon'),
   wave: $('btn-wave'),
   restart: $('btn-restart'),
 });
@@ -48,6 +50,12 @@ const simInput = createSimInput();
 const ui = createUi(CONFIG, {
   hud: $('hud'),
   weaponName: $('weapon-name'),
+  weaponMods: $('weapon-mods'),
+  weaponBtnName: $('btn-weapon-name'),
+  wheel: $('wheel'),
+  wheelSlots: document.querySelectorAll('#wheel .slot'),
+  wheelCount: $('wheel-count'),
+  toast: $('toast'),
   ammoNow: $('ammo-now'),
   ammoMax: $('ammo-max'),
   reloadText: $('reload-text'),
@@ -90,11 +98,20 @@ function handleEvents() {
   for (let i = 0; i < ev.count; i++) {
     const e = ev.items[i];
     switch (e.type) {
-      case 'shot':
-        effects.onShot(e, aimX, aimZ, settings);
+      case 'shot': {
+        // 산탄총은 알마다 사건이 온다: 궤적·명중 효과는 알마다, 흔들림·밀림은 첫 알에만(무기별 세기).
+        const st = world.weapon.cfg;
+        effects.onShot(e, aimX, aimZ, settings, st);
         if (e.hit) impacts.onHit(e);
-        followCam.addShake(CONFIG.camera.shakePerShot);
-        followCam.addKick(aimX, aimZ, CONFIG.camera.kickPerShot);
+        if (e.pellet === 0) {
+          const k = st.shake ?? 1;
+          followCam.addShake(CONFIG.camera.shakePerShot * k);
+          followCam.addKick(aimX, aimZ, CONFIG.camera.kickPerShot * k);
+        }
+        break;
+      }
+      case 'attachDenied':
+        ui.toast(`부착물은 ${CONFIG.weapons.maxAttachments}개까지 달 수 있습니다`);
         break;
       case 'crateHit':
         impacts.onCrateHit(e);
@@ -146,6 +163,32 @@ function handleEvents() {
   }
 }
 
+// ── 시작 화면(메인): 떠 있는 동안 게임은 멈춰 있다 ─────────────────────
+// 주소에 ?start=practice 또는 ?start=wave 를 붙이면 시작 화면을 건너뛴다(점검 스크립트용).
+let menuOpen = false;
+function openMenu() {
+  // 하던 판을 정리하고(처음 상태) 시작 화면을 띄운다.
+  world.events.clear();
+  resetWorld(world);
+  handleEvents();
+  input.flush();
+  menuOpen = true;
+  document.body.classList.add('menu-open');
+}
+function startGame(mode) {
+  input.flush();
+  menuOpen = false;
+  document.body.classList.remove('menu-open');
+  if (mode === 'wave') input.requestWave();
+}
+$('btn-play-practice').addEventListener('click', () => startGame('practice'));
+$('btn-play-wave').addEventListener('click', () => startGame('wave'));
+$('btn-menu').addEventListener('click', openMenu);
+$('btn-result-menu').addEventListener('click', openMenu);
+const startParam = new URLSearchParams(window.location.search).get('start');
+if (startParam === 'practice' || startParam === 'wave') startGame(startParam);
+else openMenu();
+
 const laserEnd = { x: 0, z: 0, dist: 0, hit: false };
 const STEP = CONFIG.sim.step;
 let last = performance.now();
@@ -157,6 +200,7 @@ function frame(now) {
   acc += dt;
 
   let steps = 0;
+  if (menuOpen) acc = 0; // 시작 화면: 시간이 가지 않는다
   while (acc >= STEP && steps < CONFIG.sim.maxStepsPerFrame) {
     input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight);
     stepWorld(world, simInput, STEP);
@@ -176,11 +220,11 @@ function frame(now) {
   const pz = player.prevZ + (player.z - player.prevZ) * a;
   const aimX = Math.cos(player.aim);
   const aimZ = Math.sin(player.aim);
-  shooter.update(px, pz, player.aim, effects.recoil);
+  shooter.update(px, pz, player.aim, effects.recoil, world.weapon, world.arsenal.switchLeft / CONFIG.weapons.switchTime);
   targetsView.update(dt);
   aimLine(world, laserEnd);
   const mf = CONFIG.player.muzzleForward - effects.recoil;
-  effects.frame(px + aimX * mf, pz + aimZ * mf, aimX, aimZ, laserEnd.dist, laserEnd.hit, settings);
+  effects.frame(px + aimX * mf, pz + aimZ * mf, aimX, aimZ, laserEnd.dist, laserEnd.hit, settings, world.weapon.cfg.laser);
   impacts.frame();
   explosions.frame(simInput.grenadeAiming, simInput.grenadeX, simInput.grenadeZ, px, pz, player.aim);
   zombiesView.frame(a);
@@ -201,10 +245,13 @@ function frame(now) {
     cross.dist = laserEnd.dist + CONFIG.player.muzzleForward;
     cross.useScreen = false;
   }
-  ui.frame(dt, world, followCam, cross);
+  ui.frame(dt, world, followCam, cross, input.wheel);
   renderer.render(scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다)
-window.__range = { config: CONFIG, world, renderer, scene, followCam, input, effects, impacts, targetsView, damageNumbers, explosions, zombiesView, settings, ui, frame };
+window.__range = {
+  config: CONFIG, world, renderer, scene, followCam, input, effects, impacts, targetsView, damageNumbers, explosions, zombiesView, shooter, settings, ui, frame,
+  get menuOpen() { return menuOpen; }, openMenu, startGame,
+};

@@ -101,7 +101,7 @@ export const CONFIG = {
     grenadeTapMax: 12, // 이보다 덜 끌고 떼면 "톡 누르기"로 본다
     wheelHold: 0.3, // 무기 버튼을 이만큼(초) 누르고 있으면 부착물 휠이 열린다
     wheelDeadZone: 36, // 휠 가운데에서 이만큼(픽셀) 벗어나야 칸을 고른 것으로 본다
-    wheelRadius: 100, // 휠 가운데에서 칸까지의 거리(픽셀)
+    wheelRadius: 112, // 휠 가운데에서 칸까지의 거리(픽셀)
   },
   camera: {
     fov: 40,

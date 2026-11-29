@@ -1,4 +1,4 @@
-// 입력: 폰은 가상 스틱 2개 + 재장전·수류탄 버튼, PC는 WASD + 마우스 + R + 우클릭/G(수류탄).
+// 입력: 폰은 가상 스틱 2개 + 재장전·수류탄·무기 버튼, PC는 WASD + 마우스 + R + 우클릭/G(수류탄) + 1·2·3·휠(무기) + Q(부착물 휠).
 // 여기서는 손가락·키 상태만 모으고, sample()에서 게임 규칙이 쓰는 모양으로 바꿔 준다.
 
 function makeStick(el) {
@@ -38,6 +38,72 @@ export function createInput(config, dom) {
   dom.wave.addEventListener('click', () => { waveLatch = true; });
   dom.restart.addEventListener('click', () => { restartLatch = true; });
   const gpt = { x: 0, z: 0 };
+
+  // 3-B: 무기 교체와 부착물 휠
+  // 폰: 무기 버튼을 톡 누르면 다음 무기, 길게(0.3초) 누르면 버튼 둘레에 휠이 열리고 칸으로 끌어서 떼면 달기/떼기.
+  // PC: 1·2·3 키와 마우스 휠로 교체, Q를 누르고 있으면 화면 가운데 휠(마우스로 칸을 가리키고 Q를 떼면 달기/떼기).
+  const STEP = config.sim.step;
+  // 칸이 놓이는 방향(화면 기준, 아래가 +y). 순서는 config.weapons.wheel과 같다.
+  const FAN = [[0, -1], [-0.7071, -0.7071], [-1, 0], [-0.7071, 0.7071]]; // 폰: 버튼이 오른쪽 끝이라 왼쪽으로 부채꼴
+  const RING = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // PC: 위·오른쪽·아래·왼쪽
+  const wheel = { open: false, touch: false, x: 0, y: 0, selected: -1, dirs: RING };
+  const wbtn = { id: -1, held: 0 }; // 폰: 무기 버튼을 누른 손가락과 누르고 있은 시간
+  let selectLatch = -1; // 이 번호의 무기로
+  let nextLatch = 0; // 다음(+1)·이전(-1) 무기
+  let attachLatch = -1; // 휠에서 고른 칸
+  let lastWheelAt = -Infinity;
+  function pickSlot(dx, dy) {
+    if (Math.hypot(dx, dy) < C.wheelDeadZone) return -1; // 가운데 근처: 고르지 않음(떼면 취소)
+    let best = -1, bestDot = -Infinity;
+    for (let i = 0; i < wheel.dirs.length; i++) {
+      const dot = dx * wheel.dirs[i][0] + dy * wheel.dirs[i][1];
+      if (dot > bestDot) { bestDot = dot; best = i; }
+    }
+    return best;
+  }
+  function closeWheel(apply) {
+    if (wheel.open && apply && wheel.selected >= 0) attachLatch = wheel.selected;
+    wheel.open = false;
+    wheel.selected = -1;
+  }
+  dom.weapon.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || wbtn.id !== -1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    wbtn.id = e.pointerId;
+    wbtn.held = 0;
+    dom.weapon.classList.add('active');
+    try { dom.weapon.setPointerCapture(e.pointerId); } catch { /* 실패해도 동작에는 지장 없음 */ }
+  });
+  dom.weapon.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== wbtn.id || !wheel.open) return;
+    e.preventDefault();
+    wheel.selected = pickSlot(e.clientX - wheel.x, e.clientY - wheel.y);
+  });
+  dom.weapon.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== wbtn.id) return;
+    if (wheel.open && wheel.touch) {
+      wheel.selected = pickSlot(e.clientX - wheel.x, e.clientY - wheel.y);
+      closeWheel(true);
+    } else {
+      nextLatch = 1; // 톡 누르기: 다음 무기
+    }
+    wbtn.id = -1;
+    dom.weapon.classList.remove('active');
+  });
+  const weaponCancel = (e) => {
+    if (e.pointerId !== wbtn.id) return;
+    wbtn.id = -1;
+    dom.weapon.classList.remove('active');
+    if (wheel.touch) closeWheel(false);
+  };
+  dom.weapon.addEventListener('pointercancel', weaponCancel);
+  dom.weapon.addEventListener('lostpointercapture', weaponCancel);
+  window.addEventListener('wheel', (e) => {
+    if (e.timeStamp - lastWheelAt < 120 || e.deltaY === 0) return; // 한 번 굴릴 때 여러 번 오는 신호는 한 번으로 친다
+    lastWheelAt = e.timeStamp;
+    nextLatch = e.deltaY > 0 ? 1 : -1;
+  }, { passive: true });
 
   function showTouchUi(on) {
     dom.touch.classList.toggle('hidden', !on);
@@ -222,6 +288,15 @@ export function createInput(config, dom) {
     if (e.code.startsWith('Key')) keys[e.code] = true;
     if (e.code === 'KeyR' && !e.repeat) reloadLatch = true;
     if (e.code === 'KeyG' && !e.repeat) pcAimKey = true;
+    if (!e.repeat && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3')) selectLatch = Number(e.code.slice(5)) - 1;
+    if (e.code === 'KeyQ' && !e.repeat && !wheel.open) {
+      wheel.open = true;
+      wheel.touch = false;
+      wheel.dirs = RING;
+      wheel.x = window.innerWidth / 2;
+      wheel.y = window.innerHeight / 2;
+      wheel.selected = mouse.seen ? pickSlot(mouse.x - wheel.x, mouse.y - wheel.y) : -1;
+    }
   });
   window.addEventListener('keyup', (e) => {
     keys[e.code] = false;
@@ -229,6 +304,7 @@ export function createInput(config, dom) {
       pcAimKey = false;
       throwPending = { touch: false, dx: 0, dy: 0 };
     }
+    if (e.code === 'KeyQ' && wheel.open && !wheel.touch) closeWheel(true);
   });
   window.addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
@@ -238,6 +314,8 @@ export function createInput(config, dom) {
     pcAimMouse = false; // 창을 벗어나면 조준을 취소한다(던지지 않는다)
     pcAimKey = false;
     gren.id = -1;
+    wbtn.id = -1;
+    closeWheel(false);
   });
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('resize', layout);
@@ -254,6 +332,16 @@ export function createInput(config, dom) {
     mouseGround: ground, // 마우스가 가리키는 바닥 지점(조준점 계산용)
     aimStick: aim,
     moveStick: move,
+    wheel, // 부착물 휠 상태(화면 표시용): { open, touch, x, y, selected, dirs }
+    // 시작 화면에서 "웨이브 도전"을 골랐을 때: 다음 스텝에 웨이브를 시작한다.
+    requestWave() { waveLatch = true; },
+    // 쌓여 있는 한 번짜리 입력을 모두 버린다(시작 화면이 떠 있는 동안 누른 것들).
+    flush() {
+      reloadLatch = false; fireLatch = false; waveLatch = false; restartLatch = false;
+      selectLatch = -1; nextLatch = 0; attachLatch = -1; throwPending = null;
+      wbtn.id = -1;
+      closeWheel(false);
+    },
 
     // 게임 규칙이 쓰는 입력(out)을 채운다. followCam은 마우스 위치를 바닥 좌표로 바꾸는 데 쓴다.
     sample(out, player, followCam, aimHeight) {
@@ -320,6 +408,27 @@ export function createInput(config, dom) {
       out.restart = restartLatch;
       waveLatch = false;
       restartLatch = false;
+
+      // 3-B: 무기 교체·부착물
+      if (wbtn.id !== -1 && !wheel.open) {
+        wbtn.held += STEP;
+        if (wbtn.held >= C.wheelHold - 1e-9) { // 길게 눌렀다: 버튼 둘레에 휠을 연다
+          const r = dom.weapon.getBoundingClientRect();
+          wheel.open = true;
+          wheel.touch = true;
+          wheel.dirs = FAN;
+          wheel.x = r.left + r.width / 2;
+          wheel.y = r.top + r.height / 2;
+          wheel.selected = -1;
+        }
+      }
+      if (wheel.open && !wheel.touch && mouse.seen) wheel.selected = pickSlot(mouse.x - wheel.x, mouse.y - wheel.y);
+      out.weaponSelect = selectLatch;
+      out.weaponNext = nextLatch;
+      out.attachToggle = attachLatch;
+      selectLatch = -1;
+      nextLatch = 0;
+      attachLatch = -1;
 
       out.grenadeAiming = false;
       out.grenadeThrow = false;

@@ -285,3 +285,197 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   touch-action: manipulation;
   cursor: pointer;
 }
+#result .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+#btn-result-menu {
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: #cfd6de;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+/* ── 3-B: 무기 버튼, 부착물 휠 ───────────── */
+#weapon-mods { font-size: 11px; font-weight: 600; color: #78dc96; min-height: 14px; }
+#weapon-mods.none { color: #6d7680; }
+
+/* 무기 버튼(폰): 톡 누르면 다음 무기, 길게 누르면 부착물 휠 */
+#btn-weapon {
+  position: absolute;
+  right: 22px;
+  bottom: 366px;
+  width: 76px;
+  height: 46px;
+  border-radius: 23px;
+  border: 2px solid rgba(120, 190, 255, 0.55);
+  background: rgba(20, 22, 26, 0.6);
+  color: #d6ebff;
+  font-family: inherit;
+  pointer-events: auto;
+  touch-action: none;
+  padding: 0;
+}
+#btn-weapon b { display: block; font-size: 13px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+#btn-weapon span { display: block; margin-top: 2px; font-size: 9px; font-weight: 600; line-height: 1.1; white-space: nowrap; color: #8fa9c2; }
+#btn-weapon.active { background: rgba(90, 160, 255, 0.4); }
+
+#wheel {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+#wheel .hub {
+  position: absolute;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  background: rgba(14, 16, 20, 0.86);
+  color: #e8ecf1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+#wheel.touch .hub { display: none; } /* 폰에서는 무기 버튼이 가운데 자리다 */
+#wheel .hub b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#wheel .hub span { font-size: 10px; font-weight: 600; color: #9aa3ad; }
+#wheel .slot {
+  position: absolute;
+  left: -39px;
+  top: -39px;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(14, 16, 20, 0.88);
+  color: #c6ced7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  will-change: transform;
+}
+#wheel .slot b { font-size: 12px; font-weight: 800; line-height: 1.15; }
+#wheel .slot span { font-size: 9px; font-weight: 600; line-height: 1.2; color: #8d96a0; padding: 0 4px; white-space: nowrap; }
+#wheel .slot.on { border-color: #78dc96; color: #dfffe8; background: rgba(22, 52, 32, 0.92); }
+#wheel .slot.on b::before { content: "● "; color: #78dc96; }
+#wheel.full .slot:not(.on) { opacity: 0.45; } /* 2개가 다 차면 더 달 수 없다 */
+#wheel .slot.sel { border-color: #fff; transform-origin: center; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35); }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: rgba(14, 16, 20, 0.88);
+  color: #ffd9a8;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* ── 시작 화면(메인) ─────────────────────── */
+#btn-menu {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: calc(10px + env(safe-area-inset-left, 0px));
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 17px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(20, 22, 26, 0.6);
+  color: #cfd6de;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#menu {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  background: linear-gradient(180deg, rgba(9, 10, 13, 0.9) 0%, rgba(9, 10, 13, 0.74) 45%, rgba(9, 10, 13, 0.9) 100%);
+  cursor: default;
+  touch-action: manipulation;
+}
+body.menu-open #menu { display: flex; }
+/* 시작 화면이 떠 있는 동안에는 게임 화면의 표시·조작을 모두 감춘다 */
+body.menu-open #touch,
+body.menu-open #hud,
+body.menu-open #settings,
+body.menu-open #crosshair,
+body.menu-open #wave-bar,
+body.menu-open #btn-menu,
+body.menu-open #wheel,
+body.menu-open #toast,
+body.menu-open #dmg-layer { display: none !important; }
+#menu .panel {
+  width: min(340px, calc(100% - 40px));
+  margin: auto;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 0 calc(20px + env(safe-area-inset-bottom, 0px));
+  color: #e8ecf1;
+}
+#menu .kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #ff9a5c; }
+#menu h1 {
+  margin: 8px 0 6px;
+  font-size: 46px;
+  line-height: 0.96;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+  color: #fff;
+}
+#menu .lead { margin: 0 0 22px; font-size: 14px; color: #aab3bd; }
+#menu .mode {
+  display: block;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#menu .mode b { display: block; font-size: 18px; font-weight: 800; }
+#menu .mode span { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; color: #b9c2cc; }
+#menu .mode.wave { border-color: rgba(255, 96, 80, 0.8); background: rgba(96, 22, 18, 0.55); }
+#menu .mode.wave span { color: #f2c4bb; }
+#menu .mode:active { background: rgba(255, 255, 255, 0.22); }
+#menu .howto { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.14); }
+#menu .howto .title { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: #8d96a0; margin-bottom: 8px; }
+#menu .howto ul { list-style: none; margin: 0; padding: 0; }
+#menu .howto li { display: flex; gap: 10px; padding: 3px 0; font-size: 12.5px; line-height: 1.4; color: #cfd6de; }
+#menu .howto li b { flex: 0 0 62px; font-weight: 700; color: #8fd0a4; }
+#howto-mouse { display: none; }
+body.mouse #howto-mouse { display: block; }
+body.mouse #howto-touch { display: none; }
+#menu .ver { margin-top: 16px; font-size: 11px; color: #6d7680; }

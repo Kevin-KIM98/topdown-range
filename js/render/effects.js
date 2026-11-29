@@ -116,6 +116,7 @@ export function createEffects(config, scene) {
   const flashLight = new THREE.PointLight(0xffb060, 0, 7, 2);
   scene.add(flashLight);
   let flashLeft = 0;
+  let flashPower = 1; // 무기별 총구 화염 크기(산탄총은 크게)
 
   // ── 탄피: 옆으로 튀어 바닥에 굴러 남는다(상한을 넘으면 오래된 것부터 재사용) ──
   const casings = new BodyPool(config.limits.casings, {
@@ -131,7 +132,7 @@ export function createEffects(config, scene) {
   casingMesh.frustumCulled = false;
   scene.add(casingMesh);
 
-  function ejectCasing(e, aimX, aimZ) {
+  function ejectCasing(e, aimX, aimZ, big) {
     // 조준 방향의 오른쪽 = (-aimZ, aimX)
     const rx = -aimZ, rz = aimX;
     const side = 1.3 + Math.random() * 1.9;
@@ -141,7 +142,7 @@ export function createEffects(config, scene) {
     casings.spawn(
       px, e.oy + 0.04, pz,
       rx * side - aimX * back, 2.2 + Math.random() * 1.1, rz * side - aimZ * back,
-      0.11, 0.04, 0.04,
+      big ? 0.16 : 0.11, big ? 0.06 : 0.04, big ? 0.06 : 0.04, // 산탄총 탄피는 굵다
       (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30,
     );
   }
@@ -165,21 +166,27 @@ export function createEffects(config, scene) {
     casingMesh,
     tracerMesh,
     get flashVisible() { return flash.visible; },
+    get laserVisible() { return laser.visible; },
+    get flashScale() { return flash.scale.y; },
     get recoil() { return recoil; },
     get tracersLive() { return tracersLive; },
 
-    // 발사 사건 하나를 효과로 바꾼다. aimX/aimZ는 사수가 보는 방향.
-    onShot(e, aimX, aimZ, settings) {
+    // 발사 사건 하나를 효과로 바꾼다. aimX/aimZ는 사수가 보는 방향, stats는 쏜 무기의 수치.
+    // 산탄총은 알마다 사건이 오는데, 궤적은 알마다 그리고 총구 화염·탄피·반동은 첫 알에만 낸다.
+    onShot(e, aimX, aimZ, settings, stats) {
       if (settings.tracer) spawnTracer(e);
-      flashLeft = FX.muzzleFlashTime;
+      if (e.pellet > 0) return;
+      flashPower = (stats && stats.flash) || 1;
+      const big = stats && stats.pellets > 1;
+      flashLeft = FX.muzzleFlashTime * (big ? 1.6 : 1);
       flash.position.set(e.ox, e.oy, e.oz);
       // 위에서 내려다보므로 별 모양을 항상 눕혀 둔다. 매번 방향·크기를 조금씩 바꿔 깜빡임을 준다.
       flash.rotation.set(0, -Math.atan2(aimZ, aimX) + (Math.random() - 0.5) * 0.3, 0);
-      const s = 0.8 + Math.random() * 0.5;
+      const s = (0.8 + Math.random() * 0.5) * flashPower;
       flash.scale.set(s * (0.9 + Math.random() * 0.4), s, Math.random() < 0.5 ? s : -s);
       flashLight.position.set(e.ox + aimX * 0.25, e.oy + 0.25, e.oz + aimZ * 0.25);
-      ejectCasing(e, aimX, aimZ);
-      recoil = FX.recoilKick;
+      ejectCasing(e, aimX, aimZ, big);
+      recoil = FX.recoilKick * Math.min(2.2, (stats && stats.shake) || 1);
     },
 
     // 모두 치운다("다시 하기"): 탄피·궤적
@@ -203,13 +210,14 @@ export function createEffects(config, scene) {
       recoil *= Math.exp(-22 * dt);
     },
 
-    // 화면을 그리기 직전에 호출. (mx,mz)=총구 위치, dist=조준선 길이, hit=표적에 닿았는가
-    frame(mx, mz, aimX, aimZ, dist, hit, settings) {
+    // 화면을 그리기 직전에 호출. (mx,mz)=총구 위치, dist=조준선 길이, hit=표적에 닿았는가,
+    // laserOn=지금 든 무기에 레이저 조준기가 달려 있는가(3-B: 달린 무기에서만 조준선이 보인다)
+    frame(mx, mz, aimX, aimZ, dist, hit, settings, laserOn = true) {
       flash.visible = flashLeft > 0;
-      flashLight.intensity = flashLeft > 0 ? FX.muzzleLightIntensity * (flashLeft / FX.muzzleFlashTime) : 0;
+      flashLight.intensity = flashLeft > 0 ? FX.muzzleLightIntensity * flashPower * Math.min(1, flashLeft / FX.muzzleFlashTime) : 0;
       syncBodies(casings, casingMesh);
 
-      const show = settings.laser && dist > 0.02;
+      const show = settings.laser && laserOn && dist > 0.02;
       laser.visible = show;
       laserDot.visible = show && hit;
       if (show) {

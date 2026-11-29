@@ -182,6 +182,19 @@ export function createEffects(config, scene) {
       recoil = FX.recoilKick;
     },
 
+    // 모두 치운다("다시 하기"): 탄피·궤적
+    reset() {
+      casings.reset();
+      casingMesh.count = 0;
+      for (let i = 0; i < N; i++) {
+        tr.age[i] = -1;
+        hideInstance(tracerMesh.instanceMatrix.array, i * 2);
+        hideInstance(tracerMesh.instanceMatrix.array, i * 2 + 1);
+      }
+      tracersLive = 0;
+      tracerMesh.instanceMatrix.needsUpdate = true;
+    },
+
     // 고정 타임스텝마다 호출
     step(dt) {
       stepTracers(dt);

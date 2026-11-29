@@ -17,6 +17,7 @@
 
 <canvas id="view"></canvas>
 <div id="dmg-layer"></div>
+<div id="hurt"></div>
 
 <div id="touch" class="hidden">
   <div class="zone" id="zone-move"></div>
@@ -30,6 +31,7 @@
 <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
 
 <div id="hud">
+  <div id="health"><div class="bar"><i id="health-bar"></i></div><span id="health-num">100</span></div>
   <div id="weapon-name"></div>
   <div id="ammo-row">
     <div id="ammo"><span id="ammo-now">30</span><span id="ammo-max">/30</span></div>
@@ -43,6 +45,19 @@
   <button class="toggle" type="button" data-key="tracer">궤적</button>
   <button class="toggle" type="button" data-key="laser">레이저</button>
   <button class="toggle" type="button" data-key="shake">흔들림</button>
+</div>
+
+<div id="wave-bar">
+  <button id="btn-wave" type="button">웨이브 시작</button>
+  <span id="wave-status" class="hidden"></span>
+</div>
+
+<div id="result" class="hidden">
+  <div class="box">
+    <div id="result-title"></div>
+    <div id="result-sub"></div>
+    <button id="btn-restart" type="button">다시 하기</button>
+  </div>
 </div>
 
 <script type="module" src="js/main.js"></script>

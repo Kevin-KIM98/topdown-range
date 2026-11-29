@@ -170,6 +170,16 @@ export function createExplosionsView(config, scene, world) {
       cratersShown = world.craters.ring.used;
     },
 
+    // 모두 치운다("다시 하기"): 크레이터·충격파
+    reset() {
+      for (let i = 0; i < L.craters; i++) hideInstance(craterMesh.instanceMatrix.array, i);
+      craterMesh.instanceMatrix.needsUpdate = true;
+      cratersShown = 0;
+      for (let i = 0; i < X.ringPool; i++) { rings.age[i] = -1; hideInstance(ringMesh.instanceMatrix.array, i); }
+      ringsLive = 0;
+      ringMesh.instanceMatrix.needsUpdate = true;
+    },
+
     // 고정 타임스텝마다
     step(dt) {
       if (lightLeft > 0) lightLeft -= dt;

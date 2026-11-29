@@ -32,6 +32,11 @@ export function createInput(config, dom) {
   let pcAimMouse = false; // PC: 우클릭을 누르고 있음
   let pcAimKey = false; // PC: G 키를 누르고 있음
   let throwPending = null; // 떼는 순간 기록: { touch, dx, dy }
+  // 3-A: "웨이브 시작"과 "다시 하기" 버튼(누르면 다음 스텝에 한 번 전달)
+  let waveLatch = false;
+  let restartLatch = false;
+  dom.wave.addEventListener('click', () => { waveLatch = true; });
+  dom.restart.addEventListener('click', () => { restartLatch = true; });
   const gpt = { x: 0, z: 0 };
 
   function showTouchUi(on) {
@@ -294,6 +299,11 @@ export function createInput(config, dom) {
           out.grenadeZ = player.z + aimZ * G.tapRange;
         }
       };
+      out.startWaves = waveLatch;
+      out.restart = restartLatch;
+      waveLatch = false;
+      restartLatch = false;
+
       out.grenadeAiming = false;
       out.grenadeThrow = false;
       if (gren.id !== -1) { out.grenadeAiming = true; touchTarget(gren.dx, gren.dy); }

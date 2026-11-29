@@ -5,9 +5,13 @@ import { rechargeProgress } from './sim/grenades.js';
 import { zombiesLeft } from './sim/game.js';
 
 export function createUi(config, dom, settings) {
-  const W = config.weapon;
-  dom.weaponName.textContent = W.name;
-  dom.ammoMax.textContent = `/${W.magazine}`;
+  const WS = config.weapons;
+  // 3-B: 무기 이름·탄창 크기·부착물 표시는 든 무기와 부착물이 바뀔 때만 고친다.
+  let shownWeapon = -1; // 무기 번호 × 16 + 부착물 비트
+  let shownMag = -1;
+  let shownWheel = ''; // 휠 표시 상태를 한 줄로 적은 것(바뀌었는지 비교용)
+  let toastLeft = 0;
+  const slotEls = Array.from(dom.wheelSlots);
 
   // 효과 켜기/끄기 버튼
   for (const btn of dom.toggles) {
@@ -53,6 +57,13 @@ export function createUi(config, dom, settings) {
   return {
     get fps() { return fps; },
 
+    // 잠깐 떴다 사라지는 안내(예: "부착물은 2개까지")
+    toast(text) {
+      dom.toast.textContent = text;
+      dom.toast.classList.remove('hidden');
+      toastLeft = 1.1;
+    },
+
     // 좀비에게 맞았을 때: 화면 가장자리가 붉게 번쩍인다.
     hurt() {
       dom.hurt.classList.add('flash');
@@ -61,8 +72,51 @@ export function createUi(config, dom, settings) {
 
     // 화면을 그릴 때마다 호출.
     // cross: { x, z, dist, screenX, screenY, useScreen } — 조준점이 놓일 곳
-    frame(dt, world, followCam, cross) {
+    // wheel: 부착물 휠 상태(input.wheel)
+    frame(dt, world, followCam, cross, wheel) {
       const w = world.weapon;
+      const ar = world.arsenal;
+
+      // 무기 이름·부착물·탄창 크기
+      let bits = 0;
+      for (let i = 0; i < WS.wheel.length; i++) if (w.has[WS.wheel[i]]) bits |= 1 << i;
+      const sig = ar.current * 16 + bits;
+      if (sig !== shownWeapon) {
+        shownWeapon = sig;
+        dom.weaponName.textContent = w.cfg.name;
+        dom.weaponBtnName.textContent = w.cfg.name;
+        const names = WS.wheel.filter((k) => w.has[k]).map((k) => WS.attachments[k].name);
+        dom.weaponMods.textContent = names.length ? names.join(' · ') : '부착물 없음';
+        dom.weaponMods.classList.toggle('none', names.length === 0);
+        dom.wheelCount.textContent = `${w.attachCount}/${WS.maxAttachments}`;
+        slotEls.forEach((el, i) => el.classList.toggle('on', (bits & (1 << i)) !== 0));
+        dom.wheel.classList.toggle('full', w.attachCount >= WS.maxAttachments);
+      }
+      if (w.cfg.magazine !== shownMag) {
+        shownMag = w.cfg.magazine;
+        dom.ammoMax.textContent = `/${shownMag}`;
+      }
+      // 부착물 휠: 열림·위치·고른 칸
+      const wheelKey = wheel && wheel.open ? `${wheel.touch ? 't' : 'm'}${Math.round(wheel.x)},${Math.round(wheel.y)},${wheel.selected}` : '';
+      if (wheelKey !== shownWheel) {
+        shownWheel = wheelKey;
+        dom.wheel.classList.toggle('hidden', wheelKey === '');
+        if (wheelKey !== '') {
+          dom.wheel.classList.toggle('touch', wheel.touch);
+          dom.wheel.style.transform = `translate(${Math.round(wheel.x)}px, ${Math.round(wheel.y)}px)`;
+          const r = config.input.wheelRadius;
+          slotEls.forEach((el, i) => {
+            const sel = i === wheel.selected;
+            const k = sel ? 1.12 : 1;
+            el.style.transform = `translate(${Math.round(wheel.dirs[i][0] * r)}px, ${Math.round(wheel.dirs[i][1] * r)}px) scale(${k})`;
+            el.classList.toggle('sel', sel);
+          });
+        }
+      }
+      if (toastLeft > 0) {
+        toastLeft -= dt;
+        if (toastLeft <= 0) dom.toast.classList.add('hidden');
+      }
 
       // 탄수
       if (w.ammo !== shownAmmo) {
@@ -70,12 +124,12 @@ export function createUi(config, dom, settings) {
         dom.ammoNow.textContent = String(w.ammo);
       }
       // 재장전 표시
-      const state = w.reloading ? 'reloading' : w.ammo === 0 ? 'empty' : '';
+      const state = ar.switchLeft > 0 ? 'switching' : w.reloading ? 'reloading' : w.ammo === 0 ? 'empty' : '';
       if (state !== shownState) {
         shownState = state;
         dom.hud.classList.toggle('reloading', state === 'reloading');
         dom.hud.classList.toggle('empty', state === 'empty');
-        dom.reloadText.textContent = state === 'reloading' ? '재장전 중' : state === 'empty' ? '탄 없음 · 재장전' : '';
+        dom.reloadText.textContent = state === 'switching' ? '무기 교체 중' : state === 'reloading' ? '재장전 중' : state === 'empty' ? '탄 없음 · 재장전' : '';
         dom.reloadBtn.classList.toggle('need', state === 'empty');
       }
       if (state === 'reloading') {

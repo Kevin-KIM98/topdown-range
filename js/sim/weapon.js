@@ -33,10 +33,12 @@ export function resetWeapon(w) {
   w.shots = 0;
 }
 
-// 재장전 진행률 0~1 (재장전 중이 아니면 0)
+// 재장전 진행률 0~1 (재장전 중이 아니면 0). 한 발씩 장전하는 무기는 탄창이 찬 정도를 돌려준다.
 export function reloadProgress(w) {
   if (!w.reloading) return 0;
-  return 1 - w.reloadLeft / w.cfg.reloadTime;
+  const one = 1 - w.reloadLeft / w.cfg.reloadTime;
+  if (w.cfg.shellReload) return Math.min(1, (w.ammo + one) / w.cfg.magazine);
+  return one;
 }
 
 // 한 발을 쏘기 직전에 호출: 지금 퍼짐을 돌려주고, 다음 탄을 위해 퍼짐을 키운다.
@@ -56,13 +58,23 @@ export function stepWeapon(w, dt, trigger, reloadPressed) {
   w.sinceShot += dt;
   if (w.cooldown > 0) w.cooldown -= dt;
 
+  if (w.reloading && cfg.shellReload && trigger && w.ammo > 0) {
+    // 한 발씩 장전하는 무기: 탄이 있으면 사격 입력으로 장전을 멈추고 쏜다.
+    w.reloading = false;
+    w.reloadLeft = 0;
+  }
   if (w.reloading) {
     w.reloadLeft -= dt;
     if (w.reloadLeft <= EPS) {
-      w.reloading = false;
-      w.reloadLeft = 0;
-      w.ammo = cfg.magazine;
-      w.reloadDone = true;
+      if (cfg.shellReload && w.ammo + 1 < cfg.magazine) {
+        w.ammo += 1; // 한 발 넣고 다음 발로
+        w.reloadLeft += cfg.reloadTime;
+      } else {
+        w.reloading = false;
+        w.reloadLeft = 0;
+        w.ammo = cfg.magazine;
+        w.reloadDone = true;
+      }
     }
   } else if (reloadPressed && w.ammo < cfg.magazine) {
     w.reloading = true;

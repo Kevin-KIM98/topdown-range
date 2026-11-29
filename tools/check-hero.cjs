@@ -29,6 +29,8 @@ async function runHero({ browser, url, openGame, aimStick, criterion, check, nea
   const script = async (g) => {
     const { page } = g;
     await g.freeze();
+    // 화면 흔들림은 무작위라 마우스가 가리키는 곳(조준)을 실행마다 조금씩 다르게 만든다. 비교를 위해 끈다.
+    await page.click('.toggle[data-key=shake]');
     const p = await g.project(0, 0.8, -4);
     await page.mouse.move(p.x, p.y);
     await g.run(40);

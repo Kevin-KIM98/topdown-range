@@ -15,6 +15,7 @@ const { runStage3 } = require('./check-stage3.cjs');
 const { runStage3b } = require('./check-stage3b.cjs');
 const { runStage3c } = require('./check-stage3c.cjs');
 const { runStage3d } = require('./check-stage3d.cjs');
+const { runHero } = require('./check-hero.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'check-out');
@@ -76,8 +77,10 @@ async function openGame(browser, url, kind, scale = 1, query = '?start=practice'
   });
   page.on('requestfailed', (r) => logs.push(`[requestfailed] ${r.url()}`));
   page.on('response', (r) => { if (r.status() >= 400) logs.push(`[http ${r.status()}] ${r.url()}`); });
-  await page.goto(url + query, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__range && window.__range.ui);
+  // 3-E(시험): 기존 완료 기준은 도형 사수 기준으로 점검한다(hero=0). 주인공 모델은 check-hero.cjs가 따로 확인한다.
+  const full = query.includes('hero=') ? query : `${query}${query ? '&' : '?'}hero=0`;
+  await page.goto(url + full, { waitUntil: 'load', timeout: 90000 });
+  await page.waitForFunction(() => window.__range && window.__range.ui && window.__range.shooter.ready, null, { timeout: 90000 });
   await page.waitForTimeout(300);
 
   // 페이지 안 도우미: 시간 멈추기, n프레임 넘기며 사건 모으기, 화면 픽셀 읽기
@@ -999,6 +1002,16 @@ async function main() {
     }
   }
 
+  // ════ 3-E(주인공 3D 모델, 시험) ════
+  if (ONLY === '' || ONLY === '7' || ONLY === '3e') {
+    try {
+      await runHero({ browser, url, openGame, aimStick, criterion, check, near, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
+    } catch (e) {
+      criterion(0, '점검 스크립트가 중간에 멈춘 구간(아래 구간의 뒤쪽 확인은 하지 못함)', 7);
+      check(false, '3-E 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+    }
+  }
+
   // ════ 콘솔 오류: 화면을 읽지 않는 깨끗한 실행(실시간) ════
   // 위 점검에서는 스크린샷·픽셀 읽기 때문에 그래픽 드라이버 안내가 섞일 수 있으므로,
   // 아무것도 읽지 않고 실제 속도로 켜서 움직이고 쏘고 재장전하는 동안의 콘솔을 전부(걸러내지 않고) 모은다.
@@ -1014,9 +1027,10 @@ async function main() {
     liveInfo[kind] = { shots: 0, ammo: 0, fps: 0, fpsText: '', calls: 0, explosions: 0, thrown: 0, zombies: 0, mode: '', weapon: '', menu: false };
     try {
     // 시작 화면부터 열어 "연습 사격장"을 눌러 들어간다(실제로 쓰는 순서 그대로).
-    await page.goto(url, { waitUntil: 'load' });
-    await page.waitForFunction(() => window.__range && window.__range.ui);
+    await page.goto(url, { waitUntil: 'load', timeout: 90000 });
+    await page.waitForFunction(() => window.__range && window.__range.ui && window.__range.shooter.ready, null, { timeout: 90000 });
     await page.waitForTimeout(600);
+    liveInfo[`${kind}Hero`] = await page.evaluate(() => !!window.__range.shooter.hero); // 이 실행은 주인공 모델을 켠 채로 돈다
     if (kind === 'phone') await page.tap('#btn-play-practice'); else await page.click('#btn-play-practice');
     if (kind === 'phone') {
       const cdp = await ctx.newCDPSession(page);
@@ -1316,8 +1330,9 @@ async function main() {
   const HEAD = { 1: '\n══ 1단계 완료 기준 (design/plan.md 6번) ══', 2: '\n\n══ 2단계 완료 기준 (design/plan-stage2.md 6번) ══', 3: '\n\n══ 3단계 3-A 완료 기준 (design/plan-stage3.md A6) ══',
     4: '\n\n══ 3단계 3-B 완료 기준 (design/plan-stage3.md B4의 1~7, 시작 화면 M3의 8~12) ══',
     5: '\n\n══ 3단계 3-C 완료 기준 (design/plan-stage3.md C3) ══',
-    6: '\n\n══ 3단계 3-D 완료 기준 (design/plan-stage3.md D5) ══' };
-  for (const stage of [1, 2, 3, 4, 5, 6]) {
+    6: '\n\n══ 3단계 3-D 완료 기준 (design/plan-stage3.md D5) ══',
+    7: '\n\n══ 3-E 주인공 3D 모델 시험 1단계 (design/plan-stage3.md E2) ══' };
+  for (const stage of [1, 2, 3, 4, 5, 6, 7]) {
     console.log(HEAD[stage]);
     for (const r of results.filter((x) => x.stage === stage).sort((a, b) => a.id - b.id)) {
       const ok = r.checks.every((k) => k.ok);
@@ -1356,6 +1371,12 @@ async function main() {
     if (!ok) failed += 1;
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
   }
+  console.log('\n══ 3-E 성능 ══');
+  for (const [name, value, limit, ok] of perf.heroRows || []) {
+    if (!ok) failed += 1;
+    console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
+  }
+  if (perf.heroNote) console.log(`   · ${perf.heroNote}`);
   if (perf.stage3cPathMs !== undefined) console.log(`   · 길 찾기 계산 한 번(네온 거리, 0.2초마다): ${perf.stage3cPathMs.toFixed(2)}ms — 이 서버 기준, 참고용`);
   console.log(`   · 삼각형 수(최악 장면): 1단계 ${perf.triangles}, 3단계 ${perf.stage3Triangles}`);
   console.log(`   · 이 서버(그래픽 카드 없이 CPU로 그림)에서의 프레임: 폰 크기 ${liveInfo.phone.fps} FPS, PC 크기 ${liveInfo.desktop.fps} FPS — 실제 폰 성능과 무관, 참고용`);
@@ -1364,7 +1385,7 @@ async function main() {
   const passed = results.reduce((a, r) => a + r.checks.filter((k) => k.ok).length, 0);
   const okCount = (stage) => results.filter((r) => r.stage === stage && r.checks.every((k) => k.ok)).length;
   const allCount = (stage) => results.filter((r) => r.stage === stage).length;
-  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-C ${okCount(5)}/${allCount(5)}, 3-D ${okCount(6)}/${allCount(6)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
+  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-C ${okCount(5)}/${allCount(5)}, 3-D ${okCount(6)}/${allCount(6)}, 3-E ${okCount(7)}/${allCount(7)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
 
   fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ results, perf, perfRows, liveInfo, readbackNotes, cleanLogs, allLogs }, null, 2));
   process.exit(failed ? 1 : 0);

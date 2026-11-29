@@ -136,6 +136,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     // 정확히 n발을 쏜다(기관단총: 6프레임에 1발)
     const fire = async (n) => {
       await refill();
+      await g.run(6); // 앞의 사격에서 남은 발사 간격(6프레임)이 지나가게 한다
       await page.mouse.down();
       const out = await g.run((n - 1) * 6 + 1);
       await page.mouse.up();
@@ -438,9 +439,10 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     await g.touch('touchEnd', []);
     s = await S();
     check(s.cars[0].burning, '폰: 계속 쏘면 불이 붙는다', `내구도 ${s.cars[0].hp.toFixed(0)}`);
-    await g.run(30);
+    await g.run(10);
     await g.shot('phone-s3d-a-car-fire.png');
     C(2, '차 내구도가 0이 되면 폭발한다(반경 4.5m·중심 피해 160): 주변 좀비·상자·가스통·방벽·다른 차가 피해를 받고, 웨이브 중에는 사수도 다친다');
+    await page.evaluate(() => { window.__t.car(0).hp = 30; }); // 폭발까지 2.5초 남게 맞춘다(물러나서 지켜볼 시간)
     await g.place(1.5, -4.6);
     await aimStick(g, -0.6, -1, 0.5);
     const fly = await g.runTrack(400, 'explosion');

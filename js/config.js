@@ -38,7 +38,12 @@ export const CONFIG = {
     spreadPerShot: 0.012,
     spreadRecover: 0.12, // 초당 회복량
     spreadRecoverDelay: 0.15, // 마지막 발사 후 이 시간이 지나야 회복 시작
-    pitchSpreadRatio: 0.6, // 위아래 퍼짐 = 좌우 퍼짐 × 이 값(탄흔 높이가 흩어지게)
+    pitchSpreadRatio: 0.6, // 빗나간 탄의 위아래 퍼짐 = 좌우 퍼짐 × 이 값
+    // 명중 높이: 표적 높이의 가운데를 중심으로 위아래로 고르게 퍼진다.
+    // 첫 발은 표적 높이의 가운데 50% 안에, 연사로 퍼짐이 최대가 되면 90%(바닥 근처~윗부분)까지 맞는다.
+    hitSpanMin: 0.5,
+    hitSpanMax: 0.9,
+    hitHeightCap: 1.5, // 벽처럼 높은 표적은 이 높이(m)까지만 맞는 범위로 본다
   },
   tracer: {
     travelTime: 0.06,

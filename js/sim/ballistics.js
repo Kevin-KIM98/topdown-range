@@ -65,8 +65,24 @@ export function castRay(solids, ox, oz, dx, dz, maxT, out) {
 
 // 조준 각도에 퍼짐을 더한다. 가운데로 몰리는 분포(난수 두 개의 합)를 쓴다.
 // out.yaw = 실제 발사 각도, out.pitch = 위아래 각도.
+// out.vertical = 위아래 난수(-1~1, 가운데로 몰림) — 명중 높이 계산에 쓴다.
 export function applySpread(aimAngle, spread, pitchRatio, rng, out) {
   out.yaw = aimAngle + (rng() + rng() - 1) * spread;
-  out.pitch = (rng() + rng() - 1) * spread * pitchRatio;
+  out.vertical = rng() + rng() - 1;
+  out.pitch = out.vertical * spread * pitchRatio;
   return out;
+}
+
+// 탄이 표적의 어느 높이에 맞는지 정한다.
+// 판정은 위에서 본 평면에서 하므로(탑다운), 높이는 따로 정해 준다: 표적 높이의 가운데를 중심으로
+// 위아래로 고르게 퍼지고, 연사로 퍼짐이 커질수록 범위가 넓어져 바닥 근처부터 윗부분까지 맞는다.
+//   targetHeight: 표적 높이(m), spread: 지금 퍼짐, W: CONFIG.weapon, vertical: applySpread의 out.vertical
+export function hitHeight(targetHeight, spread, W, vertical) {
+  // 가운데로 몰린 난수(-1~1)를 0~1에 고르게 펴기
+  const u = vertical < 0 ? ((1 + vertical) * (1 + vertical)) / 2 : 1 - ((1 - vertical) * (1 - vertical)) / 2;
+  const range = W.spreadMax - W.spreadMin;
+  const k = range > 0 ? Math.max(0, Math.min(1, (spread - W.spreadMin) / range)) : 0;
+  const span = W.hitSpanMin + (W.hitSpanMax - W.hitSpanMin) * k;
+  const h = Math.min(targetHeight, W.hitHeightCap);
+  return h * (0.5 + (u - 0.5) * span);
 }

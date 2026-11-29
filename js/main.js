@@ -130,6 +130,7 @@ function frame(now) {
     stepWorld(world, simInput, STEP);
     handleEvents();
     effects.step(STEP);
+    impacts.stepLeaks(targets.canisters, STEP);
     impacts.step(STEP);
     explosions.step(STEP);
     acc -= STEP;

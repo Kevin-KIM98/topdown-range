@@ -116,6 +116,7 @@ export function createImpacts(config, scene, solids) {
     stretch: new Uint8Array(N), // 1이면 진행 방향으로 길게(불꽃)
   };
   let particlesLive = 0;
+  const leakAcc = new Float32Array(64); // 가스 누출 자리별로 "다음 입자까지" 쌓아 두는 값
   const particleMesh = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(0.5, 0),
     new THREE.MeshLambertMaterial(), // 조명을 받아 덩어리감이 보이게
@@ -299,6 +300,26 @@ export function createImpacts(config, scene, solids) {
         debrisMesh.setColorAt(i, color.setRGB(0.3 * c, 0.22 * c, 0.15 * c));
       }
       debrisMesh.instanceColor.needsUpdate = true;
+    },
+
+    // 가스 누출: 총알구멍마다 옅은 가스가 구멍 바깥 방향으로 계속 뿜어져 나온다.
+    // 가스통이 터지거나 다시 채워지면(leakCount=0) 멎는다.
+    stepLeaks(canisters, dt) {
+      const rate = config.canister.leakRate;
+      for (let i = 0; i < canisters.length; i++) {
+        const c = canisters[i];
+        if (!c.alive || c.leakCount === 0) continue;
+        for (let k = 0; k < c.leakCount; k++) {
+          const slot = i * c.leaks.length + k;
+          leakAcc[slot] += rate * dt;
+          while (leakAcc[slot] >= 1) {
+            leakAcc[slot] -= 1;
+            const l = c.leaks[k];
+            // 세게 뿜어져 나와 금방 느려지고, 퍼지면서 살짝 떠오른다.
+            emit(1, l.x + l.nx * 0.04, l.y, l.z + l.nz * 0.04, l.nx, 0.12, l.nz, 0.2, 3.2, 5.2, 0.4, 0.7, 0.05, 0.34, -0.7, 3.2, 0.8, 0.9, 0.84, false);
+          }
+        }
+      }
     },
 
     step(dt) {

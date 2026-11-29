@@ -72,6 +72,7 @@ export function stepExplosions(world) {
     k.alive = false;
     k.hp = 0;
     k.explodeAt = -1;
+    k.leakCount = 0; // 터지면 새던 가스도 멎는다
     k.solid.active = false;
     explode(world, k.x, config.canister.height / 2, k.z, 'canister', k.index);
     if (list.every((o) => !o.alive)) targets.canisterRespawnLeft = config.canister.respawn;

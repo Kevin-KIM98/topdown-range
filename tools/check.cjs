@@ -79,12 +79,16 @@ async function openGame(browser, url, kind, scale = 1) {
   await page.evaluate(() => {
     const r = window.__range;
     const T = (window.__t = { now: 0, frames: 0 });
+    // 한 프레임 = 규칙 한 스텝(1/60초)이 되도록 넘긴다. 아주 조금(1억분의 1ms) 더해 두면 계산 오차로 스텝이
+    // 빠지는 일이 없고, 한 프레임에 두 스텝이 도는 일도 1억 프레임에 한 번꼴이라 프레임 수로 시간을 잴 수 있다.
+    // (전에는 0.005ms를 더해서 3,333프레임마다 한 번씩 두 스텝이 돌았고, 그 프레임에 걸린 시간 확인이 1프레임 어긋났다.)
+    const FRAME_MS = 1000 / 60 + 1e-7;
     T.freeze = () => { r.renderer.setAnimationLoop(null); T.now = performance.now() + 50; r.frame(T.now); };
     // n프레임 진행. probes(세계 좌표 점들)가 있으면 마지막 프레임 화면에서 그 점의 색을 읽는다.
     T.run = (n, probes) => {
       const events = [];
       for (let i = 0; i < n; i++) {
-        T.now += 1000 / 60 + 0.005;
+        T.now += FRAME_MS;
         r.frame(T.now);
         T.frames += 1;
         const ev = r.world.events;
@@ -188,7 +192,7 @@ async function openGame(browser, url, kind, scale = 1) {
       const track = [];
       let stopped = false;
       for (let i = 0; i < n && !stopped; i++) {
-        T.now += 1000 / 60 + 0.005;
+        T.now += FRAME_MS;
         r.frame(T.now);
         T.frames += 1;
         const ev = r.world.events;

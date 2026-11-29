@@ -35,6 +35,19 @@ test('표적끼리, 표적과 벽이 겹치지 않는다', () => {
   }
 });
 
+test('가스통 6개가 구분선(x=-1.6)에 일렬로 놓인다 (2단계 기획서 3번)', () => {
+  const t = createTargets(CONFIG);
+  assert.equal(t.canisters.length, 6);
+  assert.deepEqual(t.canisters.map((c) => c.line), [5, 7.5, 10, 12.5, 15, 17]);
+  assert.ok(t.canisters.every((c) => c.x === -1.6 && c.z === -c.line && c.hp === 30 && c.solid.material === 'metal'));
+  // 이웃 가스통은 서로의 폭발 반경(3m) 안에 있다 → 연쇄가 끊기지 않는다.
+  for (let i = 1; i < t.canisters.length; i++) {
+    assert.ok(Math.abs(t.canisters[i].z - t.canisters[i - 1].z) < CONFIG.canister.radius);
+  }
+  // 오른쪽 구분선(x=+1.6)은 비어 있다(사거리 시험·이동 통로).
+  assert.equal(t.solids.some((s) => s.kind !== 'wall' && s.minX < 1.6 + 0.35 && s.maxX > 1.6 - 0.35), false);
+});
+
 test('재질이 종류별로 정해져 있다', () => {
   const t = createTargets(CONFIG);
   assert.ok(t.crates.every((c) => c.solid.material === 'wood'));

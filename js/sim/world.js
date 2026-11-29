@@ -8,6 +8,8 @@ import { createPlayer, stepPlayer } from './player.js';
 import { createWeapon, stepWeapon, consumeSpread } from './weapon.js';
 import { createTargets, hitSolid, stepTargets } from './targets.js';
 import { castRay, applySpread } from './ballistics.js';
+import { createGrenades, stepGrenades } from './grenades.js';
+import { createCraters, stepExplosions } from './explosions.js';
 
 export function createInput() {
   return {
@@ -16,6 +18,8 @@ export function createInput() {
     aimX: 0, aimZ: -1, // 조준 방향
     fire: false,
     reload: false,
+    grenadeThrow: false, // 이번 스텝에 수류탄을 던진다
+    grenadeX: 0, grenadeZ: 0, // 던질 목표 지점
   };
 }
 
@@ -27,8 +31,10 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
     player: createPlayer(config.player),
     weapon: createWeapon(config.weapon),
     targets: createTargets(config),
+    grenades: createGrenades(config),
+    craters: createCraters(config.limits.craters),
     events: new EventQueue(64),
-    stats: { shots: 0, hits: 0 },
+    stats: { shots: 0, hits: 0, explosions: 0 },
   };
 }
 
@@ -93,6 +99,10 @@ export function stepWorld(world, input, dt) {
   if (weapon.reloadStarted) events.push('reloadStart');
   if (weapon.reloadDone) events.push('reloadDone');
   for (let i = 0; i < shots; i++) fireShot(world);
+
+  // 2단계: 수류탄(투척·비행·폭발) → 터질 시각이 된 가스통 폭발(연쇄)
+  stepGrenades(world, input, dt);
+  stepExplosions(world);
 }
 
 // 레이저 조준선·조준점용: 퍼짐 없는 조준선이 어디까지 가는지 구한다.

@@ -1,4 +1,4 @@
-// 입력: 폰은 가상 스틱 2개 + 재장전 버튼, PC는 WASD + 마우스 + R.
+// 입력: 폰은 가상 스틱 2개 + 재장전·수류탄 버튼, PC는 WASD + 마우스 + R + 우클릭/G(수류탄).
 // 여기서는 손가락·키 상태만 모으고, sample()에서 게임 규칙이 쓰는 모양으로 바꿔 준다.
 
 function makeStick(el) {
@@ -24,6 +24,15 @@ export function createInput(config, dom) {
   let reloadHeld = false;
   let reloadLatch = false; // 짧게 눌렀다 떼도 한 번은 반드시 전달
   let fireLatch = false; // 한 프레임보다 짧은 클릭도 한 발은 나가게
+  let leftBlocked = false; // 좌클릭이 버튼 위에서 시작됐으면 사격으로 치지 않는다
+
+  // 수류탄(2단계): 누르고 있는 동안 조준(미리보기), 떼면 투척
+  const G = config.grenade;
+  const gren = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 }; // 폰: 수류탄 버튼을 누른 손가락과 끈 거리(픽셀)
+  let pcAimMouse = false; // PC: 우클릭을 누르고 있음
+  let pcAimKey = false; // PC: G 키를 누르고 있음
+  let throwPending = null; // 떼는 순간 기록: { touch, dx, dy }
+  const gpt = { x: 0, z: 0 };
 
   function showTouchUi(on) {
     dom.touch.classList.toggle('hidden', !on);
@@ -112,42 +121,101 @@ export function createInput(config, dom) {
   dom.reload.addEventListener('pointercancel', reloadEnd);
   dom.reload.addEventListener('pointerleave', reloadEnd);
 
-  // 마우스: 화면 어디서든 조준, 좌클릭 사격(버튼 위는 제외)
-  window.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse') return;
+  // 수류탄 버튼(폰): 누른 채 끌면 방향·거리 조준, 떼면 투척. 거의 안 끌고 떼면 "톡 누르기".
+  dom.grenade.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || gren.id !== -1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    gren.id = e.pointerId;
+    gren.sx = e.clientX; gren.sy = e.clientY;
+    gren.dx = 0; gren.dy = 0;
+    dom.grenade.classList.add('active');
+    try { dom.grenade.setPointerCapture(e.pointerId); } catch { /* 실패해도 동작에는 지장 없음 */ }
+  });
+  dom.grenade.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== gren.id) return;
+    e.preventDefault();
+    gren.dx = e.clientX - gren.sx;
+    gren.dy = e.clientY - gren.sy;
+  });
+  dom.grenade.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== gren.id) return;
+    throwPending = { touch: true, dx: e.clientX - gren.sx, dy: e.clientY - gren.sy };
+    gren.id = -1;
+    dom.grenade.classList.remove('active');
+  });
+  const grenadeCancel = (e) => {
+    if (e.pointerId !== gren.id) return;
+    gren.id = -1; // 취소: 던지지 않는다
+    dom.grenade.classList.remove('active');
+  };
+  dom.grenade.addEventListener('pointercancel', grenadeCancel);
+  dom.grenade.addEventListener('lostpointercapture', grenadeCancel);
+
+  // 마우스: 화면 어디서든 조준, 좌클릭 사격(버튼 위는 제외), 우클릭을 누르고 있으면 수류탄 조준·떼면 투척.
+  // 두 버튼을 함께 쓸 때(쏘면서 던지기) 브라우저는 두 번째 버튼을 "누름" 사건으로 알려 주지 않으므로,
+  // 사건마다 지금 눌린 버튼 묶음(e.buttons)을 읽어 상태를 맞춘다.
+  function syncMouseButtons(e, pressedOnUi) {
+    const left = (e.buttons & 1) !== 0;
+    const right = (e.buttons & 2) !== 0;
+    if (left) {
+      if (!mouse.down && !leftBlocked) {
+        if (pressedOnUi) leftBlocked = true;
+        else { mouse.down = true; fireLatch = true; }
+      }
+    } else {
+      mouse.down = false;
+      leftBlocked = false;
+    }
+    if (right && !pcAimMouse) {
+      pcAimMouse = true;
+    } else if (!right && pcAimMouse) {
+      pcAimMouse = false;
+      throwPending = { touch: false, dx: 0, dy: 0 };
+    }
+  }
+  function onMouse(e, isDown) {
     mouse.x = e.clientX;
     mouse.y = e.clientY;
     mouse.seen = true;
     if (mode !== 'mouse') { mode = 'mouse'; markMode(); if (!coarse) showTouchUi(false); }
+    syncMouseButtons(e, isDown && !!(e.target.closest && e.target.closest('button')));
+  }
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') onMouse(e, false);
   });
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse') {
       if (mode !== 'touch') { mode = 'touch'; markMode(); showTouchUi(true); layout(); }
       return;
     }
-    if (e.button !== 0 || (e.target.closest && e.target.closest('button'))) return;
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-    mouse.seen = true;
-    mouse.down = true;
-    fireLatch = true;
-    mode = 'mouse';
-    markMode();
+    onMouse(e, true);
   });
   window.addEventListener('pointerup', (e) => {
-    if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
+    if (e.pointerType === 'mouse') onMouse(e, false);
   });
 
   // 키보드: 한글 입력 상태여도 되도록 글자가 아니라 키 위치(code)로 읽는다.
   window.addEventListener('keydown', (e) => {
     if (e.code.startsWith('Key')) keys[e.code] = true;
     if (e.code === 'KeyR' && !e.repeat) reloadLatch = true;
+    if (e.code === 'KeyG' && !e.repeat) pcAimKey = true;
   });
-  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+    if (e.code === 'KeyG' && pcAimKey) {
+      pcAimKey = false;
+      throwPending = { touch: false, dx: 0, dy: 0 };
+    }
+  });
   window.addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
     mouse.down = false;
+    leftBlocked = false;
     reloadHeld = false;
+    pcAimMouse = false; // 창을 벗어나면 조준을 취소한다(던지지 않는다)
+    pcAimKey = false;
+    gren.id = -1;
   });
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('resize', layout);
@@ -202,6 +270,40 @@ export function createInput(config, dom) {
 
       out.reload = !!keys.KeyR || reloadHeld || reloadLatch;
       reloadLatch = false;
+
+      // 수류탄 목표 지점
+      const aimX = Math.cos(player.aim);
+      const aimZ = Math.sin(player.aim);
+      const touchTarget = (dx, dy) => {
+        const len = Math.hypot(dx, dy);
+        if (len < C.grenadeTapMax) { // 톡 누르기: 지금 조준 방향으로 정해진 거리
+          out.grenadeX = player.x + aimX * G.tapRange;
+          out.grenadeZ = player.z + aimZ * G.tapRange;
+        } else { // 끌기: 끈 방향으로, 끈 길이만큼 멀리
+          const d = G.minRange + (Math.min(len, C.grenadeDragFull) / C.grenadeDragFull) * (G.maxRange - G.minRange);
+          out.grenadeX = player.x + (dx / len) * d;
+          out.grenadeZ = player.z + (dy / len) * d;
+        }
+      };
+      const pcTarget = () => {
+        if (mouse.seen && followCam.screenToGround(mouse.x, mouse.y, 0, gpt)) {
+          out.grenadeX = gpt.x;
+          out.grenadeZ = gpt.z;
+        } else {
+          out.grenadeX = player.x + aimX * G.tapRange;
+          out.grenadeZ = player.z + aimZ * G.tapRange;
+        }
+      };
+      out.grenadeAiming = false;
+      out.grenadeThrow = false;
+      if (gren.id !== -1) { out.grenadeAiming = true; touchTarget(gren.dx, gren.dy); }
+      else if (pcAimMouse || pcAimKey) { out.grenadeAiming = true; pcTarget(); }
+      if (throwPending) {
+        if (throwPending.touch) touchTarget(throwPending.dx, throwPending.dy);
+        else pcTarget();
+        out.grenadeThrow = true;
+        throwPending = null;
+      }
     },
   };
 }

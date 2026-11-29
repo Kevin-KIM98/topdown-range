@@ -1,7 +1,7 @@
 // 표적 그리기: 상자·방벽·표적판·벽을 종류별 InstancedMesh 하나씩으로 그린다.
 // 규칙(내구도, 쓰러짐)은 js/sim/targets.js가 정하고 여기서는 그 상태를 보여주기만 한다.
 import * as THREE from 'three';
-import { composeInto, hideInstance, canvasTexture } from './util.js';
+import { composeInto, hideInstance, canvasTexture, mergeColored } from './util.js';
 
 function crateTexture() {
   return canvasTexture(128, 128, (ctx, w, h) => {
@@ -77,7 +77,22 @@ export function createTargetsView(config, targets, scene) {
     targets.walls.length,
   );
 
-  for (const m of [crateMesh, barrierMesh, boardMesh, wallMesh]) {
+  // 가스통(2단계): 붉은 몸통 + 어두운 밸브. 색을 입혀 하나로 합친 도형을 인스턴스로 그린다.
+  const K = config.canister;
+  const up = (y) => new THREE.Matrix4().makeTranslation(0, y, 0);
+  const canisterMesh = new THREE.InstancedMesh(
+    mergeColored([
+      { geometry: new THREE.CylinderGeometry(K.halfSize, K.halfSize, K.height * 0.72, 14), color: 0xc62a22, matrix: up(K.height * 0.36) },
+      { geometry: new THREE.CylinderGeometry(K.halfSize * 0.55, K.halfSize, K.height * 0.14, 14), color: 0xa8231c, matrix: up(K.height * 0.79) },
+      { geometry: new THREE.CylinderGeometry(K.halfSize * 1.03, K.halfSize * 1.03, K.height * 0.07, 14), color: 0xe9e2d0, matrix: up(K.height * 0.5) }, // 흰 띠
+      { geometry: new THREE.CylinderGeometry(K.halfSize * 0.22, K.halfSize * 0.22, K.height * 0.14, 8), color: 0x2a2c30, matrix: up(K.height * 0.93) }, // 밸브
+    ]),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 }),
+    Math.max(1, targets.canisters.length),
+  );
+  canisterMesh.count = targets.canisters.length;
+
+  for (const m of [crateMesh, barrierMesh, boardMesh, wallMesh, canisterMesh]) {
     m.castShadow = true;
     m.receiveShadow = true;
     m.frustumCulled = false; // 인스턴스가 넓게 퍼져 있어 통째 가림 판정을 끈다
@@ -98,6 +113,8 @@ export function createTargetsView(config, targets, scene) {
   const cratePunch = targets.crates.map(() => 0); // 맞았을 때 움찔
   const boardAngle = targets.boards.map(() => 0); // 0=서 있음, 1=쓰러짐
   const boardPunch = targets.boards.map(() => 0);
+  const canScale = targets.canisters.map(() => 1);
+  const canPunch = targets.canisters.map(() => 0);
   let first = true;
 
   function update(dt) {
@@ -147,6 +164,27 @@ export function createTargetsView(config, targets, scene) {
       });
       boardMesh.instanceMatrix.needsUpdate = true;
     }
+    let canDirty = first;
+    targets.canisters.forEach((c, i) => {
+      const before = canScale[i] + canPunch[i];
+      if (!c.alive) canScale[i] = 0; // 터지면 즉시 사라진다(폭발 효과가 대신 보인다)
+      else canScale[i] = Math.min(1, canScale[i] + dt * 5);
+      canPunch[i] = Math.max(0, canPunch[i] - dt * 1.2);
+      if (before !== canScale[i] + canPunch[i]) canDirty = true;
+    });
+    if (canDirty) {
+      targets.canisters.forEach((c, i) => {
+        const sc = canScale[i];
+        if (sc <= 0) {
+          hideInstance(canisterMesh.instanceMatrix.array, i);
+        } else {
+          const e = sc < 1 ? 1 - (1 - sc) * (1 - sc) : 1;
+          const p = canPunch[i];
+          composeInto(canisterMesh.instanceMatrix.array, i, c.x, 0, c.z, 0, 0, 0, 1, e * (1 + p), e * (1 - p * 0.6), e * (1 + p));
+        }
+      });
+      canisterMesh.instanceMatrix.needsUpdate = true;
+    }
     first = false;
   }
 
@@ -156,6 +194,8 @@ export function createTargetsView(config, targets, scene) {
     boardMesh,
     barrierMesh,
     wallMesh,
+    canisterMesh,
+    punchCanister(i) { canPunch[i] = 0.08; },
     punchCrate(i) { cratePunch[i] = 0.07; },
     punchBoard(i) { boardPunch[i] = 0.16; },
   };

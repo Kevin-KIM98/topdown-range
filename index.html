@@ -14,22 +14,26 @@
 <canvas id="view"></canvas>
 <div id="dmg-layer"></div>
 
-<!-- 폰용 조작: 왼쪽 스틱(이동), 오른쪽 스틱(조준·사격), 재장전 버튼 -->
+<!-- 폰용 조작: 왼쪽 스틱(이동), 오른쪽 스틱(조준·사격), 재장전 버튼, 수류탄 버튼(끌어서 조준) -->
 <div id="touch" class="hidden">
   <div class="zone" id="zone-move"></div>
   <div class="zone" id="zone-aim"></div>
   <div class="stick" id="stick-move"><div class="knob"></div></div>
   <div class="stick" id="stick-aim"><div class="knob"></div></div>
   <button id="btn-reload" type="button">재장전</button>
+  <button id="btn-grenade" type="button">수류탄 <b id="btn-grenade-count">4</b></button>
 </div>
 
 <!-- 조준점: 퍼짐 크기에 따라 벌어진다 -->
 <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
 
-<!-- 왼쪽 아래: 무기 이름, 남은 탄수/탄창, 재장전 표시 -->
+<!-- 왼쪽 아래: 무기 이름, 남은 탄수/탄창, 수류탄 개수·충전, 재장전 표시 -->
 <div id="hud">
   <div id="weapon-name"></div>
-  <div id="ammo"><span id="ammo-now">30</span><span id="ammo-max">/30</span></div>
+  <div id="ammo-row">
+    <div id="ammo"><span id="ammo-now">30</span><span id="ammo-max">/30</span></div>
+    <div id="grenades"><div id="grenade-pips"></div><div class="bar"><i id="grenade-bar"></i></div></div>
+  </div>
   <div id="reload-state"><span id="reload-text"></span><div class="bar"><i id="reload-bar"></i></div></div>
 </div>
 

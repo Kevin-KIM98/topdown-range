@@ -9,6 +9,7 @@ import { createTargetsView } from './render/targets.js';
 import { createEffects } from './render/effects.js';
 import { createImpacts } from './render/impacts.js';
 import { createDamageNumbers } from './render/damage-numbers.js';
+import { createExplosionsView } from './render/explosions.js';
 import { createInput } from './input.js';
 import { createUi } from './ui.js';
 
@@ -25,6 +26,7 @@ const targetsView = createTargetsView(CONFIG, targets, scene);
 const effects = createEffects(CONFIG, scene);
 const impacts = createImpacts(CONFIG, scene, targets.solids);
 const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
+const explosions = createExplosionsView(CONFIG, scene, world);
 
 // 효과 켜기/끄기(기획서 5번)
 const settings = { tracer: true, laser: true, shake: true };
@@ -36,6 +38,7 @@ const input = createInput(CONFIG, {
   stickMove: $('stick-move'),
   stickAim: $('stick-aim'),
   reload: $('btn-reload'),
+  grenade: $('btn-grenade'),
 });
 const simInput = createSimInput();
 const ui = createUi(CONFIG, {
@@ -46,6 +49,11 @@ const ui = createUi(CONFIG, {
   reloadText: $('reload-text'),
   reloadBar: $('reload-bar'),
   reloadBtn: $('btn-reload'),
+  grenades: $('grenades'),
+  grenadePips: $('grenade-pips'),
+  grenadeBar: $('grenade-bar'),
+  grenadeBtn: $('btn-grenade'),
+  grenadeBtnCount: $('btn-grenade-count'),
   crosshair: $('crosshair'),
   fps: $('fps'),
   toggles: document.querySelectorAll('#settings .toggle'),
@@ -87,6 +95,19 @@ function handleEvents() {
         damageNumbers.spawn(e.x, e.y, e.z, e.damage, e.hp <= 0);
         targetsView.punchBoard(e.index);
         break;
+      case 'canisterHit':
+        targetsView.punchCanister(e.index);
+        break;
+      case 'explosion': {
+        // 폭풍: 바닥에 있던 파편·탄피가 먼저 밀려나고, 그 뒤에 새 흙덩이가 튄다.
+        const X = CONFIG.explosion;
+        impacts.debris.blast(e.x, e.z, e.radius, X.blastSpeed, X.blastLift);
+        effects.casings.blast(e.x, e.z, e.radius, X.blastSpeed, X.blastLift);
+        impacts.onExplosion(e);
+        explosions.onExplosion(e);
+        followCam.addShake(X.shake);
+        break;
+      }
       default:
         break;
     }
@@ -110,6 +131,7 @@ function frame(now) {
     handleEvents();
     effects.step(STEP);
     impacts.step(STEP);
+    explosions.step(STEP);
     acc -= STEP;
     steps += 1;
   }
@@ -127,6 +149,7 @@ function frame(now) {
   const mf = CONFIG.player.muzzleForward - effects.recoil;
   effects.frame(px + aimX * mf, pz + aimZ * mf, aimX, aimZ, laserEnd.dist, laserEnd.hit, settings);
   impacts.frame();
+  explosions.frame(simInput.grenadeAiming, simInput.grenadeX, simInput.grenadeZ, px, pz, player.aim);
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
   damageNumbers.frame(dt, followCam);
 
@@ -150,4 +173,4 @@ function frame(now) {
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다)
-window.__range = { config: CONFIG, world, renderer, scene, followCam, input, effects, impacts, targetsView, damageNumbers, settings, ui, frame };
+window.__range = { config: CONFIG, world, renderer, scene, followCam, input, effects, impacts, targetsView, damageNumbers, explosions, settings, ui, frame };

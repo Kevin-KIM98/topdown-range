@@ -18,6 +18,7 @@ export function createInput() {
     aimX: 0, aimZ: -1, // 조준 방향
     fire: false,
     reload: false,
+    grenadeAiming: false, // 수류탄 조준 중(미리보기 표시용 — 규칙에는 영향 없음)
     grenadeThrow: false, // 이번 스텝에 수류탄을 던진다
     grenadeX: 0, grenadeZ: 0, // 던질 목표 지점
   };

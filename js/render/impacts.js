@@ -227,6 +227,9 @@ export function createImpacts(config, scene, solids) {
         emit(7, px, y, pz, nx, 0.35, nz, 0.75, 5, 11, 0.08, 0.2, 0.04, 0.025, 6, 1, 2.2, 1.7, 0.7, true);
         emit(5, px, y, pz, nx, 0.5, nz, 0.6, 0.6, 2, 0.5, 0.9, 0.09, 0.3, -0.4, 3, 0.56, 0.56, 0.57, false);
         addDecal(e, 0.2, 0.2, 0.21);
+      } else if (e.material === 'metal') {
+        // 가스통: 금속 불꽃(탄흔은 남기지 않는다 — 곧 터져 사라지므로)
+        emit(8, px, y, pz, nx, 0.4, nz, 0.8, 5, 12, 0.08, 0.22, 0.04, 0.025, 6, 1, 2.4, 1.9, 0.9, true);
       } else if (e.material === 'board') {
         emit(4, px, y, pz, nx, 0.4, nz, 0.7, 1.5, 4, 0.3, 0.5, 0.04, 0.03, 10, 1, 0.92, 0.9, 0.82, false);
       }
@@ -262,6 +265,38 @@ export function createImpacts(config, scene, solids) {
       }
       emit(22, e.x, h * 0.5, e.z, 0, 0.8, 0, 1.2, 2, 6.5, 0.4, 0.9, 0.07, 0.045, 12, 1, 0.74, 0.54, 0.31, false);
       emit(12, e.x, h * 0.4, e.z, 0, 0.6, 0, 1.0, 0.8, 2.6, 0.6, 1.1, 0.14, 0.46, -0.3, 2.5, 0.55, 0.46, 0.35, false);
+    },
+
+    // 폭발(2단계): 화염 → 연기, 불꽃, 흙먼지, 흙덩이. kind = 'grenade' | 'canister'
+    // 입자는 600, 흙덩이는 물리 파편 200 상한 안에서 쓴다(넘으면 오래된 것부터 재사용).
+    onExplosion(e) {
+      const { x, z } = e;
+      const y = Math.max(0.25, e.y);
+      const big = e.material === 'canister';
+      // 화염: 밝게 빛나는 덩어리가 빠르게 부풀었다 사라진다(가스통은 더 붉고 크다)
+      if (big) emit(16, x, y, z, 0, 0.9, 0, 1.0, 1.5, 6, 0.28, 0.5, 0.6, 1.5, -3, 3, 3.2, 1.0, 0.25, false);
+      else emit(13, x, y, z, 0, 0.8, 0, 1.0, 1.5, 5.5, 0.22, 0.42, 0.5, 1.2, -2, 3, 3.0, 1.7, 0.5, false);
+      // 불꽃 파편
+      emit(10, x, y, z, 0, 0.7, 0, 1.0, 7, 15, 0.15, 0.4, 0.06, 0.03, 9, 0.8, 2.6, 1.8, 0.7, true);
+      // 검은 연기: 천천히 피어오른다
+      emit(11, x, y + 0.3, z, 0, 1, 0, 0.7, 0.8, 2.6, 0.9, 1.7, 0.55, 1.5, -1.6, 1.8, 0.1, 0.1, 0.11, false);
+      // 흙먼지: 바닥을 따라 퍼진다
+      emit(9, x, 0.2, z, 0, 0.25, 0, 1.0, 2, 5.5, 0.6, 1.1, 0.3, 0.9, -0.2, 2.5, 0.42, 0.33, 0.24, false);
+      // 흙덩이(물리): 사방으로 튀어 바닥에 남는다
+      for (let k = 0; k < config.explosion.clods; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = rand(2.5, 7.5);
+        const size = rand(0.09, 0.2);
+        const i = debris.spawn(
+          x + Math.cos(a) * 0.3, 0.2, z + Math.sin(a) * 0.3,
+          Math.cos(a) * sp, rand(3, 8), Math.sin(a) * sp,
+          size, size * rand(0.5, 0.8), size * rand(0.7, 1.1),
+          rand(-12, 12), rand(-12, 12), rand(-12, 12),
+        );
+        const c = rand(0.75, 1.1);
+        debrisMesh.setColorAt(i, color.setRGB(0.3 * c, 0.22 * c, 0.15 * c));
+      }
+      debrisMesh.instanceColor.needsUpdate = true;
     },
 
     step(dt) {

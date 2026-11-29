@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rayBox, castRay, applySpread } from '../js/sim/ballistics.js';
+import { rayBox, castRay, applySpread, hitHeight } from '../js/sim/ballistics.js';
+import { CONFIG } from '../js/config.js';
 import { createRng } from '../js/sim/rng.js';
 
 const box = (minX, maxX, minZ, maxZ, extra = {}) => ({ minX, maxX, minZ, maxZ, active: true, ...extra });
@@ -78,4 +79,32 @@ test('같은 씨앗값이면 같은 난수 순서', () => {
   const a = createRng(42);
   const b = createRng(42);
   for (let i = 0; i < 10; i++) assert.equal(a(), b());
+});
+
+test('명중 높이: 퍼짐이 작으면 가운데 50%, 최대면 90% 범위에 고르게 퍼진다', () => {
+  const W = CONFIG.weapon;
+  const rng = createRng(21);
+  const o = { yaw: 0, pitch: 0, vertical: 0 };
+  for (const [spread, lo, hi] of [[W.spreadMin, 0.25, 0.75], [W.spreadMax, 0.05, 0.95]]) {
+    const fr = [];
+    for (let i = 0; i < 4000; i++) {
+      applySpread(0, spread, W.pitchSpreadRatio, rng, o);
+      fr.push(hitHeight(1.0, spread, W, o.vertical));
+    }
+    assert.ok(Math.min(...fr) >= lo - 1e-9 && Math.max(...fr) <= hi + 1e-9, `범위 ${Math.min(...fr).toFixed(3)}~${Math.max(...fr).toFixed(3)}`);
+    assert.ok(Math.min(...fr) < lo + 0.02 && Math.max(...fr) > hi - 0.02, '범위 끝까지 쓴다');
+    // 고르게: 범위를 4등분하면 각 구간에 25% 안팎
+    for (let q = 0; q < 4; q++) {
+      const a = lo + ((hi - lo) * q) / 4, b = lo + ((hi - lo) * (q + 1)) / 4;
+      const share = fr.filter((f) => f >= a && f < b).length / fr.length;
+      assert.ok(Math.abs(share - 0.25) < 0.04, `${q + 1}번째 구간 ${(share * 100).toFixed(1)}%`);
+    }
+  }
+});
+
+test('명중 높이: 높은 표적은 1.5m까지만 맞는 범위로 본다', () => {
+  const W = CONFIG.weapon;
+  assert.ok(Math.abs(hitHeight(2.0, W.spreadMax, W, 1) - 1.5 * 0.95) < 1e-9);
+  assert.ok(Math.abs(hitHeight(2.0, W.spreadMax, W, -1) - 1.5 * 0.05) < 1e-9);
+  assert.ok(Math.abs(hitHeight(0.9, W.spreadMin, W, 0) - 0.45) < 1e-9, '난수가 가운데면 표적 높이의 절반');
 });

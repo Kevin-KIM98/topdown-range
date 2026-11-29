@@ -97,15 +97,61 @@ test('사거리 경계: 총구에서 11.9m는 맞고 12.1m는 안 맞는다', ()
   }
 });
 
-test('명중 높이는 표적 높이 안에 있다', () => {
-  const world = createWorld(CONFIG, createRng(9));
-  world.player.x = 3.2; // 5m 방벽 정면
-  const ys = [];
-  run(world, 3, { fire: true }, (e) => { if (e.type === 'shot' && e.hit && e.material === 'plastic') ys.push(e.y); });
-  assert.ok(ys.length > 10);
-  const h = CONFIG.targets.barrier.height;
-  assert.ok(ys.every((y) => y > 0 && y < h));
-  assert.ok(Math.max(...ys) - Math.min(...ys) > 0.05, '탄흔 높이가 흩어진다');
+// 표적 정면에서 연사하며 맞은 높이를 "표적 높이에 대한 비율(0=바닥, 1=꼭대기)"로 모은다.
+function hitFractions(px, pz, ax, az, material, height, count) {
+  const world = createWorld(CONFIG, createRng(7));
+  world.player.x = px; world.player.z = pz;
+  const input = { ...createInput(), fire: true, aiming: true, aimX: ax, aimZ: az };
+  const out = [];
+  for (let i = 0; i < 9000 && out.length < count; i++) {
+    if (world.weapon.ammo === 0) world.weapon.ammo = 30; // 재장전 없이 계속
+    for (const c of world.targets.crates) { c.hp = 60; c.alive = true; c.solid.active = true; }
+    for (const b of world.targets.boards) { b.hp = 30; b.down = false; b.solid.active = true; }
+    stepWorld(world, input, STEP);
+    for (let k = 0; k < world.events.count; k++) {
+      const e = world.events.items[k];
+      if (e.type === 'shot' && e.hit && e.material === material) out.push(e.y / height);
+    }
+  }
+  return out;
+}
+const TARGET_CASES = [
+  ['방벽', 3.2, 0, 0, -1, 'plastic', CONFIG.targets.barrier.height, CONFIG.targets.barrier.height],
+  ['상자', -4.1, 0, 0, -1, 'wood', CONFIG.targets.crate.height, CONFIG.targets.crate.height],
+  ['표적판', 0, 0, 0, -1, 'board', CONFIG.targets.board.height, CONFIG.targets.board.height],
+  // 벽은 높이 2m지만 맞는 범위는 1.5m까지로 본다.
+  ['옆 벽', 2.2, 2, 1, 0, 'concrete', CONFIG.arena.wallHeight, W.hitHeightCap],
+  ['뒤쪽 벽', 1.6, -8, 0, -1, 'concrete', CONFIG.arena.wallHeight, W.hitHeightCap],
+  ['사수 뒤 벽', 1.6, 1, 0, 1, 'concrete', CONFIG.arena.frontWallHeight, CONFIG.arena.frontWallHeight],
+];
+
+test('모든 표적: 연사하면 아래쪽·가운데·위쪽에 고르게 맞는다', () => {
+  for (const [name, px, pz, ax, az, material, height, band] of TARGET_CASES) {
+    const fr = hitFractions(px, pz, ax, az, material, band, 300);
+    assert.equal(fr.length, 300, name);
+    const share = (a, b) => fr.filter((f) => f >= a && f < b).length / fr.length;
+    const low = share(0, 1 / 3), mid = share(1 / 3, 2 / 3), high = share(2 / 3, 1.01);
+    const text = `${name}: 아래 ${(low * 100).toFixed(0)}% / 가운데 ${(mid * 100).toFixed(0)}% / 위 ${(high * 100).toFixed(0)}%`;
+    assert.ok(low > 0.2, `아래쪽 1/3에도 맞아야 한다 — ${text}`);
+    assert.ok(mid > 0.2, text);
+    assert.ok(high > 0.2, `위쪽 1/3에도 맞아야 한다 — ${text}`);
+    assert.ok(Math.min(...fr) < 0.12, `바닥 근처까지 맞는다 — ${name}: 가장 낮은 곳 ${(Math.min(...fr) * 100).toFixed(0)}%`);
+    assert.ok(Math.max(...fr) > 0.88, `윗부분까지 맞는다 — ${name}: 가장 높은 곳 ${(Math.max(...fr) * 100).toFixed(0)}%`);
+    // 표적 밖(바닥 아래·꼭대기 위)에 맞는 일은 없다.
+    assert.ok(fr.every((f) => f * band > 0 && f * band < height), name);
+  }
+});
+
+test('첫 발은 표적 높이의 가운데 절반 안에 맞는다(연사할수록 위아래로 퍼진다)', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const world = createWorld(CONFIG, createRng(seed));
+    world.player.x = 3.2; // 5m 방벽 정면
+    let first = null;
+    stepWorld(world, { ...createInput(), fire: true }, STEP);
+    for (let k = 0; k < world.events.count; k++) if (world.events.items[k].type === 'shot') first = world.events.items[k];
+    const f = first.y / CONFIG.targets.barrier.height;
+    assert.ok(first.hit && f >= 0.25 - 1e-9 && f <= 0.75 + 1e-9, `씨앗 ${seed}: ${(f * 100).toFixed(0)}%`);
+  }
 });
 
 test('벽에 붙어서 쏴도 벽 너머로 나가지 않는다', () => {

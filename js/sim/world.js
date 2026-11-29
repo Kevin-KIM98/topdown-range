@@ -7,7 +7,7 @@ import { EventQueue } from './events.js';
 import { createPlayer, stepPlayer } from './player.js';
 import { createWeapon, stepWeapon, consumeSpread } from './weapon.js';
 import { createTargets, hitSolid, stepTargets } from './targets.js';
-import { castRay, applySpread } from './ballistics.js';
+import { castRay, applySpread, hitHeight } from './ballistics.js';
 
 export function createInput() {
   return {
@@ -33,7 +33,7 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
 }
 
 const ray = { hit: false, t: 0, solid: null, nx: 0, nz: 0 };
-const spreadOut = { yaw: 0, pitch: 0 };
+const spreadOut = { yaw: 0, pitch: 0, vertical: 0 };
 
 function fireShot(world) {
   const { config, player, weapon, targets, events } = world;
@@ -70,7 +70,8 @@ function fireShot(world) {
     e.material = s.material;
     e.index = s.id;
     e.nx = ray.nx; e.nz = ray.nz;
-    e.y = Math.max(0.08, Math.min(s.height - 0.06, P.muzzleHeight + rise));
+    // 명중 높이는 표적 높이 전체에 퍼진다(예전에는 총구 높이 근처에만 맞아 표적 아래쪽이 비었다).
+    e.y = Math.max(0.05, Math.min(s.height - 0.05, hitHeight(s.height, spread, W, spreadOut.vertical)));
     if (ray.t < P.muzzleForward) { e.ox = e.x; e.oz = e.z; } // 코앞의 표적: 궤적 길이 0
     world.stats.hits += 1;
     hitSolid(targets, s, W.damage, events, e.x, e.y, e.z, ray.nx, ray.nz);

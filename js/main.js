@@ -74,6 +74,9 @@ const ui = createUi(CONFIG, {
 }, settings);
 const cross = { x: 0, z: 0, dist: 1, screenX: 0, screenY: 0, useScreen: false };
 
+// 3-E(시험): 주인공 3D 모델. 주소에 ?hero=0 을 붙이면 도형 사수로 연다(완료 기준 점검은 도형 사수 기준으로 돈다).
+const useHero = new URLSearchParams(window.location.search).get('hero') !== '0';
+
 // ── 한 판에 딸린 것(맵마다 새로 만든다) ─────────────────────────────────
 // S = { mapId, config, stage, scene, world, followCam, shooter, targetsView, effects, impacts, explosions, zombiesView }
 let S = null;
@@ -93,7 +96,7 @@ function buildSession(mapId) {
   const scene = stage.scene;
   const world = createWorld(config);
   const followCam = new FollowCamera(config);
-  const shooter = createShooter(config);
+  const shooter = createShooter(config, { hero: useHero });
   scene.add(shooter.group);
   S = {
     mapId,
@@ -291,6 +294,12 @@ function frame(now) {
   const pz = player.prevZ + (player.z - player.prevZ) * a;
   const aimX = Math.cos(player.aim);
   const aimZ = Math.sin(player.aim);
+  // 주인공 모델: 움직이는 빠르기와 방향(조준 기준 앞·뒤)에 맞춰 걷는 동작을 튼다. 시작 화면에서는 멈춰 있다.
+  const vx = (player.x - player.prevX) / STEP;
+  const vz = (player.z - player.prevZ) / STEP;
+  const speed = menuOpen ? 0 : Math.hypot(vx, vz);
+  shooter.animate(dt, speed, speed > 0 ? (vx * aimX + vz * aimZ) / speed : 0);
+  effects.setMuzzleY(shooter.muzzleY);
   shooter.update(px, pz, player.aim, effects.recoil, world.weapon, world.arsenal.switchLeft / CONFIG.weapons.switchTime);
   targetsView.update(dt);
   aimLine(world, laserEnd);

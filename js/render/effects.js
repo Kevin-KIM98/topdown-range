@@ -41,9 +41,10 @@ export function createEffects(config, scene) {
   scene.add(tracerMesh);
   let tracersLive = 0;
 
-  function spawnTracer(e) {
+  // oy = 화면에 보이는 총구 높이(주인공 모델은 총을 어깨 높이로 든다. 규칙의 총구 높이와 다를 수 있다)
+  function spawnTracer(e, oy) {
     const dx = e.x - e.ox;
-    const dy = e.y - e.oy;
+    const dy = e.y - oy;
     const dz = e.z - e.oz;
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.05) return;
@@ -53,7 +54,7 @@ export function createEffects(config, scene) {
     tr.len[i] = len;
     tr.miss[i] = e.hit ? 0 : 1;
     const ux = dx / len, uy = dy / len, uz = dz / len;
-    tr.o[i * 3] = e.ox; tr.o[i * 3 + 1] = e.oy; tr.o[i * 3 + 2] = e.oz;
+    tr.o[i * 3] = e.ox; tr.o[i * 3 + 1] = oy; tr.o[i * 3 + 2] = e.oz;
     tr.d[i * 3] = ux; tr.d[i * 3 + 1] = uy; tr.d[i * 3 + 2] = uz;
     // x축(1,0,0)을 진행 방향으로 돌리는 회전
     let qx = 0, qy = -uz, qz = uy, qw = 1 + ux;
@@ -132,7 +133,7 @@ export function createEffects(config, scene) {
   casingMesh.frustumCulled = false;
   scene.add(casingMesh);
 
-  function ejectCasing(e, aimX, aimZ, big) {
+  function ejectCasing(e, oy, aimX, aimZ, big) {
     // 조준 방향의 오른쪽 = (-aimZ, aimX)
     const rx = -aimZ, rz = aimX;
     const side = 1.3 + Math.random() * 1.9;
@@ -140,7 +141,7 @@ export function createEffects(config, scene) {
     const px = e.ox - aimX * 0.3 + rx * 0.06;
     const pz = e.oz - aimZ * 0.3 + rz * 0.06;
     casings.spawn(
-      px, e.oy + 0.04, pz,
+      px, oy + 0.04, pz,
       rx * side - aimX * back, 2.2 + Math.random() * 1.1, rz * side - aimZ * back,
       big ? 0.16 : 0.11, big ? 0.06 : 0.04, big ? 0.06 : 0.04, // 산탄총 탄피는 굵다
       (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30,
@@ -160,6 +161,7 @@ export function createEffects(config, scene) {
   scene.add(laser, laserDot);
 
   let recoil = 0; // 총이 뒤로 밀린 거리(m)
+  let muzzleY = config.player.muzzleHeight; // 화면에 보이는 총구 높이(사수 모델이 알려 준다)
 
   return {
     casings,
@@ -170,22 +172,27 @@ export function createEffects(config, scene) {
     get flashScale() { return flash.scale.y; },
     get recoil() { return recoil; },
     get tracersLive() { return tracersLive; },
+    get muzzleY() { return muzzleY; },
+    // 화면에 보이는 총구 높이를 맞춘다(궤적·총구 화염·탄피·레이저가 여기서 나온다). 판정에는 영향이 없다.
+    setMuzzleY(y) { muzzleY = y; },
 
     // 발사 사건 하나를 효과로 바꾼다. aimX/aimZ는 사수가 보는 방향, stats는 쏜 무기의 수치.
     // 산탄총은 알마다 사건이 오는데, 궤적은 알마다 그리고 총구 화염·탄피·반동은 첫 알에만 낸다.
     onShot(e, aimX, aimZ, settings, stats) {
-      if (settings.tracer) spawnTracer(e);
+      // 코앞의 표적(궤적 길이 0)이 아니면 보이는 총구 높이에서 시작한다.
+      const oy = e.oy === config.player.muzzleHeight ? muzzleY : e.oy;
+      if (settings.tracer) spawnTracer(e, oy);
       if (e.pellet > 0) return;
       flashPower = (stats && stats.flash) || 1;
       const big = stats && stats.pellets > 1;
       flashLeft = FX.muzzleFlashTime * (big ? 1.6 : 1);
-      flash.position.set(e.ox, e.oy, e.oz);
+      flash.position.set(e.ox, oy, e.oz);
       // 위에서 내려다보므로 별 모양을 항상 눕혀 둔다. 매번 방향·크기를 조금씩 바꿔 깜빡임을 준다.
       flash.rotation.set(0, -Math.atan2(aimZ, aimX) + (Math.random() - 0.5) * 0.3, 0);
       const s = (0.8 + Math.random() * 0.5) * flashPower;
       flash.scale.set(s * (0.9 + Math.random() * 0.4), s, Math.random() < 0.5 ? s : -s);
-      flashLight.position.set(e.ox + aimX * 0.25, e.oy + 0.25, e.oz + aimZ * 0.25);
-      ejectCasing(e, aimX, aimZ, big);
+      flashLight.position.set(e.ox + aimX * 0.25, oy + 0.25, e.oz + aimZ * 0.25);
+      ejectCasing(e, oy, aimX, aimZ, big);
       recoil = FX.recoilKick * Math.min(2.2, (stats && stats.shake) || 1);
     },
 
@@ -221,7 +228,7 @@ export function createEffects(config, scene) {
       laser.visible = show;
       laserDot.visible = show && hit;
       if (show) {
-        const y = config.player.muzzleHeight + 0.03;
+        const y = muzzleY + 0.03;
         laser.position.set(mx, y, mz);
         laser.rotation.y = -Math.atan2(aimZ, aimX);
         laser.scale.set(dist, 0.022, 0.022);

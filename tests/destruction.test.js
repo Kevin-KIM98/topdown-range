@@ -162,6 +162,21 @@ test('차 폭발: 반경 안의 가스통이 연쇄로 터지고, 다른 차도 
   assert.ok(w2log.some((e) => e.type === 'explosion' && e.material === 'car'));
 });
 
+test('차 폭발: 반경 안의 상자와 방벽도 거리에 따라 닳는다', () => {
+  const world = createWorld(NEON, createRng(1));
+  put(world, 12, 12);
+  const car = cars(world)[0];
+  const crate = world.targets.crates[0];
+  const bar = world.targets.barriers[0];
+  // 판정 위치만 차 옆으로 옮긴다(상자 2m, 방벽 3m)
+  crate.x = car.x + 2; crate.z = car.z;
+  bar.x = car.x; bar.z = car.z + 3;
+  car.explodeAt = 0;
+  run(world, STEP);
+  assert.equal(crate.alive, false, '2m 옆 상자(내구도 60)는 피해 89에 부서진다');
+  assert.equal(bar.hp, 150 - blastDamage(160, 4.5, 3));
+});
+
 test('방벽: 내구도 150(15발)이 다하면 부서져 사라지고, 그 자리를 쏘고 지나갈 수 있다', () => {
   const world = createWorld(NEON, createRng(1));
   steady(world);

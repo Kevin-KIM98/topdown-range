@@ -54,7 +54,7 @@ test('수류탄: 반경(3.5m) 밖의 표적은 영향이 없다', () => {
   const crate = world.targets.crates[3];
   const board = world.targets.boards[2];
   world.events.clear();
-  explode(world, crate.x - 1.5, 0.1, crate.z + 3.3, 'grenade'); // 15m 상자에서 3.6m, 다른 표적과도 3.5m 넘게 떨어진 곳
+  explode(world, crate.x - 3.6, 0.1, crate.z, 'grenade'); // 15m 상자에서 3.6m(반경 바로 밖), 다른 표적은 더 멀다
   assert.equal(crate.hp, 60);
   assert.equal(board.hp, 30);
   assert.equal(world.events.count, 1, '폭발 사건만 있다');

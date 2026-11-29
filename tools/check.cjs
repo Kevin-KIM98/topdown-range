@@ -1039,6 +1039,8 @@ async function main() {
       await page.waitForTimeout(4000);
       await t('touchEnd', []);
       // 3-A: 웨이브를 시작해 좀비가 나오고 다가오는 동안 쏜다.
+      // (앞에서 걸어 올라가 출입구 코앞에 서 있으면 금방 쓰러지므로, 사수를 사격선으로 되돌리고 시작한다.)
+      await page.evaluate(() => { const w = window.__range.world; w.player.x = 0; w.player.z = 0; });
       await page.tap('#btn-wave');
       await t('touchStart', [{ x: Rx, y: Ry, id: 2 }]);
       await t('touchMove', [{ x: Rx, y: Ry - 56, id: 2 }]);
@@ -1048,7 +1050,7 @@ async function main() {
       liveInfo.phoneBefore = await page.evaluate(() => { const r = window.__range; return { shots: r.world.stats.shots, explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown, zombies: r.world.zombies.spawned }; });
       const backBtn = await page.evaluate(() => (getComputedStyle(document.getElementById('result')).display !== 'none' ? '#btn-result-menu' : '#btn-menu'));
       liveInfo.phoneBack = backBtn; // 그사이 좀비에게 쓰러졌으면 결과 화면의 "메인으로"를 누른다
-      await page.tap(backBtn);
+      await page.tap(backBtn, { timeout: 5000 }).catch(() => page.tap(backBtn === '#btn-menu' ? '#btn-result-menu' : '#btn-menu', { timeout: 5000 }));
       await page.waitForTimeout(600);
       await page.tap('#btn-play-wave');
       await page.waitForTimeout(2500);
@@ -1104,6 +1106,7 @@ async function main() {
       await page.mouse.wheel(0, 100);
       await page.waitForTimeout(1000);
       // 3-A: 웨이브를 시작해 좀비가 나오고 다가오는 동안 쏜다.
+      await page.evaluate(() => { const w = window.__range.world; w.player.x = 0; w.player.z = 0; });
       await page.click('#btn-wave');
       await page.mouse.move(640, 200);
       await page.mouse.down();
@@ -1113,7 +1116,7 @@ async function main() {
       liveInfo.desktopBefore = await page.evaluate(() => { const r = window.__range; return { shots: r.world.stats.shots, explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown, zombies: r.world.zombies.spawned }; });
       const backBtn = await page.evaluate(() => (getComputedStyle(document.getElementById('result')).display !== 'none' ? '#btn-result-menu' : '#btn-menu'));
       liveInfo.desktopBack = backBtn;
-      await page.click(backBtn);
+      await page.click(backBtn, { timeout: 5000 }).catch(() => page.click(backBtn === '#btn-menu' ? '#btn-result-menu' : '#btn-menu', { timeout: 5000 }));
       await page.waitForTimeout(600);
       await page.click('#btn-play-wave');
       await page.waitForTimeout(2500);
@@ -1127,7 +1130,7 @@ async function main() {
     Object.assign(liveInfo[kind], liveInfo[`${kind}Before`] || {});
     } catch (e) {
       // 이 실행이 중간에 멈춰도 앞에서 한 점검 결과는 그대로 출력되게 한다(멈춘 사실은 오류로 센다).
-      cleanLogs.push(`(${kind}) [점검 스크립트가 멈춤] ${String(e && e.message ? e.message.split('\n')[0] : e)}`);
+      cleanLogs.push(`(${kind}) [점검 스크립트가 멈춤] ${String(e && e.message ? e.message.split('\n').slice(0, 3).join(' ') : e)}`);
     }
     await ctx.close().catch(() => {});
   }

@@ -14,7 +14,7 @@
 
 1. 사격장: 이동·조준, 사격·궤적, 상자 파괴, 탄흔 (완료)
 2. 수류탄 포물선, 가스통 연쇄 폭발, 흙 크레이터 (완료)
-3. 좀비, 체력, 무기 교체·부착물 휠, 야간 네온 맵 (현재 — 3-A 좀비·체력 → 3-B 무기·부착물 → 3-C 야간 네온 맵 순서)
+3. 좀비, 체력, 무기 교체·부착물 휠, 야간 네온 맵 (현재 — 3-A 좀비·체력(완료) → 3-B 무기·부착물·시작 화면 → 3-C 야간 네온 맵 순서)
 
 ## 기술 규칙
 
@@ -22,12 +22,12 @@
 - three.js는 `vendor/three/`에 넣어 상대경로로 불러온다(CDN 금지). `three.module.js`와 `three.core.js`를 항상 함께 둔다.
 - 폴더
   - `js/config.js` 모든 수치(무기·내구도·상한)
-  - `js/sim/` 게임 규칙(탄도 판정, 내구도, 탄창, 폭발·수류탄, 좀비·길 찾기·웨이브). three.js와 화면에 의존하지 않는다 → Node에서 테스트 가능
+  - `js/sim/` 게임 규칙(탄도 판정, 내구도, 탄창, 폭발·수류탄, 좀비·길 찾기·웨이브, 무기 3종·부착물). three.js와 화면에 의존하지 않는다 → Node에서 테스트 가능
   - `js/render/` 장면, 효과(궤적·화염·파편·탄흔·폭발·크레이터), 카메라
   - `js/input.js` 터치 스틱 + 키보드·마우스
   - `js/ui.js` 탄수 표시, 조준점, 설정
   - `tests/` Node 내장 테스트 러너(`node --test`)로 도는 규칙 테스트
-  - `tools/check.cjs` 1·2단계 완료 기준과 성능 상한을 실제 브라우저(폰 터치·PC)로 확인하는 점검 스크립트(2단계 항목은 `tools/check-stage2.cjs`, 3단계는 `tools/check-stage3.cjs`)
+  - `tools/check.cjs` 1·2단계 완료 기준과 성능 상한을 실제 브라우저(폰 터치·PC)로 확인하는 점검 스크립트(2단계 항목은 `tools/check-stage2.cjs`, 3-A는 `tools/check-stage3.cjs`, 3-B·시작 화면은 `tools/check-stage3b.cjs`)
 - 게임 루프는 고정 타임스텝(1/60초). 화면 갱신과 분리한다.
 - 폰 세로 화면 우선. 터치 조작이 안 되면 미완성이다.
 
@@ -39,9 +39,9 @@
 
 ## 작업 방식
 
-- 실행: `python3 -m http.server 8000` 후 `http://localhost:8000`
+- 실행: `python3 -m http.server 8000` 후 `http://localhost:8000` (시작 화면이 먼저 뜬다. `?start=practice`·`?start=wave`를 붙이면 건너뛴다)
 - 테스트: `node --test`
-- 완료 기준 점검: `node tools/check.cjs` (Playwright 필요, 40분쯤 걸림. 한 단계만: `CHECK_ONLY=3 node tools/check.cjs`). 무엇을 왜 고쳤는지는 `design/progress.md`에 남긴다.
+- 완료 기준 점검: `node tools/check.cjs` (Playwright 필요, 1시간쯤 걸림. 한 단계만: `CHECK_ONLY=3 node tools/check.cjs` — 2 = 2단계, 3 = 3-A, 4 = 3-B). 무엇을 왜 고쳤는지는 `design/progress.md`에 남긴다.
 - 폰 확인용 주소: https://claude.ai/artifact/5aczfh5Gk961oCYq23oCqR (영주만 열 수 있는 비공개 페이지. 저장소가 비공개라 GitHub Pages 대신 쓴다)
   - 갱신 방법: Artifact 도구로 `tools/phone-page.html`을 위 주소(`url`)에 다시 게시하고, `css/`, `js/`, `vendor/three/` 파일을
     같은 경로로 함께 올린다. `index.html` 본문을 바꾸면 `tools/phone-page.html`도 똑같이 맞춘다.

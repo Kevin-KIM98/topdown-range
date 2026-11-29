@@ -5,13 +5,14 @@ import { CONFIG } from '../config.js';
 import { createRng } from './rng.js';
 import { EventQueue } from './events.js';
 import { createPlayer, stepPlayer } from './player.js';
-import { createWeapon, stepWeapon, consumeSpread } from './weapon.js';
+import { stepWeapon, consumeSpread } from './weapon.js';
 import { createTargets, hitSolid, stepTargets } from './targets.js';
 import { castRay, applySpread, hitHeight } from './ballistics.js';
 import { createGrenades, stepGrenades } from './grenades.js';
 import { createCraters, stepExplosions } from './explosions.js';
 import { createZombies, stepZombies, rayZombies, damageZombie } from './zombies.js';
 import { createGame, stepGame, startWaves, resetWorld } from './game.js';
+import { createArsenal, stepArsenal } from './arsenal.js';
 
 export function createInput() {
   return {
@@ -25,16 +26,21 @@ export function createInput() {
     grenadeX: 0, grenadeZ: 0, // 던질 목표 지점
     startWaves: false, // "웨이브 시작" 버튼
     restart: false, // 결과 화면의 "다시 하기" 버튼
+    weaponSelect: -1, // 3-B: 이 번호의 무기로 바꾼다(-1 = 안 바꿈)
+    weaponNext: 0, // 1 = 다음 무기, -1 = 이전 무기
+    attachToggle: -1, // 휠의 이 칸 부착물을 달거나 뗀다(-1 = 없음)
   };
 }
 
 export function createWorld(config = CONFIG, rng = createRng(20261128)) {
+  const arsenal = createArsenal(config);
   return {
     config,
     rng,
     time: 0,
     player: createPlayer(config.player),
-    weapon: createWeapon(config.weapon),
+    arsenal, // 3-B: 무기 3종
+    weapon: arsenal.slots[0], // 지금 든 무기(교체하면 바뀐다)
     targets: createTargets(config),
     grenades: createGrenades(config),
     craters: createCraters(config.limits.craters),
@@ -50,9 +56,9 @@ const spreadOut = { yaw: 0, pitch: 0, vertical: 0 };
 const zray = { zombie: null, t: 0 };
 
 function fireShot(world) {
-  const { config, player, weapon, targets, events } = world;
+  const { config, player, weapon } = world;
   const P = config.player;
-  const W = config.weapon;
+  const W = weapon.cfg; // 지금 든 무기의 수치(부착물 반영)
 
   // 궤적이 시작되는 총구 위치(퍼짐 없는 조준 방향 기준)
   const ax = Math.cos(player.aim);
@@ -60,7 +66,15 @@ function fireShot(world) {
   const muzzleX = player.x + ax * P.muzzleForward;
   const muzzleZ = player.z + az * P.muzzleForward;
 
+  // 산탄총은 한 번에 여러 알: 알마다 따로 흩어지고 따로 맞는다.
   const spread = consumeSpread(weapon);
+  const pellets = W.pellets || 1;
+  for (let k = 0; k < pellets; k++) firePellet(world, W, spread, k, muzzleX, muzzleZ);
+}
+
+function firePellet(world, W, spread, pellet, muzzleX, muzzleZ) {
+  const { config, player, targets, events } = world;
+  const P = config.player;
   applySpread(player.aim, spread, W.pitchSpreadRatio, world.rng, spreadOut);
   const dx = Math.cos(spreadOut.yaw);
   const dz = Math.sin(spreadOut.yaw);
@@ -75,6 +89,7 @@ function fireShot(world) {
   const hitT = hitZombie ? zray.t : ray.t;
 
   const e = events.push('shot');
+  e.pellet = pellet;
   e.dx = dx; e.dz = dz;
   e.ox = muzzleX; e.oy = P.muzzleHeight; e.oz = muzzleZ;
   e.x = player.x + dx * hitT;
@@ -92,7 +107,7 @@ function fireShot(world) {
     if (hitT < P.muzzleForward) { e.ox = e.x; e.oz = e.z; }
     world.stats.hits += 1;
     const x = e.x, y = e.y, z = e.z; // 아래에서 사건이 더 쌓여도 값이 섞이지 않게 따로 둔다
-    damageZombie(world, zray.zombie, W.damage, dx, dz, Z.bulletPush, true, x, y, z);
+    damageZombie(world, zray.zombie, W.damage, dx, dz, Z.bulletPush * (W.push ?? 1), true, x, y, z);
   } else if (ray.hit) {
     const s = ray.solid;
     e.hit = true;
@@ -114,7 +129,7 @@ function fireShot(world) {
 const frozenInput = createInput(); // 결과 화면에서는 조작을 받지 않는다
 
 export function stepWorld(world, input, dt) {
-  const { config, player, weapon, targets, events, game } = world;
+  const { config, player, targets, events, game } = world;
   events.clear();
   world.time += dt;
 
@@ -127,7 +142,10 @@ export function stepWorld(world, input, dt) {
   stepPlayer(player, inp, dt, config.player, config.arena, targets.solids, world.zombies.alive > 0 ? world.zombies.list : null);
   stepTargets(targets, dt, events);
 
-  const shots = stepWeapon(weapon, dt, inp.fire, inp.reload);
+  // 3-B: 무기 교체·부착물. 교체하는 동안은 쏘거나 재장전할 수 없다.
+  const ready = stepArsenal(world, inp, dt);
+  const weapon = world.weapon;
+  const shots = stepWeapon(weapon, dt, ready && inp.fire, ready && inp.reload);
   if (weapon.reloadStarted) events.push('reloadStart');
   if (weapon.reloadDone) events.push('reloadDone');
   for (let i = 0; i < shots; i++) fireShot(world);
@@ -148,7 +166,7 @@ export function aimLine(world, out) {
   const P = config.player;
   const dx = Math.cos(player.aim);
   const dz = Math.sin(player.aim);
-  const maxT = P.muzzleForward + config.weapon.range;
+  const maxT = P.muzzleForward + world.weapon.cfg.range;
   castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
   const onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
   const t = Math.max(onZombie ? zray.t : ray.t, P.muzzleForward);

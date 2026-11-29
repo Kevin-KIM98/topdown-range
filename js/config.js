@@ -31,8 +31,10 @@ export const CONFIG = {
     regenRate: 10, // 초당 회복량
     selfBlastRatio: 0.5, // 자기 폭발에는 표적이 받는 피해의 이 비율만큼 다친다
   },
+  // 기관단총의 처음 상태(레이저 조준기를 단 채) 수치. 1·2단계의 기준값이다.
+  // 3-B부터 무기별 수치는 아래 weapons에 있고, 이 값은 "기관단총 + 레이저 조준기"를 계산한 결과와 같아야 한다(테스트로 확인).
   weapon: {
-    name: 'SMG',
+    name: '기관단총',
     magazine: 30,
     roundsPerMinute: 600,
     reloadTime: 1.6, // 초
@@ -97,6 +99,9 @@ export const CONFIG = {
     fireThreshold: 0.9, // 오른쪽 스틱을 이만큼(0~1) 밀면 사격
     grenadeDragFull: 90, // 수류탄 버튼을 이만큼(픽셀) 끌면 최대 거리
     grenadeTapMax: 12, // 이보다 덜 끌고 떼면 "톡 누르기"로 본다
+    wheelHold: 0.3, // 무기 버튼을 이만큼(초) 누르고 있으면 부착물 휠이 열린다
+    wheelDeadZone: 36, // 휠 가운데에서 이만큼(픽셀) 벗어나야 칸을 고른 것으로 본다
+    wheelRadius: 100, // 휠 가운데에서 칸까지의 거리(픽셀)
   },
   camera: {
     fov: 40,
@@ -201,6 +206,52 @@ export const CONFIG = {
     pathCell: 0.25,
     pathMargin: 0.04, // 표적에서 몸 반지름 + 이만큼 떨어진 칸만 지나간다
     pathInterval: 0.2, // 길을 다시 계산하는 간격(초)
+  },
+  // 3-B: 무기 3종과 부착물. 무기 한 자루의 실제 수치 = common + types[무기] 에 단 부착물의 배율을 곱한 것.
+  weapons: {
+    order: ['smg', 'rifle', 'shotgun'],
+    switchTime: 0.4, // 교체에 걸리는 시간(초). 그동안은 쏠 수 없다
+    maxAttachments: 2, // 무기 하나에 동시에 달 수 있는 부착물 수
+    common: {
+      pitchSpreadRatio: 0.6,
+      hitSpanMin: 0.5,
+      hitSpanMax: 0.9,
+      hitHeightCap: 1.5,
+      pellets: 1, // 한 번에 나가는 알 수
+      shellReload: false, // true면 한 발씩 장전한다(reloadTime = 한 발 넣는 시간)
+      push: 1, // 좀비를 미는 정도(zombie.bulletPush에 곱한다)
+      shake: 1, // 화면 흔들림·밀림 배율
+      flash: 1, // 총구 화염 크기 배율
+    },
+    types: {
+      // 기관단총: 처음부터 레이저 조준기가 달려 있어 첫 발 퍼짐이 0.02 × 0.5 = 0.01이 된다(1·2단계와 같은 손맛).
+      smg: {
+        name: '기관단총', magazine: 30, roundsPerMinute: 600, reloadTime: 1.6, range: 12, damage: 10,
+        spreadMin: 0.02, spreadMax: 0.09, spreadPerShot: 0.012, spreadRecover: 0.12, spreadRecoverDelay: 0.15,
+        attachments: ['laser'],
+      },
+      rifle: {
+        name: '돌격소총', magazine: 25, roundsPerMinute: 420, reloadTime: 2.1, range: 18, damage: 20,
+        spreadMin: 0.004, spreadMax: 0.05, spreadPerShot: 0.009, spreadRecover: 0.1, spreadRecoverDelay: 0.2,
+        shake: 1.4, flash: 1.25,
+        attachments: [],
+      },
+      // 산탄총: 한 번에 8알, 알마다 ±0.11로 흩어진다. 연사해도 퍼짐은 커지지 않는다.
+      shotgun: {
+        name: '산탄총', magazine: 6, roundsPerMinute: 75, reloadTime: 0.5, shellReload: true, range: 8, damage: 9, pellets: 8,
+        spreadMin: 0.11, spreadMax: 0.11, spreadPerShot: 0, spreadRecover: 0, spreadRecoverDelay: 0,
+        hitSpanMin: 0.9, push: 0.5, shake: 3, flash: 2,
+        attachments: [],
+      },
+    },
+    // 부착물: 숫자는 곱하는 배율
+    attachments: {
+      mag: { name: '확장 탄창', short: '탄창', magazine: 1.5 },
+      grip: { name: '손잡이', short: '손잡이', spreadMax: 0.65, shake: 0.7 },
+      barrel: { name: '긴 총열', short: '총열', range: 1.25 },
+      laser: { name: '레이저 조준기', short: '레이저', spreadMin: 0.5 },
+    },
+    wheel: ['mag', 'grip', 'barrel', 'laser'], // 휠에 놓이는 순서
   },
   waves: {
     list: [

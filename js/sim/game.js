@@ -3,7 +3,7 @@
 
 import { spawnZombie, resetZombies } from './zombies.js';
 import { resetPlayer } from './player.js';
-import { resetWeapon } from './weapon.js';
+import { resetArsenal } from './arsenal.js';
 import { resetTargets } from './targets.js';
 import { resetGrenades } from './grenades.js';
 
@@ -73,7 +73,8 @@ export function hurtPlayer(world, damage, fromX, fromZ) {
 export function resetWorld(world) {
   const { config } = world;
   resetPlayer(world.player, config.player);
-  resetWeapon(world.weapon);
+  resetArsenal(world.arsenal); // 무기 3종 모두 처음 상태(탄·부착물), 기관단총을 든다
+  world.weapon = world.arsenal.slots[0];
   resetTargets(world.targets);
   resetGrenades(world.grenades, config);
   resetZombies(world.zombies);

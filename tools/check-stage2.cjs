@@ -62,11 +62,47 @@ async function runStage2({ browser, url, openGame, aimStick, criterion, check, n
     const floorBefore = before.pixels.slice(0, 3).map((p) => lum(p.lo));
     const centerBefore = lum(before.pixels[3].hi);
     const st0 = await g.state();
-    const cursor0 = st0.particleCursor;
     const canUp0 = await page.evaluate(() => window.__t.instanceUp(window.__range.targetsView.canisterMesh, 0));
 
-    await page.mouse.down();
+    // 1·2발째: 한 발씩 쏘고, 맞은 구멍에서 가스가 새는지 본다.
     const hits = [];
+    const leakShots = [];
+    const readLeak = (cur) => page.evaluate(([from]) => {
+      const r = window.__range;
+      const c = r.world.targets.canisters[0];
+      const mesh = r.impacts.particleMesh;
+      const col = mesh.instanceColor.array, mat = mesh.instanceMatrix.array, cap = mesh.count;
+      const to = r.impacts.particleCursor;
+      const gas = [];
+      for (let k = 0, n = (to - from + cap) % cap; k < n; k++) {
+        const i = (from + k) % cap;
+        const size = Math.hypot(mat[i * 16], mat[i * 16 + 1], mat[i * 16 + 2]);
+        gas.push({ r: col[i * 3], g: col[i * 3 + 1], b: col[i * 3 + 2], x: mat[i * 16 + 12], y: mat[i * 16 + 13], z: mat[i * 16 + 14], size });
+      }
+      return { alive: c.alive, hp: c.hp, leakCount: c.leakCount, leaks: c.leaks.slice(0, c.leakCount).map((l) => ({ ...l })), particles: gas, cursor: to };
+    }, [cur]);
+    const isGas = (p) => p.r > 0.6 && p.g > 0.68 && p.b > 0.6 && p.g >= p.r && p.r < 1.0;
+    for (let shot = 0; shot < 2; shot++) {
+      const cur = (await g.state()).particleCursor;
+      await page.mouse.down();
+      const r1 = await g.run(1);
+      await page.mouse.up();
+      for (const e of r1.events) if (e.type === 'canisterHit') hits.push(e);
+      await g.run(45);
+      const info = await readLeak(cur);
+      leakShots.push({ ...info, hit: r1.events.find((e) => e.type === 'canisterHit'), leak: r1.events.find((e) => e.type === 'canisterLeak') });
+      if (shot === 1) await g.shot('pc-s2-leak.png');
+    }
+    // 5초 동안 그대로 둔다: 계속 새지만 터지지는 않는다.
+    const curLong = (await g.state()).particleCursor;
+    const idle = await g.run(300);
+    const leakLong = await readLeak(curLong);
+    const idleBooms = idle.events.filter((e) => e.type === 'explosion').length;
+
+    // 3발째 → 폭발
+    const cursor0b = (await g.state()).particleCursor;
+    const debris0 = (await g.state()).debris;
+    await page.mouse.down();
     let boomFrame = null;
     let stBoom = null;
     let centerAfter = 0;
@@ -78,16 +114,38 @@ async function runStage2({ browser, url, openGame, aimStick, criterion, check, n
       if (boom) { boomFrame = boom; stBoom = await g.state(); centerAfter = lum(r1.pixels[0].hi); }
     }
     await page.mouse.up();
+    const leakAfterBoom = await page.evaluate(() => window.__range.world.targets.canisters.map((c) => c.leakCount));
     const canUp1 = await page.evaluate(() => window.__t.instanceUp(window.__range.targetsView.canisterMesh, 0));
-    const fireColors = await page.evaluate(([a, n]) => window.__t.particleColors(a, n), [cursor0, (stBoom.particleCursor - cursor0 + 600) % 600]);
+    const fireColors = await page.evaluate(([a, n]) => window.__t.particleColors(a, n), [cursor0b, (stBoom.particleCursor - cursor0b + 600) % 600]);
     await g.shot('pc-s2-canister-boom.png');
 
     C(7, '가스통은 총알 3발에 폭발한다');
     check(st0.cans.length === 6 && st0.cans.every((c) => c.alive && c.hp === 30) && canUp0.scale > 0.9, '가스통 6개가 내구도 30으로 서 있다');
     check(hits.map((e) => e.hp).join(',') === '20,10,0', '맞을 때마다 내구도가 10씩 줄어 3발에 0', `30 → ${hits.map((e) => e.hp).join(' → ')}`);
+    check(idleBooms === 0 && leakLong.alive && leakLong.hp === 10, '2발 맞은 채로 5초를 둬도 저절로 터지지 않는다', `내구도 ${leakLong.hp}`);
     check(boomFrame && hits.length === 3 && boomFrame.f === hits[2].f && boomFrame.material === 'canister', '3발째와 같은 순간에 폭발한다', boomFrame ? `폭발 반경 ${boomFrame.radius}m` : '폭발 없음');
     check(boomFrame && near(boomFrame.x, K.x, 1e-6) && near(boomFrame.z, -5, 1e-6) && boomFrame.radius === 3, '폭발 위치는 가스통 자리, 반경 3m');
     check(stBoom.cans[0].alive === false && canUp1.scale === 0, '터진 가스통은 화면에서 사라진다', `크기 ${canUp0.scale.toFixed(2)} → ${canUp1.scale}`);
+
+    C(14, '가스통을 맞히면 총알구멍에서 가스가 샌다(터지거나 다시 채워지면 멎는다)');
+    const describe = (info) => {
+      const gas = info.particles.filter(isGas);
+      const shown = gas.filter((p) => p.size > 0);
+      const l0 = info.leaks[0];
+      // 구멍에서 바깥(면 방향)으로 얼마나 뻗어 있는가
+      const out = shown.map((p) => Math.min(...info.leaks.map((l) => (p.x - l.x) * l.nx + (p.z - l.z) * l.nz)));
+      return { gas: gas.length, shown: shown.length, minOut: out.length ? Math.min(...out) : 0, maxOut: out.length ? Math.max(...info.leaks.length ? shown.map((p) => Math.max(...info.leaks.map((l) => (p.x - l.x) * l.nx + (p.z - l.z) * l.nz))) : [0]) : 0, l0 };
+    };
+    const g1 = describe(leakShots[0]);
+    const g2 = describe(leakShots[1]);
+    const gL = describe(leakLong);
+    const s1 = leakShots[0];
+    check(s1.leak && s1.hit && s1.leakCount === 1 && near(s1.leaks[0].x, s1.hit.x, 1e-6) && near(s1.leaks[0].y, s1.hit.y, 1e-6) && near(s1.leaks[0].z, s1.hit.z, 1e-6), '1발 맞으면 맞은 자리에 새는 구멍이 하나 생긴다', s1.leaks[0] ? `구멍 높이 ${s1.leaks[0].y.toFixed(2)}m` : '구멍 없음');
+    check(g1.gas >= 10 && g1.shown >= 5, '그 구멍에서 옅은 가스 입자가 계속 나온다', `0.75초 동안 ${g1.gas}개`);
+    check(g1.shown >= 5 && g1.minOut > -0.1 && g1.maxOut > 0.4 && g1.maxOut < 3, '가스는 구멍 바깥(맞은 면이 향한 쪽)으로 뿜어져 나간다', `구멍에서 ${g1.maxOut.toFixed(2)}m까지 뻗음`);
+    check(leakShots[1].leakCount === 2 && g2.gas >= 20, '2발째에 구멍이 하나 더 생겨 두 군데에서 샌다', `구멍 ${leakShots[1].leakCount}개, 가스 ${g2.gas}개`);
+    check(gL.gas >= 150, '5초 동안 계속 샌다', `5초 동안 가스 ${gL.gas}개`);
+    check(leakAfterBoom.every((n) => n === 0), '터지면 새던 가스도 멎는다');
 
     // 연쇄
     const chain = await g.run(70);
@@ -113,7 +171,7 @@ async function runStage2({ browser, url, openGame, aimStick, criterion, check, n
     check(count(isFire) >= 10 && count(isSmoke) >= 8 && count(isDust) >= 6, '폭발 순간 화염·검은 연기·흙먼지 입자가 생긴다', `화염 ${count(isFire)}, 연기 ${count(isSmoke)}, 흙먼지 ${count(isDust)}개`);
     check(centerAfter - centerBefore > 80, '화면에서도 폭발 자리가 번쩍인다', `밝기 ${centerBefore.toFixed(0)} → ${centerAfter.toFixed(0)}`);
     check(stBoom.ringsLive >= 1 && stBoom.lightOn, '충격파 고리가 퍼지고 순간 조명이 켜진다', `고리 ${stBoom.ringsLive}개`);
-    check(stBoom.debris - st0.debris >= 8, '흙덩이 8개가 물리 파편으로 튄다(부서진 상자 판자 포함)', `파편 ${st0.debris} → ${stBoom.debris}`);
+    check(stBoom.debris - debris0 >= 8, '흙덩이 8개가 물리 파편으로 튄다(부서진 상자 판자 포함)', `파편 ${debris0} → ${stBoom.debris}`);
     check(stBoom.trauma >= 0.6, '화면이 강하게 흔들린다(사격 한 발 0.22의 약 3배)', `흔들림 세기 ${stBoom.trauma.toFixed(2)}`);
 
     // 크레이터(연쇄가 끝나고 연기가 걷힌 뒤)
@@ -143,6 +201,9 @@ async function runStage2({ browser, url, openGame, aimStick, criterion, check, n
     C(11, '가스통이 전부 터지면 8초 뒤 다시 채워진다');
     check(back && back.f - lastBoom.f === 480, '마지막 폭발에서 정확히 8초 뒤 다시 채워진다', back ? `${((back.f - lastBoom.f) / 60).toFixed(2)}초 뒤` : '다시 채워지지 않음');
     check(stBack.cans.every((c) => c.alive && c.hp === 30) && canUp2.scale > 0.9, '6개 모두 내구도 30으로 화면에 다시 보인다');
+    const leakBack = await page.evaluate(() => window.__range.world.targets.canisters.map((c) => c.leakCount));
+    criterion(14, '가스통을 맞히면 총알구멍에서 가스가 샌다(터지거나 다시 채워지면 멎는다)', 2);
+    check(leakBack.every((n) => n === 0), '다시 채워진 가스통은 새지 않는다');
 
     // ── 2·3: PC 조준·투척, 포물선·튕김·신관 ──
     // 가스통에서 먼 오른쪽 통로(x=4.8)에서 한다(폭발이 가스통을 건드리지 않게).

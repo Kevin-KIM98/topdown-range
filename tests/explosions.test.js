@@ -208,3 +208,54 @@ test('폭풍: 반경 안에 멈춰 있던 파편·탄피가 바깥으로 밀려�
   assert.ok(pool.pos[near * 3] > 2, `더 멀리 가 있다: x=${pool.pos[near * 3].toFixed(2)}`);
   assert.equal(pool.pos[far * 3], 6);
 });
+
+test('가스 누출: 총알에 맞고 버틴 가스통은 맞은 자리에서 가스가 샌다', () => {
+  const world = newWorld();
+  const can = world.targets.canisters[0];
+  world.player.x = can.x;
+  assert.equal(can.leakCount, 0, '처음에는 새지 않는다');
+  const log = run(world, STEP, { fire: true }); // 1발
+  const hit = log.find((e) => e.type === 'canisterHit');
+  const leak = log.find((e) => e.type === 'canisterLeak');
+  assert.ok(hit && leak);
+  assert.equal(can.leakCount, 1);
+  assert.deepEqual([can.leaks[0].x, can.leaks[0].z], [hit.x, hit.z], '새는 자리 = 맞은 자리');
+  assert.ok(can.leaks[0].y > 0 && can.leaks[0].y < K.height, '가스통 높이 안');
+  assert.deepEqual([can.leaks[0].nx, can.leaks[0].nz], [0, 1], '맞은 면의 바깥(사수 쪽)으로 뿜는다');
+  assert.equal(can.alive, true);
+  assert.equal(can.explodeAt, -1, '새기만 하고 터지지는 않는다');
+  run(world, 20, {}); // 20초를 기다려도
+  assert.equal(can.alive, true, '새는 가스통이 저절로 터지지는 않는다');
+  assert.equal(can.leakCount, 1);
+});
+
+test('가스 누출: 두 번째 총알구멍까지 새고, 세 번째에 터지면 멎는다', () => {
+  const world = newWorld();
+  const can = world.targets.canisters[0];
+  world.player.x = can.x;
+  const log = run(world, 0.5, { fire: true });
+  assert.equal(log.filter((e) => e.type === 'canisterLeak' && e.index === 0).length, 2, '1·2발째에만 구멍이 난다');
+  assert.equal(can.alive, false);
+  assert.equal(can.leakCount, 0, '터지면 새던 자리도 사라진다');
+});
+
+test('가스 누출: 다시 채워진 가스통은 새지 않는다', () => {
+  const world = newWorld();
+  const can = world.targets.canisters[5]; // 17m: 총알이 닿지 않으므로 5m를 한 발만 맞힌 뒤 연쇄로 터뜨린다
+  world.player.x = K.x;
+  run(world, STEP, { fire: true });
+  assert.equal(world.targets.canisters[0].leakCount, 1);
+  run(world, 0.5, { fire: true });
+  run(world, 10, {});
+  assert.ok(world.targets.canisters.every((c) => c.alive && c.leakCount === 0));
+  assert.equal(can.leakCount, 0);
+});
+
+test('가스 누출: 폭발에 휘말려 터지는 가스통에는 구멍이 생기지 않는다', () => {
+  const world = newWorld();
+  world.events.clear();
+  world.time = 1;
+  explode(world, K.x + 1, 0.1, -10, 'grenade');
+  const log = run(world, 1.5);
+  assert.equal(log.filter((e) => e.type === 'canisterLeak').length, 0);
+});

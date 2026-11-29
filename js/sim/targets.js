@@ -71,7 +71,9 @@ export function createTargets(config) {
     K.lines.forEach((line, i) => {
       const solid = add(makeSolid(id++, 'canister', 'metal', K.x, -line, K.halfSize, K.halfSize, K.height, i));
       // explodeAt: 터질 시각(게임 시간). -1이면 예약 없음
-      t.canisters.push({ index: i, x: K.x, z: -line, line, hp: K.hp, alive: true, explodeAt: -1, solid });
+      // leaks: 총알구멍에서 가스가 새는 자리(맞은 위치와 면 방향). 터지거나 다시 채워지면 사라진다.
+      const leaks = Array.from({ length: K.leakMax }, () => ({ x: 0, y: 0, z: 0, nx: 0, nz: 0 }));
+      t.canisters.push({ index: i, x: K.x, z: -line, line, hp: K.hp, alive: true, explodeAt: -1, solid, leaks, leakCount: 0 });
     });
   }
   return t;
@@ -117,6 +119,13 @@ export function hitSolid(t, solid, damage, events, x, y, z, nx, nz) {
     e.x = x; e.y = y; e.z = z; e.nx = nx; e.nz = nz;
     // 내구도 0: 즉시 폭발하도록 예약한다(실제 폭발은 explosions.js가 같은 스텝에 처리).
     if (c.hp <= 0 && c.explodeAt < 0) c.explodeAt = 0;
+    // 아직 버티고 있으면 맞은 자리에 구멍이 나서 가스가 샌다(보이기만 하고 규칙에는 영향 없음).
+    if (c.hp > 0 && c.leakCount < c.leaks.length) {
+      const leak = c.leaks[c.leakCount++];
+      leak.x = x; leak.y = y; leak.z = z; leak.nx = nx; leak.nz = nz;
+      const l = events.push('canisterLeak');
+      l.index = c.index; l.x = x; l.y = y; l.z = z; l.nx = nx; l.nz = nz;
+    }
   }
   // 방벽·벽은 파괴되지 않는다(탄흔과 명중 효과만 남는다).
 }
@@ -144,6 +153,7 @@ export function stepTargets(t, dt, events) {
         c.hp = t.canisterCfg.hp;
         c.alive = true;
         c.explodeAt = -1;
+        c.leakCount = 0;
         c.solid.active = true;
       }
       events.push('canistersRespawn');

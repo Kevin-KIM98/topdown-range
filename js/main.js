@@ -119,6 +119,7 @@ function handleEvents() {
   const ev = world.events;
   const aimX = Math.cos(player.aim);
   const aimZ = Math.sin(player.aim);
+  const breakable = !!world.targets.destruction; // 3-D: 파괴가 켜진 맵인가
   for (let i = 0; i < ev.count; i++) {
     const e = ev.items[i];
     switch (e.type) {
@@ -126,7 +127,13 @@ function handleEvents() {
         // 산탄총은 알마다 사건이 온다: 궤적·명중 효과는 알마다, 흔들림·밀림은 첫 알에만(무기별 세기).
         const st = world.weapon.cfg;
         effects.onShot(e, aimX, aimZ, settings, st);
-        if (e.hit) impacts.onHit(e);
+        if (e.hit) {
+          // 3-D(네온 거리): 건물·끝 벽은 맞은 자리가 파이고 조각이 떨어진다. 창문은 깨져 불이 꺼진다.
+          const solid = breakable && e.index >= 0 ? world.targets.solids[e.index] : null;
+          const chunky = !!solid && (solid.kind === 'building' || solid.kind === 'wall');
+          impacts.onHit(e, chunky);
+          if (chunky && solid.kind === 'building' && targetsView.breakWindowAt(e.x, e.y, e.z)) impacts.onGlass(e.x, e.y, e.z);
+        }
         if (e.pellet === 0) {
           const k = st.shake ?? 1;
           followCam.addShake(CONFIG.camera.shakePerShot * k);
@@ -152,6 +159,22 @@ function handleEvents() {
       case 'canisterHit':
         targetsView.punchCanister(e.index);
         break;
+      // 3-D: 네온 거리의 차·방벽
+      case 'carHit':
+        impacts.onCarHit(e);
+        targetsView.punchCar(e.index);
+        break;
+      case 'barrierHit':
+        impacts.onBarrierHit(e);
+        targetsView.punchBarrier(e.index);
+        break;
+      case 'barrierBreak': {
+        const barrier = world.targets.barriers[e.index];
+        impacts.onBarrierBreak(e, barrier);
+        impacts.clearDecalsOf(barrier.solid.id);
+        followCam.addShake(CONFIG.camera.shakeOnBreak);
+        break;
+      }
       // 3-A: 좀비·체력
       case 'zombieHit':
         impacts.onFleshHit(e);
@@ -170,6 +193,7 @@ function handleEvents() {
         impacts.reset();
         explosions.reset();
         zombiesView.reset();
+        targetsView.resetDecor();
         break;
       case 'explosion': {
         // 폭풍: 바닥에 있던 파편·탄피가 먼저 밀려나고, 그 뒤에 새 흙덩이가 튄다.
@@ -253,6 +277,7 @@ function frame(now) {
     handleEvents();
     effects.step(STEP);
     impacts.stepLeaks(world.targets.canisters, STEP);
+    impacts.stepCars(world.targets, STEP);
     impacts.step(STEP);
     explosions.step(STEP);
     acc -= STEP;

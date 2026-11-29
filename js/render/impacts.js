@@ -75,8 +75,9 @@ export function createImpacts(config, scene, solids) {
   decalMesh.setColorAt(0, color.setRGB(0, 0, 0));
   scene.add(decalMesh);
 
-  function addDecal(e, r, g, b) {
-    const size = FX.decalSize * rand(0.8, 1.3);
+  const decalSolid = new Int16Array(L.decals).fill(-1); // 탄흔이 붙은 표적 번호(그 표적이 부서지면 같이 치운다)
+  function addDecal(e, r, g, b, scale = 1) {
+    const size = FX.decalSize * rand(0.8, 1.3) * scale;
     const half = size / 2;
     let x = e.x, y = e.y, z = e.z;
     // 탄흔이 면 밖으로 삐져나오지 않게 맞은 면 안쪽으로 넣는다.
@@ -91,6 +92,7 @@ export function createImpacts(config, scene, solids) {
     const sy = Math.sin(yaw / 2), cy = Math.cos(yaw / 2);
     const sr = Math.sin(roll / 2), cr = Math.cos(roll / 2);
     const i = decalRing.next();
+    decalSolid[i] = e.index;
     composeInto(decalMesh.instanceMatrix.array, i,
       x + e.nx * 0.012, y, z + e.nz * 0.012,
       sy * sr, sy * cr, cy * sr, cy * cr,
@@ -128,6 +130,60 @@ export function createImpacts(config, scene, solids) {
     particleMesh.setColorAt(i, color.setRGB(1, 1, 1));
   }
   scene.add(particleMesh);
+
+  // ── 3-D: 차에 붙은 불(스스로 빛나는 불꽃). 밤 맵에서도 보이도록 조명을 받지 않는 재질로 따로 그린다 ──
+  const FLAMES = 60;
+  const flameRing = new Ring(FLAMES);
+  const FL = { pos: new Float32Array(FLAMES * 3), vel: new Float32Array(FLAMES * 3), age: new Float32Array(FLAMES), life: new Float32Array(FLAMES), size: new Float32Array(FLAMES) };
+  let flamesLive = 0;
+  const flameMesh = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(0.5, 0),
+    new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false, fog: false }),
+    FLAMES,
+  );
+  flameMesh.frustumCulled = false;
+  flameMesh.renderOrder = 3;
+  flameMesh.count = 0;
+  flameMesh.setColorAt(0, color.setRGB(1, 0.5, 0.1));
+  scene.add(flameMesh);
+  function flame(x, y, z, size) {
+    const i = flameRing.next();
+    if (FL.life[i] <= 0) flamesLive += 1;
+    const p = i * 3;
+    FL.pos[p] = x + rand(-0.25, 0.25); FL.pos[p + 1] = y; FL.pos[p + 2] = z + rand(-0.25, 0.25);
+    FL.vel[p] = rand(-0.3, 0.3); FL.vel[p + 1] = rand(1.2, 2.4); FL.vel[p + 2] = rand(-0.3, 0.3);
+    FL.age[i] = 0;
+    FL.life[i] = rand(0.35, 0.7);
+    FL.size[i] = size * rand(0.7, 1.3);
+    flameMesh.count = flameRing.used;
+  }
+  function stepFlames(dt) {
+    if (flamesLive === 0) return;
+    const m = flameMesh.instanceMatrix.array;
+    for (let i = 0; i < flameRing.used; i++) {
+      if (FL.life[i] <= 0) continue;
+      FL.age[i] += dt;
+      const t = FL.age[i] / FL.life[i];
+      if (t >= 1) { FL.life[i] = 0; flamesLive -= 1; hideInstance(m, i); continue; }
+      const p = i * 3;
+      FL.pos[p] += FL.vel[p] * dt; FL.pos[p + 1] += FL.vel[p + 1] * dt; FL.pos[p + 2] += FL.vel[p + 2] * dt;
+      const sz = FL.size[i] * (1 - t * 0.75);
+      composeInto(m, i, FL.pos[p], FL.pos[p + 1], FL.pos[p + 2], 0, 0, 0, 1, sz, sz * 1.5, sz);
+      // 노란 속불 → 붉은 겉불로 식어 간다
+      flameMesh.setColorAt(i, color.setRGB(1.0 * (1 - t * 0.4), 0.62 * (1 - t), 0.14 * (1 - t)));
+    }
+    flameMesh.instanceMatrix.needsUpdate = true;
+    flameMesh.instanceColor.needsUpdate = true;
+  }
+  const carAcc = new Float32Array(16); // 차마다 "다음 연기·불꽃까지" 쌓아 두는 값
+
+  // 작은 조각 하나(물리 파편 풀을 같이 쓴다): 색은 (r,g,b)
+  function chip(x, y, z, vx, vy, vz, size, r, g, b) {
+    const i = debris.spawn(x, y, z, vx, vy, vz, size, size * rand(0.4, 0.8), size * rand(0.6, 1.1), rand(-14, 14), rand(-14, 14), rand(-14, 14));
+    const k = rand(0.8, 1.1);
+    debrisMesh.setColorAt(i, color.setRGB(r * k, g * k, b * k));
+    debrisMesh.instanceColor.needsUpdate = true;
+  }
 
   // n개를 (x,y,z)에서 (dx,dy,dz) 방향 중심으로 흩뿌린다. cone이 클수록 넓게 퍼진다.
   function emit(n, x, y, z, dx, dy, dz, cone, speedMin, speedMax, lifeMin, lifeMax, size0, size1, grav, drag, r, g, b, stretch) {
@@ -206,12 +262,15 @@ export function createImpacts(config, scene, solids) {
     get particlesUsed() { return pRing.used; },
     get particleCursor() { return pRing.cursor; }, // 다음에 쓸 칸(점검용)
     get decalCount() { return decalRing.used; },
+    get flamesLive() { return flamesLive; },
+    flameMesh,
     decalMesh,
     debrisMesh,
     particleMesh,
 
     // 탄이 무언가에 맞았을 때(재질별 효과). e는 발사 사건.
-    onHit(e) {
+    // chunky = 콘크리트가 파이는 맵(3-D 네온 거리): 조각이 떨어지고 깨진 자국이 크게 남는다.
+    onHit(e, chunky = false) {
       const { x, y, z, nx, nz } = e;
       const px = x + nx * 0.03;
       const pz = z + nz * 0.03;
@@ -227,7 +286,14 @@ export function createImpacts(config, scene, solids) {
         // 불꽃 + 회색 먼지 + 탄흔
         emit(7, px, y, pz, nx, 0.35, nz, 0.75, 5, 11, 0.08, 0.2, 0.04, 0.025, 6, 1, 2.2, 1.7, 0.7, true);
         emit(5, px, y, pz, nx, 0.5, nz, 0.6, 0.6, 2, 0.5, 0.9, 0.09, 0.3, -0.4, 3, 0.56, 0.56, 0.57, false);
-        addDecal(e, 0.2, 0.2, 0.21);
+        if (chunky) {
+          // 벽 조각이 떨어져 바닥에 남고, 깨진 자국이 보통 탄흔의 두 배쯤으로 남는다.
+          const n = Math.random() < 0.5 ? 2 : 1;
+          for (let k = 0; k < n; k++) chip(px, y, pz, nx * rand(1, 3) + rand(-1, 1), rand(0.5, 2.5), nz * rand(1, 3) + rand(-1, 1), rand(0.07, 0.15), 0.42, 0.43, 0.46);
+          addDecal(e, 0.07, 0.07, 0.08, 2.1);
+        } else {
+          addDecal(e, 0.2, 0.2, 0.21);
+        }
       } else if (e.material === 'metal') {
         // 가스통: 금속 불꽃(탄흔은 남기지 않는다 — 곧 터져 사라지므로)
         emit(8, px, y, pz, nx, 0.4, nz, 0.8, 5, 12, 0.08, 0.22, 0.04, 0.025, 6, 1, 2.4, 1.9, 0.9, true);
@@ -268,6 +334,67 @@ export function createImpacts(config, scene, solids) {
       emit(12, e.x, h * 0.4, e.z, 0, 0.6, 0, 1.0, 0.8, 2.6, 0.6, 1.1, 0.14, 0.46, -0.3, 2.5, 0.55, 0.46, 0.35, false);
     },
 
+    // 3-D: 차가 맞았을 때 — 쇳조각이 떨어진다(불꽃은 onHit의 쇠 효과가 낸다). e는 carHit 사건.
+    onCarHit(e) {
+      if (Math.random() < 0.6) chip(e.x + e.nx * 0.05, e.y, e.z + e.nz * 0.05, e.nx * rand(1.5, 4) + rand(-1.2, 1.2), rand(1, 3.5), e.nz * rand(1.5, 4) + rand(-1.2, 1.2), rand(0.06, 0.13), 0.2, 0.21, 0.24);
+    },
+
+    // 3-D: 방벽이 맞았을 때 — 주황 플라스틱 조각이 떨어진다. e는 barrierHit 사건.
+    onBarrierHit(e) {
+      chip(e.x + e.nx * 0.05, e.y, e.z + e.nz * 0.05, e.nx * rand(1.2, 3.2) + rand(-1.2, 1.2), rand(1.2, 3.5), e.nz * rand(1.2, 3.2) + rand(-1.2, 1.2), rand(0.07, 0.14), 0.95, 0.46, 0.1);
+    },
+
+    // 3-D: 방벽이 부서질 때 — 조각이 사방으로 흩어진다. e는 barrierBreak 사건, barrier는 그 방벽(크기·방향).
+    onBarrierBreak(e, barrier) {
+      const B = config.targets.barrier;
+      const hx = (barrier.rot ? B.depth : B.width) / 2, hz = (barrier.rot ? B.width : B.depth) / 2;
+      for (let k = 0; k < 14; k++) {
+        const ox = rand(-hx, hx), oz = rand(-hz, hz);
+        chip(e.x + ox, rand(0.1, B.height), e.z + oz, ox * 3 - e.nx * rand(0.5, 2.5) + rand(-1.5, 1.5), rand(2.5, 6), oz * 3 - e.nz * rand(0.5, 2.5) + rand(-1.5, 1.5), rand(0.14, 0.3), 0.95, 0.46, 0.1);
+      }
+      emit(20, e.x, B.height * 0.5, e.z, 0, 0.8, 0, 1.2, 2, 6.5, 0.4, 0.8, 0.07, 0.045, 12, 1, 0.96, 0.47, 0.1, false);
+      emit(10, e.x, B.height * 0.4, e.z, 0, 0.6, 0, 1.0, 0.8, 2.6, 0.6, 1.1, 0.14, 0.46, -0.3, 2.5, 0.5, 0.42, 0.36, false);
+    },
+
+    // 3-D: 창문이 깨질 때 — 유리 조각이 쏟아진다.
+    onGlass(x, y, z) {
+      emit(12, x, y, z + 0.05, 0, 0.3, 1, 0.9, 1.5, 4.5, 0.4, 0.8, 0.05, 0.035, 12, 0.6, 0.75, 0.9, 1.0, false);
+    },
+
+    // 3-D: 부서진 표적(방벽)에 붙어 있던 탄흔을 치운다(허공에 뜬 자국이 남지 않게).
+    clearDecalsOf(solidId) {
+      for (let i = 0; i < decalRing.used; i++) {
+        if (decalSolid[i] !== solidId) continue;
+        decalSolid[i] = -1;
+        hideInstance(decalMesh.instanceMatrix.array, i);
+      }
+      decalMesh.instanceMatrix.needsUpdate = true;
+    },
+
+    // 3-D: 닳은 차에서 연기가 나고(내구도 절반 아래), 불붙은 차는 불꽃이 인다. 잔해에서는 옅은 연기가 피어오른다.
+    stepCars(targets, dt) {
+      const D = targets.destruction;
+      if (!D) return;
+      const blocks = targets.blocks;
+      for (let i = 0; i < blocks.length; i++) {
+        const c = blocks[i];
+        if (c.kind !== 'car') continue;
+        const ratio = c.hp / D.car.hp;
+        const rate = c.wrecked ? 3 : c.burning ? 30 : ratio < D.car.smokeAt ? 7 : 0;
+        if (rate === 0) { carAcc[i] = 0; continue; }
+        carAcc[i] += rate * dt;
+        // 보닛 자리(차 앞쪽)
+        const fx = c.along === 'x' ? 1.2 : 0, fz = c.along === 'z' ? 1.2 : 0;
+        while (carAcc[i] >= 1) {
+          carAcc[i] -= 1;
+          const hx = c.x + (c.wrecked ? rand(-0.8, 0.8) * (fx ? 1 : 0.4) : fx * rand(0.6, 1.2)) + rand(-0.25, 0.25);
+          const hz = c.z + (c.wrecked ? rand(-0.8, 0.8) * (fz ? 1 : 0.4) : fz * rand(0.6, 1.2)) + rand(-0.25, 0.25);
+          if (c.burning && Math.random() < 0.7) flame(hx, 0.85, hz, 0.6);
+          else emit(1, hx, 0.95, hz, 0, 1, 0, 0.3, 0.7, 1.6, 0.9, 1.6, 0.16, c.burning ? 0.85 : 0.6, -1.2, 1.4, c.burning ? 0.1 : 0.34, c.burning ? 0.1 : 0.34, c.burning ? 0.11 : 0.36, false);
+        }
+      }
+    },
+
     // 좀비가 맞았을 때(3-A): 초록빛 파편이 튄다(순한 표현). e는 zombieHit 사건.
     onFleshHit(e) {
       emit(5, e.x, e.y, e.z, e.nx, 0.4, e.nz, 0.8, 1.5, 4.5, 0.3, 0.6, 0.06, 0.04, 11, 1, 0.36, 0.62, 0.22, false);
@@ -287,6 +414,12 @@ export function createImpacts(config, scene, solids) {
       debrisMesh.count = 0;
       decalRing.reset();
       decalMesh.count = 0;
+      decalSolid.fill(-1);
+      flameRing.reset();
+      FL.life.fill(0);
+      flamesLive = 0;
+      flameMesh.count = 0;
+      carAcc.fill(0);
       pRing.reset();
       P.life.fill(0);
       particlesLive = 0;
@@ -300,11 +433,19 @@ export function createImpacts(config, scene, solids) {
     onExplosion(e) {
       const { x, z } = e;
       const y = Math.max(0.25, e.y);
-      const big = e.material === 'canister';
+      const car = e.material === 'car'; // 3-D: 차 폭발은 가스통보다 크고, 쇳조각이 튄다
+      const big = e.material === 'canister' || car;
       // 섬광: 폭발 첫 순간에 번쩍이고 바로 사라지는 밝은 덩어리 하나
       emit(1, x, y + 0.25, z, 0, 1, 0, 0, 0, 0.1, 0.09, 0.11, big ? 2.0 : 1.7, 0.4, 0, 0, 4.2, 3.7, 2.6, false);
       // 화염: 밝게 빛나는 덩어리가 빠르게 부풀었다 사라진다(가스통은 더 붉고 크다)
-      if (big) emit(16, x, y, z, 0, 0.9, 0, 1.0, 1.5, 6, 0.28, 0.5, 0.6, 1.5, -3, 3, 3.2, 1.0, 0.25, false);
+      if (car) {
+        emit(24, x, y, z, 0, 0.9, 0, 1.0, 2, 8, 0.32, 0.6, 0.8, 2.0, -3, 3, 3.2, 1.1, 0.25, false);
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = rand(3, 9);
+          chip(x + Math.cos(a) * 0.6, rand(0.4, 1.2), z + Math.sin(a) * 0.6, Math.cos(a) * sp, rand(4, 9), Math.sin(a) * sp, rand(0.14, 0.32), 0.12, 0.12, 0.14);
+        }
+      } else if (big) emit(16, x, y, z, 0, 0.9, 0, 1.0, 1.5, 6, 0.28, 0.5, 0.6, 1.5, -3, 3, 3.2, 1.0, 0.25, false);
       else emit(13, x, y, z, 0, 0.8, 0, 1.0, 1.5, 5.5, 0.22, 0.42, 0.5, 1.2, -2, 3, 3.0, 1.7, 0.5, false);
       // 불꽃 파편
       emit(10, x, y, z, 0, 0.7, 0, 1.0, 7, 15, 0.15, 0.4, 0.06, 0.03, 9, 0.8, 2.6, 1.8, 0.7, true);
@@ -352,6 +493,7 @@ export function createImpacts(config, scene, solids) {
     step(dt) {
       debris.step(dt);
       stepParticles(dt);
+      stepFlames(dt);
     },
 
     frame() {

@@ -124,6 +124,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     };
     // 화면 띠(위 y0~y1 비율)마다: 이웃 점 사이 밝기 차의 평균(또렷할수록 크다)과 평균 채도(최대-최소)
     T.bands = (bands) => {
+      r.frame(T.now); // 같은 순간을 다시 그려서 바로 읽는다(그린 뒤 다른 호출로 넘어가면 화면 버퍼가 비워진다)
       const v = r.renderer.domElement;
       const c = T.canvas2 || (T.canvas2 = document.createElement('canvas'));
       c.width = v.width; c.height = v.height;
@@ -144,6 +145,25 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
         }
         return { edge: edge / n, sat: sat / n };
       });
+    };
+    // 세계 좌표 점 근처(반지름 rad 픽셀)에서 가장 빨간 점(빨강 - 초록·파랑 중 큰 값이 가장 큰 점)
+    T.reddest = (x, y, z, rad) => {
+      r.frame(T.now);
+      const v = r.renderer.domElement;
+      const c = T.canvas3 || (T.canvas3 = document.createElement('canvas'));
+      c.width = v.width; c.height = v.height;
+      const g3 = c.getContext('2d', { willReadFrequently: true });
+      g3.drawImage(v, 0, 0);
+      const k = v.width / v.clientWidth, o = { x: 0, y: 0 };
+      r.followCam.worldToScreen(x, y, z, o);
+      const n = rad * 2 + 1;
+      const d = g3.getImageData(Math.round(o.x * k) - rad, Math.round(o.y * k) - rad, n, n).data;
+      let best = [0, 0, 0], score = -1e9;
+      for (let i = 0; i < d.length; i += 4) {
+        const sc = d[i] - Math.max(d[i + 1], d[i + 2]);
+        if (sc > score) { score = sc; best = [d[i], d[i + 1], d[i + 2]]; }
+      }
+      return best;
     };
     T.menuFit3c = () => {
       const m = document.getElementById('menu');
@@ -257,8 +277,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     const D = s.decor;
     check(D && D.lamps === 4 && D.signs === 2 && D.trees >= 3 && D.tufts >= 50 && D.outer >= 10 && s.floorTex >= 2048, '거리 꾸밈이 있다: 가로등 4·표지판 2·나무·풀포기, 맵 밖 건물, 차선·횡단보도를 그린 바닥(2048)', D ? `가로등 ${D.lamps}, 표지판 ${D.signs}, 나무 ${D.trees}, 풀포기 ${D.tufts}, 맵 밖 건물 ${D.outer}` : '없음');
     // 표지판(빨간 역삼각형)이 화면에 빨갛게 보인다
-    o = await g.run(2, [{ x: 4.7, y: 2.0, z: -4.65, r: 4 }]);
-    const red = o.pixels[0].hi;
+    await g.run(2);
+    const red = await page.evaluate(() => window.__t.reddest(4.7, 2.0, -4.65, 6));
     check(red[0] > 110 && red[0] > red[1] * 1.6 && red[0] > red[2] * 1.6, '표지판이 위에서도 보인다(빨간 판)', `색 ${red.join(',')}`);
     // 꾸밈은 막지 않는다: 판정 물체는 상자·가스통·방벽·블록·벽뿐이고, 가로등 기둥을 지나 걸어갈 수 있고 총알도 지나간다.
     check(s.solidKinds.join() === 'barrier,building,canister,car,crate,wall' && s.solidCount === 6 + 6 + 4 + 7 + 4, '꾸밈(가로등·표지판·나무·풀)은 판정 물체가 아니다', `판정 물체 ${s.solidCount}개: ${s.solidKinds.join(', ')}`);
@@ -429,7 +449,9 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
       thr ? `목표 (${thr.x.toFixed(2)}, ${thr.z.toFixed(2)})` : '투척 없음');
 
     C(6, '거리에서 "웨이브 시작"을 누르면 네 끝에서 좀비가 나와 5웨이브가 진행된다');
-    await page.tap('#btn-wave');
+    // (그래픽 카드 없는 이 서버에서는 몰아서 그린 수백 장이 다 처리될 때까지 누르기가 밀린다: 처리를 기다린 뒤 누른다)
+    await page.evaluate(() => window.__range.renderer.getContext().finish());
+    await page.tap('#btn-wave', { timeout: 90000 });
     await aimStick(g, 0, -1, 0.5);
     await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res()))));
     const r = await page.evaluate(() => window.__t.runN(540, { godmode: true }));

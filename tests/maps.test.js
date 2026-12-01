@@ -245,3 +245,16 @@ test('거리: 5웨이브를 넘기면 승리, "다시 하기"로 처음 상태',
   assert.deepEqual([world.player.x, world.player.z], [M.start.x, M.start.z]);
   assert.ok(world.targets.crates.every((c) => c.alive) && world.targets.canisters.every((c) => c.alive));
 });
+
+test('거리(3-G): 재질 그림 6종이 저장소에 있고 합쳐 2MB 이하, 폰 페이지에 올릴 수 있는 .jpg다', async () => {
+  const { statSync } = await import('node:fs');
+  const files = Object.values(M.surfaces.files);
+  assert.equal(files.length, 6);
+  let total = 0;
+  for (const f of files) {
+    assert.ok(f.endsWith('.jpg'), f);
+    total += statSync(new URL(`../${f}`, import.meta.url)).size;
+  }
+  assert.ok(total <= 2 * 1024 * 1024, `${(total / 1024).toFixed(0)}KB`);
+  for (const k of Object.keys(M.surfaces.files)) assert.ok(M.surfaces.tile[k] > 0, `${k} 한 장이 덮는 크기`);
+});

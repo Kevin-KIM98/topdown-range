@@ -8,7 +8,8 @@ export function configForMap(base, id) {
   if (!M.arena) return base;
   const car = M.car;
   const blocks = [
-    ...M.buildings.map((b) => ({ kind: 'building', material: 'concrete', x: b.x, z: b.z, w: b.w, d: b.d, height: b.height })),
+    // 마당(산울타리)은 나무 재질로 맞는다. 모양(style)은 그림 쪽에서만 쓴다.
+    ...M.buildings.map((b) => ({ kind: 'building', material: b.style === 'yard' ? 'wood' : 'concrete', style: b.style || 'tall', x: b.x, z: b.z, w: b.w, d: b.d, height: b.height })),
     // 차는 놓인 방향에 따라 가로·세로 크기가 바뀐다.
     ...M.cars.map((c) => ({
       kind: 'car', material: 'metal', x: c.x, z: c.z, height: car.height, along: c.along, color: c.color,
@@ -19,6 +20,7 @@ export function configForMap(base, id) {
     ...base,
     mapId: id,
     arena: M.arena,
+    camera: { ...base.camera, ...(M.camera || {}) }, // 3-F: 맵마다 카메라 각도·거리가 다를 수 있다
     player: { ...base.player, startX: M.start.x, startZ: M.start.z },
     targets: { ...base.targets, zones: [], destructible: !!M.destructible, layout: { crates: M.crates, boards: [], barriers: M.barriers, blocks } },
     canister: { ...base.canister, positions: M.canisters },

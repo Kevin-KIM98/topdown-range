@@ -2,6 +2,7 @@
 // 규칙(내구도, 쓰러짐)은 js/sim/targets.js가 정하고 여기서는 그 상태를 보여주기만 한다.
 import * as THREE from 'three';
 import { composeInto, hideInstance, canvasTexture, mergeColored } from './util.js';
+import { createBuildingMesh } from './buildings.js';
 
 function crateTexture() {
   return canvasTexture(128, 128, (ctx, w, h) => {
@@ -92,7 +93,7 @@ export function createTargetsView(config, targets, scene) {
   );
   canisterMesh.count = targets.canisters.length;
 
-  // 3-C: 건물(상자 모양, 건물마다 크기가 다르다)과 세워 둔 차. 맵에 없으면 만들지 않는다.
+  // 3-C·3-F: 건물(블록)과 세워 둔 차. 맵에 없으면 만들지 않는다.
   const buildings = targets.blocks.filter((b) => b.kind === 'building');
   const cars = targets.blocks.filter((b) => b.kind === 'car');
   const extra = [];
@@ -101,51 +102,56 @@ export function createTargetsView(config, targets, scene) {
   let carMesh = null;
   let windowMesh = null;
   if (buildings.length) {
-    buildingMesh = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }),
-      buildings.length,
-    );
-    buildings.forEach((b, i) => {
-      composeInto(buildingMesh.instanceMatrix.array, i, b.x, 0, b.z, 0, 0, 0, 1, b.w, b.height, b.d);
-      buildingMesh.setColorAt(i, dummyColor.set(b.height > 2 ? 0x3a3e4a : 0x444854));
-    });
+    // 3-F: 거리의 블록(벽돌·회벽 건물, 가게, 산울타리 마당)은 그림 한 장을 쓰는 도형 하나로 그린다.
+    buildingMesh = createBuildingMesh(buildings);
     extra.push(buildingMesh);
-    // 창문: 높은 건물의 화면 쪽 벽에 불 켜진 창·꺼진 창을 섞어 붙인다(빛나 보이기만 하는 그림).
-    // 3-D: 창문은 맞으면 깨져 불이 꺼진다(창마다 색을 따로 바꿀 수 있게 인스턴스로 그린다).
+    // 창문: 높은 건물의 화면 쪽 벽 아래층에 유리를 붙인다(낮이라 하늘이 비친 색). 위층 창문은 벽 그림에 그려져 있다.
+    // 3-D: 창문은 맞으면 깨져 어두워진다(창마다 색을 따로 바꿀 수 있게 인스턴스로 그린다).
     let seed = 5;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     for (const b of buildings) {
-      if (b.height <= 2) continue;
+      if (b.style !== 'tall') continue;
       const z = b.z + b.d / 2 + 0.012;
       for (let x = b.x - b.w / 2 + 0.9; x <= b.x + b.w / 2 - 0.9; x += 1.55) {
-        const lit = rnd();
-        const colorHex = lit < 0.38 ? 0xffd28a : lit < 0.52 ? 0x9fd8ff : 0x10131a;
+        const k = rnd();
+        const colorHex = k < 0.4 ? 0x8ea4b4 : k < 0.75 ? 0x6e8495 : 0x56697a;
         panes.push({ x, y: 1.05, z, w: 0.95, h: 0.8, color: colorHex, broken: false });
       }
     }
-    windowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), panes.length);
+    windowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial(), Math.max(1, panes.length));
+    windowMesh.count = panes.length;
     windowMesh.frustumCulled = false;
     panes.forEach((pane, i) => {
       composeInto(windowMesh.instanceMatrix.array, i, pane.x, pane.y, pane.z, 0, 0, 0, 1, pane.w, pane.h, 1);
-      windowMesh.setColorAt(i, dummyColor.set(pane.color).multiplyScalar(0.55));
+      windowMesh.setColorAt(i, dummyColor.set(pane.color));
     });
     scene.add(windowMesh);
   }
   if (cars.length) {
-    const L = config.maps.neon.car;
+    const L = config.maps[config.mapId].car;
     const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
-    // 차 모델은 +x 방향을 본다. 몸통 색은 차마다 다르게 입힌다(인스턴스 색).
+    const wheel = (x, z) => ({ geometry: new THREE.CylinderGeometry(0.33, 0.33, 0.24, 14).rotateX(Math.PI / 2), color: 0x151517, matrix: at(x, 0.33, z) });
+    const hw = L.width / 2;
+    // 차 모델(승용차)은 +x 방향을 본다. 몸통 색은 차마다 다르게 입힌다(인스턴스 색이 꼭짓점 색에 곱해진다:
+    // 흰색 부분 = 차 색, 어두운 부분(유리·바퀴·범퍼)은 곱해져도 어둡게 남는다).
     carMesh = new THREE.InstancedMesh(
       mergeColored([
-        { geometry: new THREE.BoxGeometry(L.length, 0.62, L.width), color: 0xffffff, matrix: at(0, 0.56, 0) },
-        { geometry: new THREE.BoxGeometry(L.length * 0.52, 0.5, L.width * 0.88), color: 0x4a5261, matrix: at(-0.15, 1.1, 0) }, // 지붕·유리
-        { geometry: new THREE.BoxGeometry(0.7, 0.6, L.width + 0.06), color: 0x1a1a1c, matrix: at(1.3, 0.3, 0) }, // 앞바퀴
-        { geometry: new THREE.BoxGeometry(0.7, 0.6, L.width + 0.06), color: 0x1a1a1c, matrix: at(-1.3, 0.3, 0) }, // 뒷바퀴
-        { geometry: new THREE.BoxGeometry(0.05, 0.14, L.width * 0.8), color: 0xfff3c4, matrix: at(L.length / 2 + 0.01, 0.62, 0) }, // 전조등
-        { geometry: new THREE.BoxGeometry(0.05, 0.12, L.width * 0.8), color: 0xff5040, matrix: at(-L.length / 2 - 0.01, 0.66, 0) }, // 후미등
+        { geometry: new THREE.BoxGeometry(L.length, 0.5, L.width), color: 0xffffff, matrix: at(0, 0.52, 0) }, // 아래 몸통
+        { geometry: new THREE.BoxGeometry(L.length * 0.24, 0.1, L.width * 0.96), color: 0xe8e8e8, matrix: at(L.length * 0.36, 0.81, 0) }, // 보닛 턱
+        { geometry: new THREE.BoxGeometry(L.length * 0.5, 0.46, L.width * 0.84), color: 0x2a3138, matrix: at(-0.12, 1.0, 0) }, // 유리(옆·앞·뒤)
+        { geometry: new THREE.BoxGeometry(L.length * 0.44, 0.08, L.width * 0.86), color: 0xffffff, matrix: at(-0.14, 1.25, 0) }, // 지붕
+        { geometry: new THREE.BoxGeometry(0.06, 0.4, L.width * 0.86), color: 0xffffff, matrix: at(-0.12 - L.length * 0.04, 1.02, 0) }, // 가운데 기둥
+        { geometry: new THREE.BoxGeometry(0.14, 0.2, L.width * 1.02), color: 0x2b2c2e, matrix: at(L.length / 2, 0.36, 0) }, // 앞 범퍼
+        { geometry: new THREE.BoxGeometry(0.14, 0.2, L.width * 1.02), color: 0x2b2c2e, matrix: at(-L.length / 2, 0.36, 0) }, // 뒤 범퍼
+        wheel(1.32, hw - 0.1), wheel(1.32, -hw + 0.1), wheel(-1.32, hw - 0.1), wheel(-1.32, -hw + 0.1),
+        { geometry: new THREE.BoxGeometry(0.05, 0.12, 0.38), color: 0xfff3c4, matrix: at(L.length / 2 + 0.01, 0.62, hw - 0.3) }, // 전조등
+        { geometry: new THREE.BoxGeometry(0.05, 0.12, 0.38), color: 0xfff3c4, matrix: at(L.length / 2 + 0.01, 0.62, -hw + 0.3) },
+        { geometry: new THREE.BoxGeometry(0.05, 0.12, 0.34), color: 0xc8392e, matrix: at(-L.length / 2 - 0.01, 0.66, hw - 0.28) }, // 후미등
+        { geometry: new THREE.BoxGeometry(0.05, 0.12, 0.34), color: 0xc8392e, matrix: at(-L.length / 2 - 0.01, 0.66, -hw + 0.28) },
+        { geometry: new THREE.BoxGeometry(0.12, 0.1, 0.16), color: 0x222326, matrix: at(0.55, 0.92, hw + 0.06) }, // 옆거울
+        { geometry: new THREE.BoxGeometry(0.12, 0.1, 0.16), color: 0x222326, matrix: at(0.55, 0.92, -hw - 0.06) },
       ]),
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 }),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 }),
       cars.length,
     );
     cars.forEach((c, i) => {
@@ -327,13 +333,13 @@ export function createTargetsView(config, targets, scene) {
     punchBarrier(i) { barPunch[i] = 0.06; },
     // i = 규칙 쪽 차 번호(targets.blocks 안에서의 번호)
     punchCar(i) { const k = carSlot.get(i); if (k !== undefined) carPunch[k] = 0.07; },
-    // (x,y,z)에 맞은 창문이 있으면 깨뜨리고(불이 꺼진다) true를 돌려준다.
+    // (x,y,z)에 맞은 창문이 있으면 깨뜨리고(어두워진다) true를 돌려준다.
     breakWindowAt(x, y, z) {
       for (let i = 0; i < panes.length; i++) {
         const pane = panes[i];
         if (pane.broken || Math.abs(z - pane.z) > 0.1 || Math.abs(x - pane.x) > pane.w / 2 || Math.abs(y - pane.y) > pane.h / 2) continue;
         pane.broken = true;
-        windowMesh.setColorAt(i, dummyColor.set(0x04050a));
+        windowMesh.setColorAt(i, dummyColor.set(0x121417)); // 깨져 안쪽이 어둡게 보인다
         windowMesh.instanceColor.needsUpdate = true;
         return true;
       }
@@ -344,7 +350,7 @@ export function createTargetsView(config, targets, scene) {
       if (!windowMesh) return;
       panes.forEach((pane, i) => {
         pane.broken = false;
-        windowMesh.setColorAt(i, dummyColor.set(pane.color).multiplyScalar(0.55));
+        windowMesh.setColorAt(i, dummyColor.set(pane.color));
       });
       windowMesh.instanceColor.needsUpdate = true;
     },

@@ -1,4 +1,4 @@
-// 3-C: 맵(네온 거리) 규칙 (design/plan-stage3.md C1·C3)
+// 3-C: 맵(거리) 규칙 (design/plan-stage3.md C1·C3)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../js/config.js';
@@ -10,8 +10,8 @@ import { damageZombie, spawnZombie } from '../js/sim/zombies.js';
 import { createRng } from '../js/sim/rng.js';
 
 const STEP = CONFIG.sim.step;
-const NEON = configForMap(CONFIG, 'neon');
-const M = CONFIG.maps.neon;
+const NEON = configForMap(CONFIG, 'street');
+const M = CONFIG.maps.street;
 
 function run(world, seconds, hold = {}, once = {}) {
   const log = [];
@@ -27,11 +27,11 @@ const overlap = (a, b) => a.minX < b.maxX - 1e-9 && a.maxX > b.minX + 1e-9 && a.
 test('사격장은 맵 수치를 바꿔 끼우지 않는다(지금까지와 완전히 같다)', () => {
   assert.equal(configForMap(CONFIG, 'range'), CONFIG);
   assert.equal(CONFIG.mapId, 'range');
-  assert.deepEqual(CONFIG.maps.order, ['range', 'neon']);
+  assert.deepEqual(CONFIG.maps.order, ['range', 'street']);
   assert.throws(() => configForMap(CONFIG, 'moon'));
 });
 
-test('네온 거리: 크기 30m × 30m, 놓이는 것의 수가 기획서와 같다', () => {
+test('거리: 크기 30m × 30m, 놓이는 것의 수가 기획서와 같다', () => {
   const A = NEON.arena;
   assert.equal(A.halfWidth * 2, 30);
   assert.equal(A.front - A.back, 30);
@@ -43,10 +43,18 @@ test('네온 거리: 크기 30m × 30m, 놓이는 것의 수가 기획서와 같
   assert.equal(t.boards.length, 0);
   assert.equal(t.blocks.filter((b) => b.kind === 'building').length, 4, '모서리 건물 4채');
   assert.equal(t.blocks.filter((b) => b.kind === 'car').length, 3, '세워 둔 차 3대');
-  assert.equal(M.signs.length, 8, '네온 간판 8개');
+  assert.equal(M.signs.length, 2, '표지판 2개');
   assert.equal(M.lamps.length, 4, '가로등 4개');
-  assert.equal(M.lights.length, 4, '색 조명 4개');
-  assert.deepEqual([...new Set(M.signs.map((s) => s.color))].sort(), ['cyan', 'pink', 'purple', 'yellow']);
+  assert.equal(M.lights, undefined, '색 조명(네온)은 없다');
+  assert.equal(M.flashlight, undefined, '손전등은 없다');
+  // 3-F: 아래쪽(카메라 쪽) 두 블록은 길을 가리지 않게 낮고, 아래 왼쪽은 마당이다
+  const low = t.blocks.filter((b) => b.kind === 'building' && b.z > 0);
+  assert.ok(low.every((b) => b.height <= 1.5));
+  assert.ok(low.some((b) => b.style === 'yard' && b.solid.material === 'wood'));
+  // 카메라: 사격장보다 비스듬하고 넓게
+  assert.ok(NEON.camera.tiltDeg > CONFIG.camera.tiltDeg);
+  assert.ok(NEON.camera.minHalfWidth * 2 >= 13);
+  assert.equal(CONFIG.camera.tiltDeg, 28, '사격장 카메라는 그대로');
   assert.equal(NEON.waves.doors.length, 4, '좀비는 거리의 네 끝에서 나온다');
   // 가스통은 2개씩 세 무리(무리 안에서는 1m 이내, 무리끼리는 5m 이상)
   const cans = t.canisters;
@@ -60,7 +68,7 @@ test('네온 거리: 크기 30m × 30m, 놓이는 것의 수가 기획서와 같
   assert.equal(NEON.grenade, CONFIG.grenade);
 });
 
-test('네온 거리: 놓인 것들이 서로 겹치지 않고, 모두 맵 안에 있다', () => {
+test('거리: 놓인 것들이 서로 겹치지 않고, 모두 맵 안에 있다', () => {
   const world = createWorld(NEON);
   const A = NEON.arena;
   const inner = world.targets.solids.filter((s) => s.kind !== 'wall');
@@ -82,7 +90,7 @@ test('네온 거리: 놓인 것들이 서로 겹치지 않고, 모두 맵 안에
   assert.deepEqual([world.player.x, world.player.z], [M.start.x, M.start.z]);
 });
 
-test('네온 거리: 네 출입구 어디서든 사수에게 가는 길이 있다(덩치 좀비도)', () => {
+test('거리: 네 출입구 어디서든 사수에게 가는 길이 있다(덩치 좀비도)', () => {
   const world = createWorld(NEON);
   for (const radius of [0.35, 0.55]) {
     const f = createField(NEON, radius);
@@ -97,7 +105,7 @@ test('네온 거리: 네 출입구 어디서든 사수에게 가는 길이 있�
   }
 });
 
-test('네온 거리: 길 찾기 계산이 충분히 빠르다(0.2초마다 도는 계산)', () => {
+test('거리: 길 찾기 계산이 충분히 빠르다(0.2초마다 도는 계산)', () => {
   const world = createWorld(NEON);
   const f = createField(NEON, 0.55);
   const t0 = performance.now();
@@ -106,14 +114,14 @@ test('네온 거리: 길 찾기 계산이 충분히 빠르다(0.2초마다 도�
   assert.ok(each < 12, `한 번에 ${each.toFixed(2)}ms`);
 });
 
-test('네온 거리: 건물과 차는 총알을 막고 부서지지 않는다', () => {
+test('거리: 건물과 차는 총알을 막고 부서지지 않는다', () => {
   const world = createWorld(NEON, createRng(1));
   // 가운데에서 왼쪽 위 건물 모서리 쪽(대각선)으로 쏜다 → 건물(콘크리트)에 맞는다.
   let log = run(world, 0.3, { fire: true, aiming: true, aimX: -1, aimZ: -1.4 });
   let shots = log.filter((e) => e.type === 'shot');
   assert.ok(shots.length >= 3);
   assert.ok(shots.every((s) => s.hit && s.material === 'concrete'), '건물에 맞는다');
-  for (const s of shots) assert.ok(s.x >= -4.01 && s.z >= -4.01 - 1e-6 || Math.abs(s.x + 4) < 1e-6 || Math.abs(s.z + 4) < 1e-6, '건물 겉면에서 멈춘다');
+  for (const s of shots) assert.ok(s.x >= -6.01 && s.z >= -6.01 - 1e-6 || Math.abs(s.x + 6) < 1e-6 || Math.abs(s.z + 6) < 1e-6, '건물 겉면에서 멈춘다');
   // 차: 세로 거리 위쪽의 차 옆에 서서 차를 쏜다.
   world.player.x = 0; world.player.z = -9; world.player.prevX = 0; world.player.prevZ = -9;
   log = run(world, 0.3, { fire: true, aiming: true, aimX: -1, aimZ: 0 });
@@ -122,7 +130,7 @@ test('네온 거리: 건물과 차는 총알을 막고 부서지지 않는다', 
   assert.ok(world.targets.blocks.every((b) => b.solid.active), '건물·차는 그대로 있다');
 });
 
-test('네온 거리: 사수는 건물·차를 뚫고 지나갈 수 없다', () => {
+test('거리: 사수는 건물·차를 뚫고 지나갈 수 없다', () => {
   const world = createWorld(NEON);
   // 왼쪽 위로 6초 걷는다 → 건물 모서리에 막힌다.
   run(world, 6, { moveX: -1, moveZ: -1 });
@@ -143,17 +151,17 @@ test('네온 거리: 사수는 건물·차를 뚫고 지나갈 수 없다', () =
   assert.ok(p.x <= NEON.arena.halfWidth - r + 1e-9);
 });
 
-test('네온 거리: 수류탄은 건물을 넘지 못하고 튕겨 나온다', () => {
+test('거리: 수류탄은 건물을 넘지 못하고 튕겨 나온다', () => {
   const world = createWorld(NEON, createRng(1));
   // 가운데에서 왼쪽 위 건물 안쪽(-9, -9)을 향해 던진다.
   const log = run(world, 4, {}, { grenadeThrow: true, grenadeX: -9, grenadeZ: -9 });
   const boom = log.find((e) => e.type === 'explosion');
   assert.ok(boom, '폭발한다');
-  const inside = boom.x < -4 && boom.z < -4;
+  const inside = boom.x < -6 && boom.z < -6; // 3-F: 블록은 보도(2m) 바깥, 6m부터
   assert.equal(inside, false, `건물 안에서 터지지 않는다 (${boom.x.toFixed(2)}, ${boom.z.toFixed(2)})`);
 });
 
-test('네온 거리: 가스통 폭발과 연쇄, 상자 파괴가 사격장과 똑같이 동작한다', () => {
+test('거리: 가스통 폭발과 연쇄, 상자 파괴가 사격장과 똑같이 동작한다', () => {
   const world = createWorld(NEON, createRng(1));
   const cans = world.targets.canisters;
   // 위쪽 무리(1.0, -11) 앞에 서서 쏜다: 3발에 터지고, 옆 가스통이 0.15초 뒤 따라 터진다.
@@ -171,7 +179,7 @@ test('네온 거리: 가스통 폭발과 연쇄, 상자 파괴가 사격장과 �
   assert.equal(log2.filter((e) => e.type === 'crateHit').length, 6);
 });
 
-test('네온 거리: 웨이브를 시작하면 네 끝에서 좀비가 나와 사수에게 온다', () => {
+test('거리: 웨이브를 시작하면 네 끝에서 좀비가 나와 사수에게 온다', () => {
   const world = createWorld(NEON, createRng(3));
   startWaves(world);
   const spawns = [];
@@ -191,7 +199,7 @@ test('네온 거리: 웨이브를 시작하면 네 끝에서 좀비가 나와 �
   assert.ok(hurt, '25초 안에 좀비가 사수에게 닿는다');
 });
 
-test('네온 거리: 좀비는 건물·차·방벽을 뚫지 않는다', () => {
+test('거리: 좀비는 건물·차·방벽을 뚫지 않는다', () => {
   const world = createWorld(NEON, createRng(5));
   startWaves(world);
   world.game.queue = [];
@@ -215,7 +223,7 @@ test('네온 거리: 좀비는 건물·차·방벽을 뚫지 않는다', () => {
   assert.equal(reached, 4, '네 마리 모두 돌아서 사수에게 닿는다');
 });
 
-test('네온 거리: 5웨이브를 넘기면 승리, "다시 하기"로 처음 상태', () => {
+test('거리: 5웨이브를 넘기면 승리, "다시 하기"로 처음 상태', () => {
   const world = createWorld(NEON, createRng(7));
   startWaves(world);
   const perWave = [];

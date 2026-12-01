@@ -78,7 +78,9 @@ async function openGame(browser, url, kind, scale = 1, query = '?start=practice'
   page.on('requestfailed', (r) => logs.push(`[requestfailed] ${r.url()}`));
   page.on('response', (r) => { if (r.status() >= 400) logs.push(`[http ${r.status()}] ${r.url()}`); });
   // 3-E(시험): 기존 완료 기준은 도형 사수 기준으로 점검한다(hero=0). 주인공 모델은 check-hero.cjs가 따로 확인한다.
-  const full = query.includes('hero=') ? query : `${query}${query ? '&' : '?'}hero=0`;
+  let full = query.includes('hero=') ? query : `${query}${query ? '&' : '?'}hero=0`;
+  // 3-F: 화면 필터(미니어처 흐림·색감)도 기존 기준 점검에서는 끈다(post=0). 필터는 check-stage3c.cjs(거리)가 따로 확인한다.
+  if (!full.includes('post=')) full += '&post=0';
   await page.goto(url + full, { waitUntil: 'load', timeout: 90000 });
   await page.waitForFunction(() => window.__range && window.__range.ui && window.__range.shooter.ready, null, { timeout: 90000 });
   await page.waitForTimeout(300);
@@ -982,17 +984,17 @@ async function main() {
     }
   }
 
-  // ════ 3-C(야간 네온 맵) ════
+  // ════ 3-C → 3-F(낮 거리, 네온 거리를 대신함) ════
   if (ONLY === '' || ONLY === '5' || ONLY === '3c') {
     try {
       await runStage3c({ browser, url, openGame, aimStick, criterion, check, near, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
     } catch (e) {
       criterion(0, '점검 스크립트가 중간에 멈춘 구간(아래 구간의 뒤쪽 확인은 하지 못함)', 5);
-      check(false, '3-C 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+      check(false, '거리(3-F) 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
     }
   }
 
-  // ════ 3-D(네온 거리 파괴) ════
+  // ════ 3-D(거리 파괴) ════
   if (ONLY === '' || ONLY === '6' || ONLY === '3d') {
     try {
       await runStage3d({ browser, url, openGame, aimStick, criterion, check, near, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
@@ -1091,10 +1093,10 @@ async function main() {
       await page.tap('#btn-play-wave');
       await page.waitForTimeout(2500);
       liveInfo.phoneWave = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen }));
-      // 3-C: 메인 → "네온 거리" → "연습"으로 들어가 쏘고 수류탄을 던진 뒤, 웨이브도 시작해 본다.
+      // 3-F: 메인 → "거리" → "연습"으로 들어가 쏘고 수류탄을 던진 뒤, 웨이브도 시작해 본다.
       await page.tap('#btn-menu', { timeout: 5000 }).catch(() => page.tap('#btn-result-menu', { timeout: 5000 }));
       await page.waitForTimeout(600);
-      await page.tap('.map[data-map=neon]');
+      await page.tap('.map[data-map=street]');
       await page.waitForTimeout(1500);
       await page.tap('#btn-play-practice');
       await t('touchStart', [{ x: Rx, y: Ry, id: 2 }]);
@@ -1105,7 +1107,7 @@ async function main() {
       await page.waitForTimeout(3500);
       await page.tap('#btn-wave');
       await page.waitForTimeout(5000);
-      liveInfo.phoneNeon = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode }; });
+      liveInfo.phoneStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode }; });
     } else {
       await page.mouse.move(400, 150);
       await page.keyboard.down('KeyW');
@@ -1173,10 +1175,10 @@ async function main() {
       await page.click('#btn-play-wave');
       await page.waitForTimeout(2500);
       liveInfo.desktopWave = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen }));
-      // 3-C: 메인 → "네온 거리" → "연습"으로 들어가 쏘고 수류탄을 던진 뒤, 웨이브도 시작해 본다.
+      // 3-F: 메인 → "거리" → "연습"으로 들어가 쏘고 수류탄을 던진 뒤, 웨이브도 시작해 본다.
       await page.click('#btn-menu', { timeout: 5000 }).catch(() => page.click('#btn-result-menu', { timeout: 5000 }));
       await page.waitForTimeout(600);
-      await page.click('.map[data-map=neon]');
+      await page.click('.map[data-map=street]');
       await page.waitForTimeout(1500);
       await page.click('#btn-play-practice');
       await page.mouse.move(760, 230);
@@ -1189,7 +1191,7 @@ async function main() {
       await page.waitForTimeout(3500);
       await page.click('#btn-wave');
       await page.waitForTimeout(5000);
-      liveInfo.desktopNeon = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode }; });
+      liveInfo.desktopStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode }; });
     }
     liveInfo[kind] = await page.evaluate(() => {
       const r = window.__range;
@@ -1229,7 +1231,8 @@ async function main() {
     check(ONLY === '' && earlier.length === 25 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 기준이 모두 통과',
       ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3단계만 돌려서 판정하지 않음');
     check(cleanLogs.length === 0, '실제 속도 실행(웨이브 시작·좀비 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
-    check(liveInfo.phone.zombies >= 5 && liveInfo.desktop.zombies >= 5, '그 실행에서 실제로 좀비가 나왔다', `폰 ${liveInfo.phone.zombies}마리, PC ${liveInfo.desktop.zombies}마리`);
+    // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 간다. 3-F부터 필터·주인공 모델을 켠 채 돌아 더 느려졌으므로, 마릿수는 "실제로 나왔는가"만 본다.)
+    check(liveInfo.phone.zombies >= 1 && liveInfo.desktop.zombies >= 1, '그 실행에서 실제로 좀비가 나왔다', `폰 ${liveInfo.phone.zombies}마리, PC ${liveInfo.desktop.zombies}마리`);
     check(allLogs.length === 0, '3단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
@@ -1247,27 +1250,27 @@ async function main() {
     check(allLogs.length === 0, '3-B 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
-  // 3-C의 7번: 앞 단계(1·2단계, 3-A, 3-B)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  // 거리(3-F)의 7번: 앞 단계(1·2단계, 3-A, 3-B)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
   if (ONLY === '' || ONLY === '5' || ONLY === '3c') {
     const earlier = results.filter((r) => r.stage >= 1 && r.stage <= 4);
     criterion(7, '1·2단계와 3-A·3-B 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 5);
     check(ONLY === '' && earlier.length === 47 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 3-A 10개 + 3-B 12개 기준이 모두 통과',
-      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3-C만 돌려서 판정하지 않음');
-    check(cleanLogs.length === 0, '실제 속도 실행(사격장 → 네온 거리로 맵을 바꿔 사격·수류탄·웨이브까지)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
-    const pn = liveInfo.phoneNeon || {}, dn = liveInfo.desktopNeon || {};
+      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 거리(3-F)만 돌려서 판정하지 않음');
+    check(cleanLogs.length === 0, '실제 속도 실행(주인공 모델·필터를 켠 채 사격장 → 거리로 맵을 바꿔 사격·수류탄·웨이브까지)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
+    const pn = liveInfo.phoneStreet || {}, dn = liveInfo.desktopStreet || {};
     // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 가므로, 횟수는 "실제로 일어났는가"만 본다.)
-    check(pn.map === 'neon' && pn.shots >= 3 && pn.explosions >= 1 && pn.zombies >= 1 && dn.map === 'neon' && dn.shots >= 3 && dn.explosions >= 1 && dn.zombies >= 1,
-      '그 실행에서 실제로 네온 거리에 들어가 쏘고, 수류탄을 터뜨리고, 웨이브를 시작했다', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
-    check(allLogs.length === 0, '3-C 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
+    check(pn.map === 'street' && pn.shots >= 3 && pn.explosions >= 1 && pn.zombies >= 1 && dn.map === 'street' && dn.shots >= 3 && dn.explosions >= 1 && dn.zombies >= 1,
+      '그 실행에서 실제로 거리에 들어가 쏘고, 수류탄을 터뜨리고, 웨이브를 시작했다', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
+    check(allLogs.length === 0, '거리(3-F) 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
-  // 3-D의 7번(뒷부분): 앞 단계(1·2단계, 3-A·3-B·3-C)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  // 3-D의 7번(뒷부분): 앞 단계(1·2단계, 3-A·3-B·거리)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
   if (ONLY === '' || ONLY === '6' || ONLY === '3d') {
     const earlier = results.filter((r) => r.stage >= 1 && r.stage <= 5);
-    criterion(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 3-A·3-B·3-C 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 6);
-    check(ONLY === '' && earlier.length === 54 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 3-A 10개 + 3-B 12개 + 3-C 7개 기준이 모두 통과',
+    criterion(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 3-A·3-B·거리(3-F) 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 6);
+    check(ONLY === '' && earlier.length === 54 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 3-A 10개 + 3-B 12개 + 거리(3-F) 7개 기준이 모두 통과',
       ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3-D만 돌려서 판정하지 않음');
-    check(cleanLogs.length === 0, '실제 속도 실행(네온 거리에서 쏘고 수류탄을 터뜨리는 장면 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
+    check(cleanLogs.length === 0, '실제 속도 실행(거리에서 쏘고 수류탄을 터뜨리는 장면 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
     check(allLogs.length === 0, '3-D 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
@@ -1329,7 +1332,7 @@ async function main() {
   let failed = 0;
   const HEAD = { 1: '\n══ 1단계 완료 기준 (design/plan.md 6번) ══', 2: '\n\n══ 2단계 완료 기준 (design/plan-stage2.md 6번) ══', 3: '\n\n══ 3단계 3-A 완료 기준 (design/plan-stage3.md A6) ══',
     4: '\n\n══ 3단계 3-B 완료 기준 (design/plan-stage3.md B4의 1~7, 시작 화면 M3의 8~12) ══',
-    5: '\n\n══ 3단계 3-C 완료 기준 (design/plan-stage3.md C3) ══',
+    5: '\n\n══ 3-F 거리 완료 기준 (design/plan-stage3.md F6, 네온 거리를 대신함) ══',
     6: '\n\n══ 3단계 3-D 완료 기준 (design/plan-stage3.md D5) ══',
     7: '\n\n══ 3-E 주인공 3D 모델 시험 1단계 (design/plan-stage3.md E2) ══' };
   for (const stage of [1, 2, 3, 4, 5, 6, 7]) {
@@ -1361,7 +1364,7 @@ async function main() {
     if (!ok) failed += 1;
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
   }
-  console.log('\n══ 3-C 성능 상한 ══');
+  console.log('\n══ 3-F 거리 성능 상한 ══');
   for (const [name, value, limit, ok] of perf.stage3cRows || []) {
     if (!ok) failed += 1;
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
@@ -1377,7 +1380,7 @@ async function main() {
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
   }
   if (perf.heroNote) console.log(`   · ${perf.heroNote}`);
-  if (perf.stage3cPathMs !== undefined) console.log(`   · 길 찾기 계산 한 번(네온 거리, 0.2초마다): ${perf.stage3cPathMs.toFixed(2)}ms — 이 서버 기준, 참고용`);
+  if (perf.stage3cPathMs !== undefined) console.log(`   · 길 찾기 계산 한 번(거리, 0.2초마다): ${perf.stage3cPathMs.toFixed(2)}ms — 이 서버 기준, 참고용`);
   console.log(`   · 삼각형 수(최악 장면): 1단계 ${perf.triangles}, 3단계 ${perf.stage3Triangles}`);
   console.log(`   · 이 서버(그래픽 카드 없이 CPU로 그림)에서의 프레임: 폰 크기 ${liveInfo.phone.fps} FPS, PC 크기 ${liveInfo.desktop.fps} FPS — 실제 폰 성능과 무관, 참고용`);
   console.log(`   · 점검 도구가 화면을 읽을 때 그래픽 드라이버가 낸 안내 ${readbackNotes}건(게임과 무관, 오류 집계에서 제외)`);
@@ -1385,7 +1388,7 @@ async function main() {
   const passed = results.reduce((a, r) => a + r.checks.filter((k) => k.ok).length, 0);
   const okCount = (stage) => results.filter((r) => r.stage === stage && r.checks.every((k) => k.ok)).length;
   const allCount = (stage) => results.filter((r) => r.stage === stage).length;
-  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-C ${okCount(5)}/${allCount(5)}, 3-D ${okCount(6)}/${allCount(6)}, 3-E ${okCount(7)}/${allCount(7)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
+  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-F 거리 ${okCount(5)}/${allCount(5)}, 3-D ${okCount(6)}/${allCount(6)}, 3-E ${okCount(7)}/${allCount(7)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
 
   fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ results, perf, perfRows, liveInfo, readbackNotes, cleanLogs, allLogs }, null, 2));
   process.exit(failed ? 1 : 0);

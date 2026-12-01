@@ -1,5 +1,5 @@
 // 표적 규칙: 상자 내구도·재생성, 표적판 쓰러짐·복귀, 방벽·벽(사격장에서는 파괴 안 됨).
-// 3-D: 파괴가 켜진 맵(네온 거리)에서는 방벽이 부서지고, 차는 불붙어 폭발한 뒤 잔해로 남는다.
+// 3-D: 파괴가 켜진 맵(거리)에서는 방벽이 부서지고, 차는 불붙어 폭발한 뒤 잔해로 남는다.
 // 모든 표적은 위에서 본 사각형(solid)으로 판정한다.
 
 function makeSolid(id, kind, material, x, z, halfX, halfZ, height, index) {
@@ -68,7 +68,7 @@ export function createTargets(config) {
   // 3-C: 건물·차. 총알·수류탄·사수·좀비 모두 막고, 부서지지 않는다.
   (T.layout.blocks || []).forEach((b, i) => {
     const solid = add(makeSolid(id++, b.kind, b.material, b.x, b.z, b.w / 2, b.d / 2, b.height, i));
-    const block = { index: i, kind: b.kind, x: b.x, z: b.z, w: b.w, d: b.d, height: b.height, along: b.along, color: b.color, solid };
+    const block = { index: i, kind: b.kind, style: b.style, x: b.x, z: b.z, w: b.w, d: b.d, height: b.height, along: b.along, color: b.color, solid };
     if (b.kind === 'car') {
       // burning = 불이 붙어 스스로 닳는 중, wrecked = 폭발해 잔해가 됨(계속 길을 막는다), explodeAt = 터질 시각(-1 = 예약 없음)
       block.hp = D ? D.car.hp : Infinity;

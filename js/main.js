@@ -1,6 +1,6 @@
 // 진입점: 규칙(js/sim)과 화면(js/render)을 연결하고 게임 루프를 돌린다.
 // 규칙은 고정 타임스텝(1/60초)으로 진행하고, 화면은 브라우저 주사율에 맞춰 따로 그린다.
-// 3-C: 맵(사격장·네온 거리)을 바꾸면 "한 판에 딸린 것"(세계·장면·효과)을 통째로 새로 만든다.
+// 3-C: 맵(사격장·거리)을 바꾸면 "한 판에 딸린 것"(세계·장면·효과)을 통째로 새로 만든다.
 import { CONFIG } from './config.js';
 import { createWorld, createInput as createSimInput, stepWorld, aimLine } from './sim/world.js';
 import { resetWorld } from './sim/game.js';
@@ -131,7 +131,7 @@ function handleEvents() {
         const st = world.weapon.cfg;
         effects.onShot(e, aimX, aimZ, settings, st);
         if (e.hit) {
-          // 3-D(네온 거리): 건물·끝 벽은 맞은 자리가 파이고 조각이 떨어진다. 창문은 깨져 불이 꺼진다.
+          // 3-D(거리): 건물·끝 벽은 맞은 자리가 파이고 조각이 떨어진다. 창문은 깨져 어두워진다.
           const solid = breakable && e.index >= 0 ? world.targets.solids[e.index] : null;
           const chunky = !!solid && (solid.kind === 'building' || solid.kind === 'wall');
           impacts.onHit(e, chunky);
@@ -162,7 +162,7 @@ function handleEvents() {
       case 'canisterHit':
         targetsView.punchCanister(e.index);
         break;
-      // 3-D: 네온 거리의 차·방벽
+      // 3-D: 거리의 차·방벽
       case 'carHit':
         impacts.onCarHit(e);
         targetsView.punchCar(e.index);
@@ -215,7 +215,7 @@ function handleEvents() {
 }
 
 // ── 시작 화면(메인): 떠 있는 동안 게임은 멈춰 있다 ─────────────────────
-// 주소에 ?start=practice 또는 ?start=wave 를 붙이면 시작 화면을 건너뛰고, ?map=neon 을 붙이면 네온 거리로 연다(점검 스크립트용).
+// 주소에 ?start=practice 또는 ?start=wave 를 붙이면 시작 화면을 건너뛰고, ?map=street 를 붙이면 거리로 연다(점검 스크립트용).
 let menuOpen = false;
 const mapButtons = document.querySelectorAll('#menu .map');
 function paintMapButtons() {
@@ -308,7 +308,7 @@ function frame(now) {
   impacts.frame();
   explosions.frame(simInput.grenadeAiming, simInput.grenadeX, simInput.grenadeZ, px, pz, player.aim);
   zombiesView.frame(a);
-  stage.frame(px, pz, aimX, aimZ); // 네온 거리: 손전등이 조준 방향을 따라간다
+  stage.frame(px, pz, aimX, aimZ, followCam.dist); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
   damageNumbers.frame(dt, followCam);
 

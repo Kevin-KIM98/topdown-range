@@ -269,7 +269,7 @@ export function createImpacts(config, scene, solids) {
     particleMesh,
 
     // 탄이 무언가에 맞았을 때(재질별 효과). e는 발사 사건.
-    // chunky = 콘크리트가 파이는 맵(3-D 네온 거리): 조각이 떨어지고 깨진 자국이 크게 남는다.
+    // chunky = 콘크리트가 파이는 맵(3-D 거리): 조각이 떨어지고 깨진 자국이 크게 남는다.
     onHit(e, chunky = false) {
       const { x, y, z, nx, nz } = e;
       const px = x + nx * 0.03;

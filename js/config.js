@@ -279,7 +279,7 @@ export const CONFIG = {
     walkRateMin: 2.0,
     gunLift: 0.0, // 두 손 높이에서 총을 더 올리는 정도(m)
   },
-  // ── 3-D: 네온 거리 파괴(design/plan-stage3.md 3-D) ─────────────
+  // ── 3-D: 거리 파괴(design/plan-stage3.md 3-D, 3-F부터 네온 거리 대신 거리에 적용) ──
   // maps.<맵>.destructible 이 켜진 맵에서만 적용된다(사격장의 방벽·벽은 부서지지 않는다).
   destruction: {
     car: {
@@ -295,35 +295,39 @@ export const CONFIG = {
     },
     barrier: { hp: 150, respawn: 10 },
   },
-  // ── 3-C: 맵 ───────────────────────────────────────────────────
+  // ── 3-C·3-F: 맵 ──────────────────────────────────────────────
   // 'range'(사격장)는 위의 arena·targets·canister·waves 그대로다.
   // 다른 맵은 여기 적힌 배치로 그 값들을 바꿔 끼운다(js/sim/maps.js의 configForMap).
   mapId: 'range',
   maps: {
-    order: ['range', 'neon'],
+    order: ['range', 'street'],
     range: { name: '사격장', desc: '낮 · 표적 연습' },
-    // 네온 거리: 30m × 30m 밤 교차로. 네 모서리에 건물, 가운데가 트여 있고 좀비는 거리의 네 끝에서 나온다.
-    // 좌표: 가운데가 (0,0), 화면 위쪽이 -z. 세로 거리는 x -4~4, 가로 거리는 z -4~4.
-    neon: {
-      name: '네온 거리',
-      desc: '밤 · 손전등',
-      night: true,
+    // 거리(3-F, 네온 거리를 대신함): 30m × 30m 낮 교차로. 네 모서리 블록, 가운데가 트여 있고 좀비는 거리의 네 끝에서 나온다.
+    // 좌표: 가운데가 (0,0), 화면 위쪽이 -z. 세로 차도는 x -4~4, 가로 차도는 z -4~4, 그 바깥 2m가 보도(4~6), 블록은 6~15.
+    street: {
+      name: '거리',
+      desc: '낮 · 교차로',
       destructible: true, // 3-D: 차·방벽이 부서지고 건물 겉이 파인다
       arena: { halfWidth: 15, back: -15, front: 15, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
       start: { x: 0, z: 0 },
-      // 건물 블록(벽으로 판정, 파괴 안 됨). 카메라 쪽(아래쪽) 두 채는 낮게 해서 거리를 가리지 않게 한다.
+      road: 4, // 차도 반폭(m)
+      sidewalk: 2, // 보도 폭(m)
+      // 카메라: 사격장보다 높고 비스듬하게, 더 넓게(세로 화면 좌우 13m)
+      camera: { fov: 36, tiltDeg: 40, minHalfWidth: 6.5, minHalfHeight: 9, lead: 2.2 },
+      // 블록(벽으로 판정, 파괴 안 됨). 카메라 쪽(아래쪽) 두 블록은 낮게 해서 길을 가리지 않는다.
+      // style: 'tall' 높은 건물, 'shop' 낮은 가게, 'yard' 산울타리 친 마당(잔디·나무)
       buildings: [
-        { x: -9.5, z: -9.5, w: 11, d: 11, height: 3.0 },
-        { x: 9.5, z: -9.5, w: 11, d: 11, height: 3.0 },
-        { x: -9.5, z: 9.5, w: 11, d: 11, height: 1.2 },
-        { x: 9.5, z: 9.5, w: 11, d: 11, height: 1.2 },
+        { x: -10.5, z: -10.5, w: 9, d: 9, height: 3.6, style: 'tall', color: 0x8a6a58 },
+        { x: 10.5, z: -10.5, w: 9, d: 9, height: 3.0, style: 'tall', color: 0x9b9285 },
+        { x: -10.5, z: 10.5, w: 9, d: 9, height: 1.2, style: 'yard' },
+        { x: 10.5, z: 10.5, w: 9, d: 9, height: 1.5, style: 'shop', color: 0xb8b2a6 },
       ],
-      // 세워 둔 차(지나갈 수 없는 장애물, 파괴 안 됨). along = 차가 놓인 방향
+      // 세워 둔 차(지나갈 수 없는 장애물, 3-D에서 부서짐). along = 차가 놓인 방향
       car: { length: 4.2, width: 1.8, height: 1.4 },
       cars: [
-        { x: -2.9, z: -9.0, along: 'z', color: 0x9a2f2a },
-        { x: 9.0, z: -2.9, along: 'x', color: 0x2f5f9a },
-        { x: 2.9, z: 9.5, along: 'z', color: 0xb9bec6 },
+        { x: -2.9, z: -9.0, along: 'z', color: 0x8c2c27 },
+        { x: 9.0, z: -2.9, along: 'x', color: 0x3c5674 },
+        { x: 2.9, z: 9.5, along: 'z', color: 0xc9cbc8 },
       ],
       crates: [
         { x: 2.9, z: -6.2 }, { x: 2.9, z: -5.3 },
@@ -349,32 +353,23 @@ export const CONFIG = {
         { x: -14.3, z: 0, side: 'left' },
         { x: 14.3, z: 0, side: 'right' },
       ],
-      // 네온 간판 8개(지어낸 가게 이름). 모두 화면 쪽을 보고 위로 조금 젖혀져 있다.
-      // 위쪽 건물의 벽 간판 4개, 세로 거리로 튀어나온 돌출 간판 2개(w = 폭), 아래쪽 낮은 건물 지붕 위 간판 2개(roof).
-      colors: { pink: 0xff3d9a, cyan: 0x2fe6e0, purple: 0xa45cff, yellow: 0xffd23a },
-      signs: [
-        { text: '국수', color: 'pink', x: -10.5, z: -4 },
-        { text: '24시', color: 'cyan', x: -6.2, z: -4 },
-        { text: '약', color: 'yellow', x: 6.2, z: -4 },
-        { text: '노래', color: 'purple', x: 12.8, z: -4 },
-        { text: '만화', color: 'cyan', x: -3.05, z: -5.8, w: 1.8 },
-        { text: '분식', color: 'pink', x: 3.05, z: -11.5, w: 1.8 },
-        { text: '세탁', color: 'yellow', x: -6.8, z: 4.1, roof: true },
-        { text: '꽃', color: 'purple', x: 8.5, z: 4.1, roof: true },
+      // ── 여기부터는 그림만(막지 않는다) ──
+      // 해: 고도(도)·방위(도, 0 = 화면 위쪽에서 비춤, 90 = 오른쪽). 그림자 지도는 사수 근처 follow(m) 범위를 따라다닌다.
+      sun: { elevation: 38, azimuth: 30, intensity: 2.8, color: 0xfff1de, follow: 26 },
+      sky: 0xc9d0d6, // 하늘(배경)과 안개 색
+      fog: { near: 26, far: 70 },
+      hemi: { sky: 0xd6e0ec, ground: 0x4a4740, intensity: 0.85 },
+      // 가로등 4개(낮이라 꺼져 있음). arm = 팔을 뻗는 방향(x 또는 z, 부호 포함)
+      lamps: [
+        { x: -4.45, z: -9.5, arm: '+x' }, { x: 4.45, z: 9.0, arm: '-x' },
+        { x: 9.5, z: -4.45, arm: '+z' }, { x: -9.0, z: 4.45, arm: '-z' },
       ],
-      // 색 조명 4개(그림자 없음): 간판 근처 바닥과 물체를 물들인다
-      lights: [
-        { color: 'pink', x: -9.6, y: 2.0, z: -3.0 },
-        { color: 'cyan', x: -3.3, y: 2.2, z: -6.0 },
-        { color: 'yellow', x: 6.6, y: 2.0, z: -3.0 },
-        { color: 'purple', x: 8.5, y: 2.0, z: 3.2 },
+      // 표지판 2개(지어낸 모양: 빨간 역삼각형 "정지")
+      signs: [{ x: 4.7, z: -4.7 }, { x: -4.7, z: 4.7 }],
+      // 마당의 나무(동그란 수관). 나머지 나무는 맵 밖에 둔다.
+      trees: [
+        { x: -12.6, z: 8.4, r: 1.5 }, { x: -8.4, z: 12.8, r: 1.3 }, { x: -12.9, z: 13.0, r: 1.1 },
       ],
-      neonLight: { intensity: 34, distance: 10 },
-      // 가로등 4개(보이기만 함, 조명 수에는 넣지 않는다)
-      lamps: [{ x: -3.75, z: -3.75 }, { x: 3.75, z: -3.75 }, { x: -3.75, z: 3.75 }, { x: 3.75, z: 3.75 }],
-      // 손전등: 사수가 든 총 앞에서 조준 방향으로 원뿔 모양으로 비춘다. 그림자를 만드는 조명은 이것 하나(1024).
-      flashlight: { intensity: 300, distance: 18, angle: 0.52, penumbra: 0.55, forward: 0.75, height: 1.5, aimAhead: 7 },
-      ambient: 0.32, // 손전등 밖의 어두운 정도(낮은 3-A까지의 1.25)
     },
   },
   limits: {

@@ -1,7 +1,7 @@
-// 장면: 렌더러, 맵별 바닥과 조명. 사격장은 여기(해 1개·그림자 1024, 바닥 글씨), 네온 거리는 neon.js.
+// 장면: 렌더러, 맵별 바닥과 조명. 사격장은 여기(해 1개·그림자 1024, 바닥 글씨), 거리는 street.js.
 import * as THREE from 'three';
 import { canvasTexture } from './util.js';
-import { createNeonScene } from './neon.js';
+import { createStreetScene } from './street.js';
 
 const FLOOR = { minX: -6, maxX: 6, minZ: -19, maxZ: 5 }; // 바닥 판 범위(m)
 
@@ -83,9 +83,9 @@ export function createRenderer(canvas) {
   return renderer;
 }
 
-// 맵에 맞는 장면(바닥·조명)을 만든다. 돌려주는 frame(px, pz, aimX, aimZ)은 화면을 그리기 직전에 부른다(손전등 등).
+// 맵에 맞는 장면(바닥·조명)을 만든다. 돌려주는 frame(px, pz, aimX, aimZ, camDist)은 화면을 그리기 직전에 부른다(해 그림자 범위·안개).
 export function buildScene(config, renderer) {
-  if (config.mapId === 'neon') return createNeonScene(config, renderer);
+  if (config.mapId === 'street') return createStreetScene(config, renderer);
   return createRangeScene(config, renderer);
 }
 

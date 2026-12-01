@@ -1,4 +1,4 @@
-// 3-D: 네온 거리 파괴 규칙 (design/plan-stage3.md 3-D)
+// 3-D: 거리 파괴 규칙 (design/plan-stage3.md 3-D)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../js/config.js';
@@ -10,7 +10,7 @@ import { spawnZombie } from '../js/sim/zombies.js';
 import { createRng } from '../js/sim/rng.js';
 
 const STEP = CONFIG.sim.step;
-const NEON = configForMap(CONFIG, 'neon');
+const NEON = configForMap(CONFIG, 'street');
 const C = CONFIG.destruction.car;
 const B = CONFIG.destruction.barrier;
 

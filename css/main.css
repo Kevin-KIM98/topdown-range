@@ -208,6 +208,17 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 .toggle::before { content: "○ "; }
 .toggle.on { color: #e8ecf1; border-color: rgba(120, 220, 150, 0.7); }
 .toggle.on::before { content: "● "; color: #78dc96; }
+/* 3-F: 설정 단추가 4개(궤적·레이저·흔들림·필터)라 폰에서는 조금 작게, 아주 좁은 폰에서는 점 표시와 FPS를 뺀다 */
+@media (max-width: 430px) {
+  #settings { gap: 4px; }
+  .toggle { height: 32px; padding: 0 8px; font-size: 12px; }
+  #fps { font-size: 11px; margin-right: 2px; }
+}
+@media (max-width: 360px) {
+  .toggle { padding: 0 7px; }
+  .toggle::before, .toggle.on::before { content: none; }
+  #fps { display: none; }
+}
 
 /* ── 3-A: 체력, 웨이브, 결과 화면 ───────── */
 #health { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }

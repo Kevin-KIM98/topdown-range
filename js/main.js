@@ -14,6 +14,7 @@ import { createImpacts } from './render/impacts.js';
 import { createDamageNumbers } from './render/damage-numbers.js';
 import { createExplosionsView } from './render/explosions.js';
 import { createZombiesView } from './render/zombies.js';
+import { createPost } from './render/post.js';
 import { createInput } from './input.js';
 import { createUi } from './ui.js';
 
@@ -22,10 +23,14 @@ const canvas = $('view');
 
 // ── 맵이 바뀌어도 그대로 쓰는 것: 렌더러, 입력, 화면 표시, 데미지 숫자 ──────────
 const renderer = createRenderer(canvas);
+// 그리기 호출 수는 한 화면(필터의 여러 번 그리기 포함)을 통째로 센다: 화면마다 직접 0으로 돌린다.
+renderer.info.autoReset = false;
+// 3-F: 화면 필터(미니어처 흐림·색감). 주소에 ?post=0 을 붙이면 꺼진 채로 연다(완료 기준 점검용).
+const post = createPost(renderer, CONFIG);
 const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
 
-// 효과 켜기/끄기(기획서 5번)
-const settings = { tracer: true, laser: true, shake: true };
+// 효과 켜기/끄기(기획서 5번, 3-F에서 "필터" 추가)
+const settings = { tracer: true, laser: true, shake: true, post: new URLSearchParams(window.location.search).get('post') !== '0' };
 
 const input = createInput(CONFIG, {
   touch: $('touch'),
@@ -85,6 +90,7 @@ function resize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
+  post.resize();
   if (S) S.followCam.resize(w, h);
 }
 window.addEventListener('resize', resize);
@@ -112,6 +118,7 @@ function buildSession(mapId) {
     explosions: createExplosionsView(config, scene, world),
     zombiesView: createZombiesView(config, scene, world),
   };
+  post.setLook({ ...CONFIG.post, ...(CONFIG.maps[mapId].post || {}) });
   resize();
 }
 
@@ -327,13 +334,15 @@ function frame(now) {
     cross.useScreen = false;
   }
   ui.frame(dt, world, followCam, cross, input.wheel);
-  renderer.render(S.scene, followCam.camera);
+  renderer.info.reset();
+  if (settings.post) post.render(S.scene, followCam.camera);
+  else renderer.render(S.scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
 
 // 자동 확인용(완료 기준 점검 스크립트가 읽는다). 맵을 바꾸면 딸린 것들이 새로 만들어지므로 그때그때 지금 것을 돌려준다.
 window.__range = {
-  renderer, input, damageNumbers, settings, ui, frame, baseConfig: CONFIG,
+  renderer, input, damageNumbers, settings, ui, frame, post, baseConfig: CONFIG,
   get config() { return S.config; },
   get mapId() { return S.mapId; },
   get stage() { return S.stage; },

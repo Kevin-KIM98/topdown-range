@@ -80,6 +80,9 @@ export function createPost(renderer, config) {
   function resize() {
     renderer.getDrawingBufferSize(size);
     const w = Math.max(1, size.x), h = Math.max(1, size.y);
+    // 고해상도 폰(그림판 220만 점 넘게)에서는 가장자리 매끄럽게 하기를 4배 → 2배로 줄여 메모리·속도 부담을 낮춘다.
+    const samples = w * h > 2.2e6 ? 2 : 4;
+    if (sceneRT.samples !== samples) { sceneRT.samples = samples; sceneRT.dispose(); }
     sceneRT.setSize(w, h);
     const hw = Math.max(1, Math.round(w / 2)), hh = Math.max(1, Math.round(h / 2));
     blurA.setSize(hw, hh);

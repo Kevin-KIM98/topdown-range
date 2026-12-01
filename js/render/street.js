@@ -405,7 +405,7 @@ export function createStreetScene(config, renderer) {
   propsMesh.receiveShadow = true;
   scene.add(propsMesh);
 
-  // ── 표지판 판(위에서 내려다봐도 보이게 뒤로 젖힌다) ──
+  // ── 표지판 판(위에서 내려다봐도 보이게 뒤로 젖힌다). 해를 등져도 알아보게 반사판처럼 조금 스스로 밝다 ──
   const signTex = canvasTexture(256, 224, drawSign);
   const sw = 0.9, sh = 0.78, tilt = -0.55;
   const spos = [], suv = [], sidx = [];
@@ -423,7 +423,7 @@ export function createStreetScene(config, renderer) {
   signGeo.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2));
   signGeo.setIndex(sidx);
   signGeo.computeVertexNormals();
-  const signMesh = new THREE.Mesh(signGeo, new THREE.MeshStandardMaterial({ map: signTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
+  const signMesh = new THREE.Mesh(signGeo, new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.4, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
   signMesh.castShadow = true;
   scene.add(signMesh);
 

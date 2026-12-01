@@ -1,9 +1,9 @@
-// 3단계 3-D 완료 기준(design/plan-stage3.md D5)을 실제 브라우저에서 확인한다: 네온 거리 파괴(차·방벽·건물 겉).
+// 3단계 3-D 완료 기준(design/plan-stage3.md D5)을 실제 브라우저에서 확인한다: 거리 파괴(차·방벽·건물 겉). 3-F부터 네온 거리 대신 거리(낮)에서 돈다.
 // tools/check.cjs가 불러서 쓴다(따로 실행하지 않는다). 결과 표에서는 "6단계" 칸(= 3-D)에 적힌다.
 // 7번의 뒷부분(앞 단계 그대로 통과·콘솔 0건)은 check.cjs가 모아서 판정한다.
 
 const STAGE = 6;
-const NEON = '?start=practice&map=neon';
+const NEON = '?start=practice&map=street'; // (이름은 그대로 두었다: 3-F부터 거리 맵)
 const blast = (damage, radius, d) => (d >= radius ? 0 : Math.round(damage * (1 - d / radius)));
 
 async function runStage3d({ browser, url, openGame, aimStick, criterion, check, near, perf, allLogs, addReadback }) {
@@ -57,7 +57,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
         bars: t.barriers.map((b, i) => ({ hp: b.hp, alive: b.alive, active: b.solid.active, x: b.x, z: b.z, view: inst(tv.barrierMesh, i) })),
         crates: t.crates.map((c) => ({ hp: c.hp, alive: c.alive })), cans: t.canisters.map((c) => c.alive),
         buildings: t.blocks.filter((b) => b.kind === 'building').every((b) => b.solid.active), walls: t.walls.every((x) => x.solid.active),
-        panes: tv.panes.map((p, i) => ({ x: p.x, y: p.y, z: p.z, lit: p.color !== 0x10131a, broken: p.broken, shown: tv.windowMesh ? inst(tv.windowMesh, i).color : null })),
+        panes: tv.panes.map((p, i) => ({ x: p.x, y: p.y, z: p.z, lit: !p.broken, broken: p.broken, shown: tv.windowMesh ? inst(tv.windowMesh, i).color : null })),
         carRespawn: t.carRespawnLeft, barRespawn: t.barrierRespawnLeft,
         debris: im.debris.used, particles: im.particlesLive, cursor: im.particleCursor, flames: im.flamesLive, flameCount: im.flameMesh.count, decals,
         calls: r.renderer.info.render.calls, lights, menu: r.menuOpen, resultShown: shown('result'),
@@ -104,7 +104,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
   const shotsOf = (events) => events.filter((e) => e.type === 'shot');
   const count = (events, type) => events.filter((e) => e.type === type).length;
 
-  // ════ PC: 네온 거리 파괴 ════
+  // ════ PC: 거리 파괴 ════
   await block('PC', 'desktop', 1, NEON, async (g) => {
     const { page } = g;
     const S = () => page.evaluate(() => window.__t.d());
@@ -265,27 +265,27 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     check(straight.max.widest < 0.1 && around.max.widest > 0.8, '좀비: 방벽이 부서진 쪽은 곧장 오고, 방벽이 서 있는 쪽은 돌아서 온다', `옆으로 벗어난 거리 — 부서진 쪽 ${straight.max.widest.toFixed(2)}m, 서 있는 쪽 ${around.max.widest.toFixed(2)}m`);
 
     // ── 5. 건물·끝 벽·창문 ──
-    C(5, '건물·끝 벽은 맞은 자리에서 조각이 떨어지고 깨진 자국이 남지만 그대로 서서 길을 막는다. 창문은 맞으면 깨져 불이 꺼진다');
+    C(5, '건물·끝 벽은 맞은 자리에서 조각이 떨어지고 깨진 자국이 남지만 그대로 서서 길을 막는다. 창문은 맞으면 깨져 어두워진다');
     await fresh();
     s = await S();
-    // 불 켜진 창문 가운데 가로 거리에서 쏘기 좋은 것(왼쪽 위 건물, 차·가스통에서 떨어진 곳)을 고른다
+    // 창문 가운데 가로 거리에서 쏘기 좋은 것(왼쪽 위 건물, 차·가스통에서 떨어진 곳)을 고른다
     const pane = s.panes.find((p) => p.lit && p.x > -14 && p.x < -9) || s.panes.find((p) => p.lit);
     await stand(pane.x, -1.0, 0, -1);
     const before = await S();
     out = await fire(12);
     s = await S();
     const wallShots = shotsOf(out.events);
-    const bigMarks = s.decals.filter((d) => near(d.z, -4, 0.05) && Math.abs(d.x - pane.x) < 1.2);
-    check(wallShots.every((e) => e.hit && e.material === 'concrete' && near(e.z, -4, 0.01)) && s.debris - before.debris >= 12, '건물 벽: 맞은 자리에서 콘크리트 조각이 떨어져 바닥에 남는다', `12발에 조각 ${s.debris - before.debris}개`);
+    const bigMarks = s.decals.filter((d) => near(d.z, -6, 0.05) && Math.abs(d.x - pane.x) < 1.2); // 3-F: 건물 앞면은 z = -6(보도 2m)
+    check(wallShots.every((e) => e.hit && e.material === 'concrete' && near(e.z, -6, 0.01)) && s.debris - before.debris >= 12, '건물 벽: 맞은 자리에서 콘크리트 조각이 떨어져 바닥에 남는다', `12발에 조각 ${s.debris - before.debris}개`);
     check(bigMarks.length >= 10 && bigMarks.every((d) => d.size > 0.25), '건물 벽: 깨진 자국이 보통 탄흔(0.13~0.21m)보다 크게 남는다', `자국 ${bigMarks.length}개, 크기 ${Math.min(...bigMarks.map((d) => d.size)).toFixed(2)}~${Math.max(...bigMarks.map((d) => d.size)).toFixed(2)}m`);
     const hitPane = s.panes.find((p) => p.x === pane.x && p.z === pane.z);
-    check(hitPane.broken && Math.max(...hitPane.shown) < 0.03 && s.panes.filter((p) => p.broken).length === 1, '창문: 맞으면 깨져 불이 꺼진다(다른 창문은 그대로)', `깨진 창문 ${s.panes.filter((p) => p.broken).length}개, 색 ${hitPane.shown.map((v) => v.toFixed(3)).join(',')}`);
+    check(hitPane.broken && Math.max(...hitPane.shown) < 0.03 && s.panes.filter((p) => p.broken).length === 1, '창문: 맞으면 깨져 어두워진다(다른 창문은 그대로)', `깨진 창문 ${s.panes.filter((p) => p.broken).length}개, 색 ${hitPane.shown.map((v) => v.toFixed(3)).join(',')}`);
     await g.shot('pc-s3d-g-wall.png');
     await page.keyboard.down('KeyW');
     await g.run(150);
     await page.keyboard.up('KeyW');
     s = await S();
-    check(s.buildings && s.walls && near(s.pz, -4 + 0.35, 0.01), '건물은 그대로 서서 길을 막는다', `z = ${s.pz.toFixed(2)} (건물 앞면 -4 + 몸 반지름 0.35)`);
+    check(s.buildings && s.walls && near(s.pz, -6 + 0.35, 0.01), '건물은 그대로 서서 길을 막는다', `z = ${s.pz.toFixed(2)} (건물 앞면 -6 + 몸 반지름 0.35)`);
     // 끝 벽(위쪽 거리 끝)
     await stand(-0.9, -12.5, 0, -1);
     const e0 = await S();
@@ -337,7 +337,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     check(s.cars.every((c) => !c.wrecked && !c.burning && c.hp === 200) && s.bars.every((b) => b.alive && b.hp === 150) && s.panes.every((p) => !p.broken) && s.flames === 0 && s.debris === 0 && s.decals.length === 0,
       '"메인"으로 갔다가 다시 들어가면 차·방벽·창문이 처음 상태다(바닥 조각·자국도 없다)', `잔해 ${s.cars.filter((c) => c.wrecked).length}, 깨진 창문 ${s.panes.filter((p) => p.broken).length}, 조각 ${s.debris}`);
     const litAgain = s.panes.find((p) => p.x === pane.x && p.z === pane.z);
-    check(Math.max(...litAgain.shown) > 0.3, '깨졌던 창문에 다시 불이 켜져 있다', `색 ${litAgain.shown.map((v) => v.toFixed(2)).join(',')}`);
+    check(Math.max(...litAgain.shown) > 0.1, '깨졌던 창문이 다시 유리로 돌아와 있다', `색 ${litAgain.shown.map((v) => v.toFixed(2)).join(',')}`);
     // "다시 하기": 웨이브에서 차를 태우다 쓰러진 뒤
     await page.click('#btn-wave');
     await g.run(2);
@@ -372,7 +372,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     await g.shot('pc-s3d-perf-worst.png');
     const boomMax = await page.evaluate(() => window.__t.fast(1, '', true).max);
     perf.stage3dRows = [
-      ['그리기 호출(네온 거리: 좀비 40마리 + 차 3대 불·폭발 + 가스통 6개 연쇄 + 연사)', `${Math.max(burn.calls, s.calls, boomMax.calls)}`, '150 이하', Math.max(burn.calls, s.calls, boomMax.calls) <= 150],
+      ['그리기 호출(거리: 좀비 40마리 + 차 3대 불·폭발 + 가스통 6개 연쇄 + 연사)', `${Math.max(burn.calls, s.calls, boomMax.calls)}`, '150 이하', Math.max(burn.calls, s.calls, boomMax.calls) <= 150],
       ['차 불꽃(3대가 함께 탈 때, 동시 최대)', `${burn.flames}`, '60', burn.flames <= 60],
       ['입자 · 물리 파편 · 탄흔(같은 장면)', `${Math.max(burn.particles, s.particles)} · ${Math.max(burn.debris, s.debris)} · ${Math.max(burn.decals, s.decals.length)}`, '600 · 200 · 150', Math.max(burn.particles, s.particles) <= 600 && Math.max(burn.debris, s.debris) <= 200 && Math.max(burn.decals, s.decals.length) <= 150],
       ['조명(파괴 효과를 넣은 뒤)', `그림자 ${s.lights.shadow}개, 그림자 없음 ${s.lights.plain}개`, '1개, 6개 이하', s.lights.shadow === 1 && s.lights.plain <= 6],
@@ -385,7 +385,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     const S = () => page.evaluate(() => window.__t.d());
     await g.freeze();
     await page.click('.toggle[data-key=shake]');
-    C(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 3-A·3-B·3-C 완료 기준이 그대로 통과하고, 콘솔 오류 0건');
+    C(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 3-A·3-B·거리(3-F) 완료 기준이 그대로 통과하고, 콘솔 오류 0건');
     await g.place(3.2, 0);
     let p = await g.project(3.2, 0.8, -5);
     await page.mouse.move(p.x, p.y);

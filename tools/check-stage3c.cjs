@@ -1,9 +1,10 @@
-// 3단계 3-C 완료 기준(design/plan-stage3.md C3)을 실제 브라우저에서 확인한다: 야간 네온 맵.
-// tools/check.cjs가 불러서 쓴다(따로 실행하지 않는다). 결과 표에서는 "5단계" 칸(= 3-C)에 적힌다.
+// 거리(3-F) 완료 기준(design/plan-stage3.md F6)을 실제 브라우저에서 확인한다: 네온 거리를 대신한 낮 거리와 화면 필터.
+// (3-C의 맵 고르기·이동·사격·웨이브 확인을 그대로 쓰고, 손전등·간판 확인을 낮 빛·꾸밈·필터 확인으로 바꿨다.)
+// tools/check.cjs가 불러서 쓴다(따로 실행하지 않는다). 결과 표에서는 "5단계" 칸(= 3-F 거리)에 적힌다.
 // 7번(앞 단계 그대로 통과·콘솔 0건)은 check.cjs가 모아서 판정한다.
 
 const STAGE = 5;
-const NEON = '?start=practice&map=neon';
+const NEON = '?start=practice&map=street'; // (이름은 그대로: 3-F부터 거리 맵)
 const lumOf = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
 
 async function runStage3c({ browser, url, openGame, aimStick, criterion, check, near, perf, allLogs, addReadback }) {
@@ -40,7 +41,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
         if (o.isSpotLight) lights.spot += 1;
         if (o.isPointLight) lights.point += 1;
       });
-      const f = st.flashlight;
+      const sun = st.sun;
+      const solidKinds = [...new Set(w.targets.solids.map((q) => q.kind))].sort();
       return {
         map: r.mapId, size: [r.config.arena.halfWidth * 2, r.config.arena.front - r.config.arena.back],
         px: w.player.x, pz: w.player.z, aim: w.player.aim, hp: w.player.hp, ammo: w.weapon.ammo, weapon: w.weapon.id,
@@ -53,9 +55,11 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
         menu: r.menuOpen, menuShown: shown('menu'), touchShown: shown('touch'),
         chips: [...document.querySelectorAll('#menu .map')].map((b) => ({ map: b.dataset.map, on: b.classList.contains('on'), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height })),
         lights,
-        flash: f ? { x: f.position.x, y: f.position.y, z: f.position.z, tx: f.target.position.x, tz: f.target.position.z, size: f.shadow.mapSize.x, hasMap: !!f.shadow.map, cast: f.castShadow } : null,
-        signs: st.signMesh ? st.signMesh.geometry.index.count / 6 : 0,
-        signPlaces: st.signPlaces || [], glowPlaces: st.glowPlaces || [],
+        sun: sun ? { size: sun.shadow.mapSize.x, hasMap: !!sun.shadow.map, cast: sun.castShadow, elevation: st.sunDir ? Math.asin(st.sunDir.y) * 180 / Math.PI : 90 } : null,
+        cam: { tilt: r.config.camera.tiltDeg, viewHalf: r.followCam.viewHalf }, rangeTilt: r.baseConfig.camera.tiltDeg,
+        decor: st.decor || null, floorTex: st.floor && st.floor.material.map ? st.floor.material.map.image.width : 0,
+        solidKinds, solidCount: w.targets.solids.length,
+        post: r.settings.post,
         lamp: r.zombiesView.lampOn, drawn: r.zombiesView.drawn,
         resultShown: shown('result'), resultTitle: document.getElementById('result-title').textContent,
         waveBtn: shown('btn-wave'), status: shown('wave-status') ? document.getElementById('wave-status').textContent : '',
@@ -118,6 +122,29 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
       for (let i = 0; i < 10; i++) pf.computeField(f, w.targets.solids, r.config.arena, (i % 5) - 2, (i % 3) - 1);
       return (performance.now() - t0) / 10;
     };
+    // 화면 띠(위 y0~y1 비율)마다: 이웃 점 사이 밝기 차의 평균(또렷할수록 크다)과 평균 채도(최대-최소)
+    T.bands = (bands) => {
+      const v = r.renderer.domElement;
+      const c = T.canvas2 || (T.canvas2 = document.createElement('canvas'));
+      c.width = v.width; c.height = v.height;
+      const g2 = c.getContext('2d', { willReadFrequently: true });
+      g2.drawImage(v, 0, 0);
+      return bands.map(([y0, y1]) => {
+        const top = Math.floor(v.height * y0), h = Math.max(2, Math.floor(v.height * (y1 - y0)));
+        const d = g2.getImageData(0, top, v.width, h).data;
+        const L = (i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        let edge = 0, sat = 0, n = 0;
+        for (let y = 0; y < h - 1; y++) {
+          for (let x = 0; x < v.width - 1; x++) {
+            const i = (y * v.width + x) * 4;
+            edge += Math.abs(L(i) - L(i + 4)) + Math.abs(L(i) - L(i + v.width * 4));
+            sat += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+            n += 1;
+          }
+        }
+        return { edge: edge / n, sat: sat / n };
+      });
+    };
     T.menuFit3c = () => {
       const m = document.getElementById('menu');
       const els = [...m.querySelectorAll('.kicker, h1, .lead, .map, .mode, .howto li, .ver')].filter((e) => e.getClientRects().length);
@@ -129,7 +156,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
 
   const shotsOf = (events) => events.filter((e) => e.type === 'shot');
 
-  // ════ PC: 네온 거리 ════
+  // ════ PC: 거리 ════
   await block('PC', 'desktop', 1, NEON, async (g) => {
     const { page } = g;
     const S = () => page.evaluate(() => window.__t.c());
@@ -164,10 +191,10 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await page.click('.toggle[data-key=shake]'); // 흔들림을 꺼서 쏘는 동안 조준이 밀리지 않게 한다
     await stand(0, 0, 0, -1);
 
-    C(2, '네온 거리에서 이동·사격·수류탄·가스통 폭발이 사격장과 똑같이 동작한다');
+    C(2, '거리에서 이동·사격·수류탄·가스통 폭발이 사격장과 똑같이 동작한다');
     let s = await S();
-    check(s.map === 'neon' && s.size.join('×') === '30×30' && s.crates.length === 6 && s.cans.length === 6 && s.barriers === 4 && s.buildings === 4 && s.cars === 3 && s.boards === 0,
-      '네온 거리가 열린다: 30m × 30m, 상자 6·가스통 6·방벽 4·건물 4·차 3', `${s.size.join('×')}m, 상자 ${s.crates.length}, 가스통 ${s.cans.length}, 방벽 ${s.barriers}, 건물 ${s.buildings}, 차 ${s.cars}`);
+    check(s.map === 'street' && s.size.join('×') === '30×30' && s.crates.length === 6 && s.cans.length === 6 && s.barriers === 4 && s.buildings === 4 && s.cars === 3 && s.boards === 0,
+      '거리가 열린다: 30m × 30m, 상자 6·가스통 6·방벽 4·건물 4·차 3', `${s.size.join('×')}m, 상자 ${s.crates.length}, 가스통 ${s.cans.length}, 방벽 ${s.barriers}, 건물 ${s.buildings}, 차 ${s.cars}`);
     await g.shot('pc-s3c-a-start.png');
     // 이동: W를 0.5초 → 위로 2m
     await page.keyboard.down('KeyD');
@@ -212,60 +239,41 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await g.run(3);
     await g.shot('pc-s3c-b-canister.png');
 
-    // ── 3. 손전등 ──
-    C(3, '손전등이 조준 방향을 비추고, 손전등 밖은 어둡게 보인다');
+    // ── 3. 낮 빛·카메라·꾸밈 ──
+    C(3, '거리: 해 하나가 그림자를 길게 드리우고(1024), 손전등·네온 조명이 없다. 카메라는 사격장보다 높고 비스듬하다. 거리 꾸밈이 보이고 아무것도 막지 않는다');
     await g.run(120); // 폭발 연기가 가라앉게
+    await stand(0, 0, 0, -1);
     s = await S();
-    check(s.lights.shadow === 1 && s.lights.spot === 1 && s.flash && s.flash.cast && s.flash.size === 1024, '그림자를 만드는 조명은 손전등 하나(그림자 지도 1024)', `그림자 조명 ${s.lights.shadow}개, 지도 ${s.flash ? s.flash.size : '-'}`);
-    // 아래쪽 세로 거리(간판·가로등 빛이 닿지 않는 곳)에서 위를 볼 때와 아래를 볼 때
-    const P = { x: 1.2, z: 10.8 };
-    const ahead = { x: P.x, y: 0.03, z: P.z - 4, r: 3 };
-    const behind = { x: P.x, y: 0.03, z: P.z + 3.4, r: 3 };
-    await stand(P.x, P.z, 0, -1);
-    let o = await g.run(2, [ahead, behind]);
+    check(s.lights.shadow === 1 && s.sun && s.sun.cast && s.sun.size === 1024 && s.sun.hasMap, '그림자를 만드는 조명은 해 하나(그림자 지도 1024)', `그림자 조명 ${s.lights.shadow}개, 지도 ${s.sun ? s.sun.size : '-'}`);
+    check(s.lights.spot === 0 && s.lights.plain === 2, '손전등·네온 색 조명이 없다(그림자 없는 조명은 총구 1 + 폭발 1)', `스포트 ${s.lights.spot}개, 그림자 없는 조명 ${s.lights.plain}개`);
+    check(s.sun.elevation <= 45 && 1 / Math.tan(s.sun.elevation * Math.PI / 180) >= 1, '해가 낮게 떠 있어 그림자가 물체 높이보다 길다', `해 고도 ${s.sun.elevation.toFixed(0)}도 → 1m 물체의 그림자 ${(1 / Math.tan(s.sun.elevation * Math.PI / 180)).toFixed(2)}m`);
+    // 왼쪽 위 건물(높이 3.6m)의 그림자: 건물 앞면(z = -6)에서 3m 떨어진 차도는 그늘이고, 그늘 밖 같은 줄은 밝다.
+    const shade = { x: -12, y: 0.02, z: -3.0, r: 2 }, sunny = { x: -12, y: 0.02, z: 1.0, r: 2 };
+    let o = await g.run(2, [shade, sunny]);
+    const shL = lumOf(o.pixels[0].hi), suL = lumOf(o.pixels[1].hi);
+    check(shL < suL * 0.6, '건물 그림자가 길게 눕는다: 건물 앞면에서 3m 떨어진 차도까지 그늘이다', `그늘 밝기 ${shL.toFixed(0)}, 해 드는 곳 밝기 ${suL.toFixed(0)}`);
+    await g.shot('pc-s3c-c-daylight.png');
+    check(s.cam.tilt === 40 && s.cam.tilt > s.rangeTilt, '카메라가 사격장보다 비스듬하다(수직에서 40도, 사격장 28도)', `거리 ${s.cam.tilt}도, 사격장 ${s.rangeTilt}도`);
+    const D = s.decor;
+    check(D && D.lamps === 4 && D.signs === 2 && D.trees >= 3 && D.tufts >= 50 && D.outer >= 10 && s.floorTex >= 2048, '거리 꾸밈이 있다: 가로등 4·표지판 2·나무·풀포기, 맵 밖 건물, 차선·횡단보도를 그린 바닥(2048)', D ? `가로등 ${D.lamps}, 표지판 ${D.signs}, 나무 ${D.trees}, 풀포기 ${D.tufts}, 맵 밖 건물 ${D.outer}` : '없음');
+    // 표지판(빨간 역삼각형)이 화면에 빨갛게 보인다
+    o = await g.run(2, [{ x: 4.7, y: 2.0, z: -4.65, r: 4 }]);
+    const red = o.pixels[0].hi;
+    check(red[0] > 110 && red[0] > red[1] * 1.6 && red[0] > red[2] * 1.6, '표지판이 위에서도 보인다(빨간 판)', `색 ${red.join(',')}`);
+    // 꾸밈은 막지 않는다: 판정 물체는 상자·가스통·방벽·블록·벽뿐이고, 가로등 기둥을 지나 걸어갈 수 있고 총알도 지나간다.
+    check(s.solidKinds.join() === 'barrier,building,canister,car,crate,wall' && s.solidCount === 6 + 6 + 4 + 7 + 4, '꾸밈(가로등·표지판·나무·풀)은 판정 물체가 아니다', `판정 물체 ${s.solidCount}개: ${s.solidKinds.join(', ')}`);
+    await g.place(-4.45, -11.5);
+    await page.keyboard.down('KeyS');
+    await g.run(60);
+    await page.keyboard.up('KeyS');
     s = await S();
-    const dirUp = Math.atan2(s.flash.tz - s.flash.z, s.flash.tx - s.flash.x);
-    const upA = lumOf(o.pixels[0].hi), upB = lumOf(o.pixels[1].hi);
-    check(near(s.aim, -Math.PI / 2, 0.05), '(준비) 사수가 위쪽을 조준하고 있다', `조준 ${(s.aim * 180 / Math.PI).toFixed(1)}도`);
-    check(near(dirUp, s.aim, 0.01) && near(Math.hypot(s.flash.x - s.px, s.flash.z - s.pz), 0.75, 0.01), '손전등은 총 앞(0.75m)에서 조준 방향을 향한다', `조준 ${(s.aim * 180 / Math.PI).toFixed(0)}도, 손전등 ${(dirUp * 180 / Math.PI).toFixed(0)}도`);
-    check(upA > 70 && upA > upB * 3 && upB < 45, '위를 조준: 앞쪽 4m 바닥은 밝고, 등 뒤 바닥은 어둡다', `앞 밝기 ${upA.toFixed(0)}, 뒤 밝기 ${upB.toFixed(0)}`);
-    await g.shot('pc-s3c-c-flashlight.png');
-    await stand(P.x, P.z, 0, 1);
-    o = await g.run(2, [ahead, behind]);
-    s = await S();
-    const dirDown = Math.atan2(s.flash.tz - s.flash.z, s.flash.tx - s.flash.x);
-    const dnA = lumOf(o.pixels[0].hi), dnB = lumOf(o.pixels[1].hi);
-    check(near(dirDown, s.aim, 0.01) && dnB > 70 && dnB > dnA * 3 && dnA < 45, '아래를 조준하면 손전등도 따라 돌아서, 이번에는 아래쪽이 밝고 위쪽이 어둡다', `위 밝기 ${dnA.toFixed(0)}, 아래 밝기 ${dnB.toFixed(0)}`);
-    check(s.flash.hasMap, '손전등이 그림자를 만든다(그림자 지도가 그려진다)');
-
-    // ── 4. 네온 간판 ──
-    C(4, '네온 간판이 빛나고 근처 바닥에 색 빛이 번진다');
-    s = await S();
-    check(s.signs === 8 && s.signPlaces.length === 8 && s.glowPlaces.length === 8, '네온 간판 8개', `${s.signs}개`);
-    check(s.lights.plain === 6 && s.lights.point === 6, '그림자 없는 조명은 6개(네온 색 조명 4 + 총구 1 + 폭발 1)', `${s.lights.plain}개`);
-    // 색마다: 그 색 간판 근처에서(손전등은 다른 쪽을 보게 하고) 간판과 바닥의 색을 읽는다.
-    const hue = {
-      pink: (p) => p[0] - p[1] > 40 && p[2] > p[1],
-      cyan: (p) => p[1] - p[0] > 30 && p[2] - p[0] > 30,
-      yellow: (p) => p[0] - p[2] > 40 && p[1] - p[2] > 30,
-      purple: (p) => p[2] - p[1] > 30 && p[0] > p[1],
-    };
-    const NAME = { pink: '분홍', cyan: '청록', yellow: '노랑', purple: '보라' };
-    const signs = s.signPlaces.map((q, i) => ({ ...q, glow: s.glowPlaces[i], i }));
-    const seenColors = {};
-    for (const sign of signs) {
-      const roof = sign.glow.z < sign.z; // 지붕 위 간판: 빛이 위쪽(거리)으로 번진다
-      // 빛 무늬에서 조금 떨어져, 손전등이 반대쪽을 보게 선다(지붕 간판은 화면 아래쪽에 있어서 가까이 선다).
-      await stand(sign.glow.x, sign.glow.z + (roof ? -1.6 : 3), 0, roof ? -1 : 1);
-      const px = await g.run(2, [{ x: sign.x, y: sign.y, z: sign.z, r: 6 }, { x: sign.glow.x, y: 0.03, z: sign.glow.z, r: 4 }]);
-      const signPx = px.pixels[0].hi, groundPx = px.pixels[1].hi;
-      const okSign = lumOf(signPx) > 150;
-      const okGround = hue[sign.color](groundPx) && lumOf(groundPx) > 28;
-      seenColors[sign.color] = (seenColors[sign.color] || []).concat([{ okSign, okGround, signPx, groundPx }]);
-      check(okSign && okGround, `간판 ${sign.i + 1}(${NAME[sign.color]}): 손전등이 닿지 않아도 간판이 밝고, 앞 바닥이 ${NAME[sign.color]}빛으로 물든다`, `간판 색 ${signPx.join(',')} · 바닥 색 ${groundPx.join(',')}`);
-      if (sign.i === 0) await g.shot('pc-s3c-d-neon.png');
-    }
-    check(Object.keys(seenColors).sort().join() === 'cyan,pink,purple,yellow', '간판 색은 분홍·청록·보라·노랑 네 가지');
+    check(near(s.px, -4.45, 0.01) && s.pz > -9.5 + 1, '사수가 가로등 기둥(-4.45, -9.5)을 지나 걸어간다', `(${s.px.toFixed(2)}, ${s.pz.toFixed(2)})`);
+    await stand(-4.45, -12.5, 0, 1);
+    await page.mouse.down();
+    out = await g.run(20);
+    await page.mouse.up();
+    const poleShots = shotsOf(out.events);
+    check(poleShots.length >= 3 && poleShots.every((e) => !e.hit || e.z > -9.0), '총알이 가로등 기둥에 막히지 않는다', `${poleShots.length}발, 가장 가까운 명중점 z = ${poleShots.filter((e) => e.hit).length ? Math.min(...poleShots.filter((e) => e.hit).map((e) => e.z)).toFixed(2) : '없음'}`);
 
     // ── 5. 건물·차 ──
     C(5, '건물·차를 뚫고 지나가거나 쏠 수 없다(좀비도 마찬가지)');
@@ -277,8 +285,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await page.keyboard.up('KeyA');
     await page.keyboard.up('KeyW');
     s = await S();
-    // 건물(x ≤ -4, z ≤ -4)의 가장 가까운 점까지의 거리가 몸 반지름(0.35m)보다 작으면 파고든 것이다.
-    const gap = Math.hypot(s.px - Math.min(s.px, -4), s.pz - Math.min(s.pz, -4));
+    // 건물(x ≤ -6, z ≤ -6: 3-F부터 보도 2m)의 가장 가까운 점까지의 거리가 몸 반지름(0.35m)보다 작으면 파고든 것이다.
+    const gap = Math.hypot(s.px - Math.min(s.px, -6), s.pz - Math.min(s.pz, -6));
     check(gap >= 0.35 - 0.005, '사수: 건물 쪽으로 4초 걸어도 건물 안으로 들어가지 못한다', `위치 (${s.px.toFixed(2)}, ${s.pz.toFixed(2)}), 건물까지 ${gap.toFixed(2)}m(몸 반지름 0.35m)`);
     // 차: 위쪽 차(x -3.8 ~ -2.0) 옆에서 차 쪽으로 걷는다
     await stand(0, -9, -1, 0);
@@ -299,7 +307,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     out = await g.run(20);
     await page.mouse.up();
     const wallShots = shotsOf(out.events);
-    const onFace = (e) => (near(e.x, -4, 0.01) && e.z <= -4 + 0.01) || (near(e.z, -4, 0.01) && e.x <= -4 + 0.01);
+    const onFace = (e) => (near(e.x, -6, 0.01) && e.z <= -6 + 0.01) || (near(e.z, -6, 0.01) && e.x <= -6 + 0.01);
     check(wallShots.length >= 3 && wallShots.every((e) => e.hit && e.material === 'concrete' && onFace(e)), '총알: 건물 겉면에서 멈춘다(건물 안쪽으로 들어가지 않는다)',
       wallShots[0] ? `${wallShots.length}발, 첫 명중점 (${wallShots[0].x.toFixed(2)}, ${wallShots[0].z.toFixed(2)})` : '발사 없음');
     // 좀비: 건물 뒤·차 뒤에 놓고 30초 — 파고들지 않고 돌아서 온다
@@ -308,7 +316,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await g.run(2);
     await page.evaluate(() => {
       window.__t.holdWave3c();
-      for (const [type, x, z] of [['walker', -6, -12], ['brute', 12, -1], ['runner', -3.2, -12.5], ['walker', 3.6, 13]]) window.__t.spawnAt(type, x, z);
+      for (const [type, x, z] of [['walker', -5, -12], ['brute', 12, -1], ['runner', -3.2, -12.5], ['walker', 3.6, 13]]) window.__t.spawnAt(type, x, z);
     });
     await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res()))));
     const zr = await page.evaluate(() => window.__t.runN(1500, { godmode: true, small: true }));
@@ -316,7 +324,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     check(zr.nearest < 0.4, '좀비: 건물과 차를 돌아서 사수에게 닿는다', `사수와 가장 가까웠던 거리 ${zr.nearest.toFixed(2)}m`);
   });
 
-  // ════ PC: 네온 거리 웨이브(네 끝에서 나오고 5웨이브 진행) + 성능 ════
+  // ════ PC: 거리 웨이브(네 끝에서 나오고 5웨이브 진행) + 성능 ════
   await block('PC 웨이브', 'desktop', 1, NEON, async (g) => {
     const { page } = g;
     const S = () => page.evaluate(() => window.__t.c());
@@ -329,9 +337,9 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await page.mouse.move(p0.x, p0.y);
     await g.run(30);
 
-    C(6, '네온 거리에서 "웨이브 시작"을 누르면 네 끝에서 좀비가 나와 5웨이브가 진행된다');
+    C(6, '거리에서 "웨이브 시작"을 누르면 네 끝에서 좀비가 나와 5웨이브가 진행된다');
     let s = await S();
-    check(s.waveBtn && s.mode === 'practice' && s.alive === 0, '네온 거리에서도 누르기 전에는 좀비가 없다', `상태 ${s.mode}`);
+    check(s.waveBtn && s.mode === 'practice' && s.alive === 0, '거리에서도 누르기 전에는 좀비가 없다', `상태 ${s.mode}`);
     await page.click('#btn-wave');
     // 웨이브 1: 잡지 않고 10초 — 어디서 나오는지, 다가오는지
     let r1 = await runN(600, { godmode: true });
@@ -354,9 +362,9 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await page.click('#btn-restart');
     await g.run(5);
     s = await S();
-    check(s.map === 'neon' && s.mode === 'practice' && s.alive === 0 && near(s.px, 0, 1e-9) && near(s.pz, 0, 1e-9), '"다시 하기"를 누르면 네온 거리의 처음 상태가 된다(교차로 한가운데)', `(${s.px}, ${s.pz}), 상태 ${s.mode}`);
+    check(s.map === 'street' && s.mode === 'practice' && s.alive === 0 && near(s.px, 0, 1e-9) && near(s.pz, 0, 1e-9), '"다시 하기"를 누르면 거리의 처음 상태가 된다(교차로 한가운데)', `(${s.px}, ${s.pz}), 상태 ${s.mode}`);
 
-    // ── 성능: 좀비 40마리 + 연사 + 가스통 연쇄 + 수류탄(네온 거리) ──
+    // ── 성능: 좀비 40마리 + 연사 + 가스통 연쇄 + 수류탄(거리) ──
     await page.click('#btn-wave');
     await g.run(2);
     await page.evaluate(() => {
@@ -378,22 +386,22 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await g.shot('pc-s3c-perf-worst.png');
     const pathMs = await page.evaluate(() => window.__t.pathMs());
     perf.stage3cRows = [
-      ['그리기 호출(네온 거리: 좀비 40마리 + 연사 + 가스통 6개 연쇄 + 수류탄)', `${worst.maxCalls}`, '150 이하', worst.maxCalls <= 150],
-      ['좀비(네온 거리, 동시)', `${worst.maxAlive} (그려진 수 ${worst.maxDrawn})`, '40', worst.maxAlive <= 40 && worst.maxDrawn <= 40],
-      ['그림자 조명(네온 거리)', `${s.lights.shadow}개(손전등), ${s.flash.size}`, '1개, 1024', s.lights.shadow === 1 && s.flash.size === 1024],
-      ['그림자 없는 조명(네온 거리)', `${s.lights.plain}개(네온 4 + 총구 1 + 폭발 1)`, '6 이하', s.lights.plain <= 6],
+      ['그리기 호출(거리: 좀비 40마리 + 연사 + 가스통 6개 연쇄 + 수류탄)', `${worst.maxCalls}`, '150 이하', worst.maxCalls <= 150],
+      ['좀비(거리, 동시)', `${worst.maxAlive} (그려진 수 ${worst.maxDrawn})`, '40', worst.maxAlive <= 40 && worst.maxDrawn <= 40],
+      ['그림자 조명(거리)', `${s.lights.shadow}개(해), ${s.sun.size}`, '1개, 1024', s.lights.shadow === 1 && s.sun.size === 1024],
+      ['그림자 없는 조명(거리)', `${s.lights.plain}개(총구 1 + 폭발 1)`, '6 이하', s.lights.plain <= 6],
     ];
     perf.stage3cPathMs = pathMs;
   });
 
-  // ════ 폰: 네온 거리 ════
+  // ════ 폰: 거리 ════
   await block('폰', 'phone', 2, NEON, async (g) => {
     const { page } = g;
     const S = () => page.evaluate(() => window.__t.c());
     await g.freeze();
     await g.run(20);
 
-    C(2, '네온 거리에서 이동·사격·수류탄·가스통 폭발이 사격장과 똑같이 동작한다');
+    C(2, '거리에서 이동·사격·수류탄·가스통 폭발이 사격장과 똑같이 동작한다');
     let s = await S();
     await g.shot('phone-s3c-a-start.png');
     await g.touch('touchStart', [{ x: g.L.x, y: g.L.y, id: 1 }]);
@@ -420,18 +428,82 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     check(thr && fly.events.some((e) => e.type === 'explosion') && near(thr.x, before.px, 0.05) && near(thr.z, before.pz - 8, 0.05), '폰: 수류탄 버튼을 톡 누르면 조준 방향 8m로 던지고 터진다',
       thr ? `목표 (${thr.x.toFixed(2)}, ${thr.z.toFixed(2)})` : '투척 없음');
 
-    C(6, '네온 거리에서 "웨이브 시작"을 누르면 네 끝에서 좀비가 나와 5웨이브가 진행된다');
+    C(6, '거리에서 "웨이브 시작"을 누르면 네 끝에서 좀비가 나와 5웨이브가 진행된다');
     await page.tap('#btn-wave');
     await aimStick(g, 0, -1, 0.5);
     await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res()))));
     const r = await page.evaluate(() => window.__t.runN(540, { godmode: true }));
     s = await S();
-    check(s.mode === 'wave' && r.events.filter((e) => e.type === 'zombieSpawn').length === 8 && /웨이브 1\/5/.test(s.status), '폰: "웨이브 시작"을 누르면 네온 거리에서 웨이브가 시작된다', s.status);
+    check(s.mode === 'wave' && r.events.filter((e) => e.type === 'zombieSpawn').length === 8 && /웨이브 1\/5/.test(s.status), '폰: "웨이브 시작"을 누르면 거리에서 웨이브가 시작된다', s.status);
     await g.shot('phone-s3c-c-wave.png');
     await aimStick(g, 0, -1, 1);
     await g.run(25);
     await g.shot('phone-s3c-d-wave-fire.png');
     await g.touch('touchEnd', []);
+  });
+
+  // ════ 화면 필터(폰, 두 맵): 미니어처 흐림·색감, 설정으로 끄기 ════
+  await block('필터', 'phone', 1, `${NEON}&post=1`, async (g) => {
+    const { page } = g;
+    const S = () => page.evaluate(() => window.__t.c());
+    await g.freeze();
+    await page.tap('.toggle[data-key=shake]');
+    await g.run(30);
+    C(4, '화면 필터: 위·아래는 흐리고 가운데는 또렷하다. 설정에서 끄면 필터 없는 화면이 된다. 두 맵 모두 적용된다');
+    // 한 맵에서: 필터 켬(A) → 끔(B) → 다시 켬(C)으로 같은 장면을 그려 띠마다 비교한다.
+    const measure = async (bands) => {
+      const one = async () => { const o = await g.run(1); const calls = await page.evaluate(() => window.__range.renderer.info.render.calls); return { b: await page.evaluate((bb) => window.__t.bands(bb), bands), calls }; };
+      const A = await one();
+      await page.tap('.toggle[data-key=post]');
+      const B = await one();
+      const off = (await S()).post;
+      await page.tap('.toggle[data-key=post]');
+      const C2 = await one();
+      return { A, B, C: C2, off, on: (await S()).post };
+    };
+    const rt = (a, b) => a / Math.max(1e-6, b);
+    // 거리: 위 5~12%, 가운데 46~56%, 아래 90~97%
+    let m = await measure([[0.05, 0.12], [0.46, 0.56], [0.9, 0.97]]);
+    await g.shot('phone-s3c-f-filter-street.png');
+    let [top, mid, bot] = [0, 1, 2].map((i) => ({ on: m.A.b[i], off: m.B.b[i] }));
+    check(m.on && rt(top.on.edge, top.off.edge) < 0.6 && rt(bot.on.edge, bot.off.edge) < 0.6, '거리: 필터를 켜면 화면 위·아래가 흐려진다',
+      `또렷함(켬/끔) 위 ${top.on.edge.toFixed(1)}/${top.off.edge.toFixed(1)}, 아래 ${bot.on.edge.toFixed(1)}/${bot.off.edge.toFixed(1)}`);
+    check(rt(mid.on.edge, mid.off.edge) > 0.85, '거리: 가운데(사수 주변)는 또렷하게 남는다', `또렷함(켬/끔) ${mid.on.edge.toFixed(1)}/${mid.off.edge.toFixed(1)}`);
+    check(rt(mid.on.sat, mid.off.sat) < 0.95, '거리: 색이 조금 바랜다(채도가 낮아진다)', `채도(켬/끔) ${mid.on.sat.toFixed(1)}/${mid.off.sat.toFixed(1)}`);
+    check(m.off === false && m.A.calls - m.B.calls === 3 && Math.abs(rt(m.C.b[0].edge, m.A.b[0].edge) - 1) < 0.02, '설정의 "필터" 단추로 끄면 필터 없이 그리고(그리기 3번 줄어든다), 다시 켜면 돌아온다',
+      `그리기 호출 켬 ${m.A.calls} · 끔 ${m.B.calls}`);
+    // 사격장: 위쪽 표적을 가리지 않게 맨 가장자리만 살짝 흐리다.
+    await page.evaluate(() => window.__range.selectMap('range'));
+    await g.run(30);
+    m = await measure([[0.0, 0.04], [0.46, 0.56], [0.97, 1.0]]);
+    await g.shot('phone-s3c-g-filter-range.png');
+    [top, mid, bot] = [0, 1, 2].map((i) => ({ on: m.A.b[i], off: m.B.b[i] }));
+    check((await S()).map === 'range' && rt(top.on.edge, top.off.edge) < 0.9 && rt(mid.on.edge, mid.off.edge) > 0.9 && rt(mid.on.sat, mid.off.sat) < 0.95,
+      '사격장에도 필터가 적용된다(맨 위 가장자리만 살짝 흐리고 가운데는 또렷, 색은 조금 바램)',
+      `또렷함(켬/끔) 위 ${top.on.edge.toFixed(1)}/${top.off.edge.toFixed(1)}, 가운데 ${mid.on.edge.toFixed(1)}/${mid.off.edge.toFixed(1)} · 채도 ${mid.on.sat.toFixed(1)}/${mid.off.sat.toFixed(1)}`);
+    // 폰 세로 화면: 설정 단추 4개와 메인 단추가 겹치지 않고 화면 안에 있다
+    const fit = await page.evaluate(() => {
+      const rects = [...document.querySelectorAll('#settings .toggle, #btn-menu')].map((e) => e.getBoundingClientRect());
+      let overlap = false;
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i], b = rects[j];
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap = true;
+      }
+      return { overlap, minX: Math.min(...rects.map((q) => q.left)), maxX: Math.max(...rects.map((q) => q.right)), w: window.innerWidth, n: rects.length };
+    });
+    check(fit.n === 5 && !fit.overlap && fit.minX >= 0 && fit.maxX <= fit.w, '폰 세로 화면: 설정 단추 4개(필터 포함)와 메인 단추가 겹치지 않고 화면 안에 있다', `${fit.minX.toFixed(0)}~${fit.maxX.toFixed(0)} / ${fit.w}`);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await g.run(3);
+    const fit2 = await page.evaluate(() => {
+      const rects = [...document.querySelectorAll('#settings .toggle, #btn-menu')].map((e) => e.getBoundingClientRect());
+      let overlap = false;
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i], b = rects[j];
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap = true;
+      }
+      return { overlap, minX: Math.min(...rects.map((q) => q.left)), maxX: Math.max(...rects.map((q) => q.right)), w: window.innerWidth };
+    });
+    check(!fit2.overlap && fit2.minX >= 0 && fit2.maxX <= fit2.w, '작은 폰(320×568)에서도 설정 단추와 메인 단추가 겹치지 않는다', `${fit2.minX.toFixed(0)}~${fit2.maxX.toFixed(0)} / ${fit2.w}`);
   });
 
   // ════ 시작 화면의 맵 고르기(PC) ════
@@ -440,25 +512,25 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     const S = () => page.evaluate(() => window.__t.c());
     await g.freeze();
 
-    C(1, '시작 화면의 맵 고르기로 사격장과 네온 거리를 오갈 수 있고, 바꾸면 처음 상태로 시작한다');
+    C(1, '시작 화면의 맵 고르기로 사격장과 거리를 오갈 수 있고, 바꾸면 처음 상태로 시작한다');
     let s = await S();
     const chip = (st, id) => st.chips.find((c) => c.map === id);
-    check(s.menu && s.map === 'range' && s.chips.length === 2 && chip(s, 'range').on && !chip(s, 'neon').on, '시작 화면에 맵 고르기(사격장·네온 거리)가 있고, 처음에는 사격장이 골라져 있다', `맵 ${s.map}`);
+    check(s.menu && s.map === 'range' && s.chips.length === 2 && chip(s, 'range').on && !chip(s, 'street').on, '시작 화면에 맵 고르기(사격장·거리)가 있고, 처음에는 사격장이 골라져 있다', `맵 ${s.map}`);
     const rangeWorld = s.worldId;
     await page.click('.map[data-map=range]');
     await g.run(2);
     check((await S()).worldId === rangeWorld, '이미 고른 맵을 다시 눌러도 아무 일도 없다');
-    await page.click('.map[data-map=neon]');
+    await page.click('.map[data-map=street]');
     await g.run(3);
     s = await S();
     const memNeon = s.mem;
-    check(s.menu && s.map === 'neon' && chip(s, 'neon').on && !chip(s, 'range').on && s.size.join('×') === '30×30' && s.lights.spot === 1 && s.signs === 8,
-      '"네온 거리"를 누르면 시작 화면 뒤로 네온 거리가 깔린다(밤, 간판 8개, 손전등)', `맵 ${s.map}, ${s.size.join('×')}m`);
-    await g.shot('pc-s3c-menu-neon.png');
+    check(s.menu && s.map === 'street' && chip(s, 'street').on && !chip(s, 'range').on && s.size.join('×') === '30×30' && s.lights.spot === 0 && s.sun && s.sun.size === 1024,
+      '"거리"를 누르면 시작 화면 뒤로 거리가 깔린다(낮, 해 그림자)', `맵 ${s.map}, ${s.size.join('×')}m`);
+    await g.shot('pc-s3c-menu-street.png');
     await page.click('#btn-play-practice');
     await g.run(30);
     s = await S();
-    check(!s.menu && s.map === 'neon' && s.mode === 'practice' && near(s.px, 0, 1e-9) && near(s.pz, 0, 1e-9) && s.ammo === 30 && s.crates.every(Boolean), '"연습"을 누르면 네온 거리의 처음 상태로 시작한다(교차로 한가운데, 상자·탄 그대로)', `(${s.px}, ${s.pz}), 탄 ${s.ammo}`);
+    check(!s.menu && s.map === 'street' && s.mode === 'practice' && near(s.px, 0, 1e-9) && near(s.pz, 0, 1e-9) && s.ammo === 30 && s.crates.every(Boolean), '"연습"을 누르면 거리의 처음 상태로 시작한다(교차로 한가운데, 상자·탄 그대로)', `(${s.px}, ${s.pz}), 탄 ${s.ammo}`);
     // 어지럽힌다: 쏘고, 움직이고, 수류탄을 던진다
     const p = await g.project(2.9, 0.5, -6.2);
     await page.mouse.move(p.x, p.y);
@@ -471,7 +543,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await page.keyboard.press('KeyG');
     await g.run(170);
     const messy = await S();
-    check(messy.shots > 5 && messy.casings > 0 && messy.gren === 3 && messy.craters === 1 && messy.px > 1, '(준비) 네온 거리에서 쏘고 움직이고 수류탄을 던졌다', `발사 ${messy.shots}, 탄피 ${messy.casings}, 크레이터 ${messy.craters}`);
+    check(messy.shots > 5 && messy.casings > 0 && messy.gren === 3 && messy.craters === 1 && messy.px > 1, '(준비) 거리에서 쏘고 움직이고 수류탄을 던졌다', `발사 ${messy.shots}, 탄피 ${messy.casings}, 크레이터 ${messy.craters}`);
     await page.click('#btn-menu');
     await g.run(3);
     await page.click('.map[data-map=range]');
@@ -492,21 +564,21 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     const out = await g.run(3);
     await page.mouse.up();
     check(out.events.some((e) => e.type === 'boardHit' && e.damage === 10), '사격장에서는 지금까지처럼 정면 표적판에 맞는다');
-    // 다시 네온 거리: 아까 어지럽힌 흔적이 남아 있지 않다
+    // 다시 거리: 아까 어지럽힌 흔적이 남아 있지 않다
     await page.click('#btn-menu');
     await g.run(3);
-    await page.click('.map[data-map=neon]');
+    await page.click('.map[data-map=street]');
     await g.run(3);
     await page.click('#btn-play-wave');
     await g.run(5);
     s = await S();
-    check(s.map === 'neon' && s.mode === 'wave' && s.wave === 1 && s.decals === 0 && s.casings === 0 && s.craters === 0 && s.gren === 4 && s.crates.every(Boolean) && near(s.px, 0, 1e-9),
-      '다시 네온 거리를 골라 "웨이브 도전"을 누르면 처음 상태에서 웨이브 1이 시작된다', `상태 ${s.mode}, 탄흔 ${s.decals}, 크레이터 ${s.craters}`);
+    check(s.map === 'street' && s.mode === 'wave' && s.wave === 1 && s.decals === 0 && s.casings === 0 && s.craters === 0 && s.gren === 4 && s.crates.every(Boolean) && near(s.px, 0, 1e-9),
+      '다시 거리를 골라 "웨이브 도전"을 누르면 처음 상태에서 웨이브 1이 시작된다', `상태 ${s.mode}, 탄흔 ${s.decals}, 크레이터 ${s.craters}`);
     // 맵을 여러 번 오가도 그래픽 자원이 쌓이지 않는다(앞 맵의 것을 치운다)
     await page.click('#btn-menu'); await g.run(2);
     for (let i = 0; i < 3; i++) { // 시작 화면에서 맵 버튼만 번갈아 누른다
       await page.click('.map[data-map=range]'); await g.run(2);
-      await page.click('.map[data-map=neon]'); await g.run(2);
+      await page.click('.map[data-map=street]'); await g.run(2);
     }
     s = await S();
     check(s.mem.geo <= memNeon.geo + 2 && s.mem.tex <= memNeon.tex + 2, '맵을 여러 번 오가도 그래픽 자원(도형·그림)이 쌓이지 않는다', `도형 ${memNeon.geo} → ${s.mem.geo}, 그림 ${memNeon.tex} → ${s.mem.tex}`);
@@ -519,22 +591,22 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await g.freeze();
     await g.run(3);
 
-    C(1, '시작 화면의 맵 고르기로 사격장과 네온 거리를 오갈 수 있고, 바꾸면 처음 상태로 시작한다');
+    C(1, '시작 화면의 맵 고르기로 사격장과 거리를 오갈 수 있고, 바꾸면 처음 상태로 시작한다');
     let s = await S();
     const fit = await page.evaluate(() => window.__t.menuFit3c());
     check(fit.minX >= 0 && fit.minY >= 0 && fit.maxX <= fit.w && fit.maxY <= fit.h && s.chips.every((c) => c.h >= 44 && c.w >= 120),
       '폰 세로 화면: 맵 고르기를 넣어도 시작 화면이 한 화면에 들어오고, 맵 버튼이 누르기에 충분히 크다',
       `내용 ${Math.round(fit.minY)}~${Math.round(fit.maxY)} / 화면 높이 ${fit.h}, 맵 버튼 ${s.chips.map((c) => `${Math.round(c.w)}×${Math.round(c.h)}`).join(', ')}`);
     await g.shot('phone-s3c-0-menu.png');
-    await page.tap('.map[data-map=neon]');
+    await page.tap('.map[data-map=street]');
     await g.run(3);
     s = await S();
-    check(s.map === 'neon' && s.chips.find((c) => c.map === 'neon').on, '폰: "네온 거리"를 누르면 네온 거리가 골라진다', `맵 ${s.map}`);
-    await g.shot('phone-s3c-1-menu-neon.png');
+    check(s.map === 'street' && s.chips.find((c) => c.map === 'street').on, '폰: "거리"를 누르면 거리가 골라진다', `맵 ${s.map}`);
+    await g.shot('phone-s3c-1-menu-street.png');
     await page.tap('#btn-play-wave');
     await g.run(120);
     s = await S();
-    check(!s.menu && s.map === 'neon' && s.mode === 'wave' && s.touchShown, '폰: 이어서 "웨이브 도전"을 누르면 네온 거리에서 웨이브가 시작된다', `상태 ${s.mode}`);
+    check(!s.menu && s.map === 'street' && s.mode === 'wave' && s.touchShown, '폰: 이어서 "웨이브 도전"을 누르면 거리에서 웨이브가 시작된다', `상태 ${s.mode}`);
     await page.tap('#btn-menu');
     await g.run(3);
     await page.tap('.map[data-map=range]');
@@ -546,7 +618,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
   });
 
   // 작은 화면에서도 시작 화면이 잘리지 않는가(맵 고르기가 늘어난 뒤)
-  C(1, '시작 화면의 맵 고르기로 사격장과 네온 거리를 오갈 수 있고, 바꾸면 처음 상태로 시작한다');
+  C(1, '시작 화면의 맵 고르기로 사격장과 거리를 오갈 수 있고, 바꾸면 처음 상태로 시작한다');
   for (const [name, w, h] of [['작은 폰 세로', 320, 568], ['가로로 눕힌 폰', 740, 360]]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
     try {

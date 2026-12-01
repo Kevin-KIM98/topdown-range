@@ -13,6 +13,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     let g = null;
     try {
       g = await openGame(browser, url, kind, scale, query);
+      // 3-G: 재질 그림을 다 받아 바닥·건물을 다시 그린 뒤에 시작한다(도중에 바뀌면 화면 비교가 흔들린다)
+      await g.page.waitForFunction(() => { const st = window.__range.stage; return !st.surfaces || st.surfaces.ready; }, null, { timeout: 60000 });
       await install(g.page);
       await fn(g);
       allLogs.push(...g.logs.map((l) => `(3-C ${name}) ${l}`));
@@ -58,7 +60,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
         sun: sun ? { size: sun.shadow.mapSize.x, hasMap: !!sun.shadow.map, cast: sun.castShadow, elevation: st.sunDir ? Math.asin(st.sunDir.y) * 180 / Math.PI : 90 } : null,
         cam: { tilt: r.config.camera.tiltDeg, viewHalf: r.followCam.viewHalf }, rangeTilt: r.baseConfig.camera.tiltDeg,
         decor: st.decor || null, floorTex: st.floor && st.floor.material.map ? st.floor.material.map.image.width : 0,
-        solidKinds, solidCount: w.targets.solids.length,
+        solidKinds, solidCount: w.targets.solids.length, surf: st.surfaces || null,
         post: r.settings.post,
         lamp: r.zombiesView.lampOn, drawn: r.zombiesView.drawn,
         resultShown: shown('result'), resultTitle: document.getElementById('result-title').textContent,
@@ -296,6 +298,7 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     check(s.cam.tilt === 40 && s.cam.tilt > s.rangeTilt, '카메라가 사격장보다 비스듬하다(수직에서 40도, 사격장 28도)', `거리 ${s.cam.tilt}도, 사격장 ${s.rangeTilt}도`);
     const D = s.decor;
     check(D && D.lamps === 4 && D.signs === 2 && D.trees >= 3 && D.tufts >= 50 && D.outer >= 10 && s.floorTex >= 2048, '거리 꾸밈이 있다: 가로등 4·표지판 2·나무·풀포기, 맵 밖 건물, 차선·횡단보도를 그린 바닥(2048)', D ? `가로등 ${D.lamps}, 표지판 ${D.signs}, 나무 ${D.trees}, 풀포기 ${D.tufts}, 맵 밖 건물 ${D.outer}` : '없음');
+    check(s.surf && s.surf.ready && s.surf.used, '재질 그림(3-G: 아스팔트·보도블록·벽돌·회벽·옥상 자갈·잔디)을 받아 바닥·건물에 깔았다', s.surf ? `받음 ${s.surf.ready}, 씀 ${s.surf.used}` : '없음');
     // 표지판(빨간 역삼각형)이 화면에 빨갛게 보인다
     await g.run(2);
     const red = await page.evaluate(() => window.__t.reddest(4.7, 2.0, -4.65, 6));

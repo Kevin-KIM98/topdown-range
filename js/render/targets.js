@@ -103,7 +103,7 @@ export function createTargetsView(config, targets, scene) {
   let windowMesh = null;
   if (buildings.length) {
     // 3-F: 거리의 블록(벽돌·회벽 건물, 가게, 산울타리 마당)은 그림 한 장을 쓰는 도형 하나로 그린다.
-    buildingMesh = createBuildingMesh(buildings);
+    buildingMesh = createBuildingMesh(buildings, config.maps[config.mapId].surfaces || null);
     extra.push(buildingMesh);
     // 창문: 높은 건물의 화면 쪽 벽 아래층에 유리를 붙인다(낮이라 하늘이 비친 색). 위층 창문은 벽 그림에 그려져 있다.
     // 3-D: 창문은 맞으면 깨져 어두워진다(창마다 색을 따로 바꿀 수 있게 인스턴스로 그린다).

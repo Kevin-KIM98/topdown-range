@@ -12,6 +12,8 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     let g = null;
     try {
       g = await openGame(browser, url, kind, scale, query);
+      // 3-G: 재질 그림을 다 받아 바닥·건물을 다시 그린 뒤에 시작한다(도중에 바뀌면 화면 비교가 흔들린다)
+      await g.page.waitForFunction(() => { const st = window.__range.stage; return !st.surfaces || st.surfaces.ready; }, null, { timeout: 60000 });
       await install(g.page);
       await fn(g);
       allLogs.push(...g.logs.map((l) => `(3-D ${name}) ${l}`));

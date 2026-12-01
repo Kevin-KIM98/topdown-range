@@ -3,6 +3,7 @@
 // 같은 종류는 하나로 합쳐 그린다: 바닥 1 + 맵 밖 바닥 1 + 맵 밖 건물 1 + 꾸밈 1 + 표지판 1 + 풀포기 1.
 import * as THREE from 'three';
 import { canvasTexture, mergeColored, composeInto } from './util.js';
+import { loadSurfaces, surfacePattern } from './surfaces.js';
 
 const FONT = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif';
 
@@ -48,7 +49,8 @@ function blot(ctx, x, y, rx, ry, color) {
 }
 
 // 낮 거리 바닥(맵 안 30m × 30m): 보도블록, 아스팔트, 연석, 차선, 횡단보도, 정지선, 맨홀, 흩어진 쓰레기.
-function drawStreet(ctx, w, h, A, M) {
+// img: 재질 그림(3-G, 받기 전이면 null) — 있으면 보도·차도 바탕을 그 그림으로 깔고, 잔 무늬는 줄인다.
+function drawStreet(ctx, w, h, A, M, img = null) {
   const half = A.halfWidth;
   const s = w / (half * 2);
   const road = M.road, side = M.sidewalk, R = 1.6, far = half + 1;
@@ -57,16 +59,16 @@ function drawStreet(ctx, w, h, A, M) {
   const px = 1 / s; // 한 픽셀
 
   // ── 보도(전체를 먼저 깐다) ──
-  ctx.fillStyle = '#8f8b83';
+  ctx.fillStyle = img ? surfacePattern(ctx, img.sidewalk, M.surfaces.tile.sidewalk, 0, 0) : '#8f8b83';
   ctx.fillRect(-far, -far, far * 2, far * 2);
-  for (let i = 0; i < 26000; i++) {
+  for (let i = 0; i < (img ? 0 : 26000); i++) {
     const v = 120 + rnd() * 40;
     ctx.fillStyle = `rgba(${v | 0},${v - 3 | 0},${v - 9 | 0},0.35)`;
     ctx.fillRect(rnd() * far * 2 - far, rnd() * far * 2 - far, px * (1 + rnd() * 2), px * (1 + rnd() * 2));
   }
   ctx.strokeStyle = 'rgba(60,58,54,0.35)';
   ctx.lineWidth = px * 1.5;
-  for (let t = -far; t <= far; t += 0.5) { // 0.5m 보도블록 줄눈
+  for (let t = -far; t <= far && !img; t += 0.5) { // 0.5m 보도블록 줄눈(재질 그림에는 줄눈이 그려져 있다)
     ctx.beginPath(); ctx.moveTo(t, -far); ctx.lineTo(t, far); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-far, t); ctx.lineTo(far, t); ctx.stroke();
   }
@@ -78,13 +80,13 @@ function drawStreet(ctx, w, h, A, M) {
   ctx.lineWidth = 0.42;
   ctx.stroke();
   roadPath(ctx, road, R, far);
-  ctx.fillStyle = '#3a3c3f';
+  ctx.fillStyle = img ? surfacePattern(ctx, img.asphalt, M.surfaces.tile.asphalt, 0.37, 0.71) : '#3a3c3f';
   ctx.fill();
   ctx.save();
   roadPath(ctx, road, R, far);
   ctx.clip();
-  // 아스팔트 결: 잔 알갱이, 땜질 자국, 기름 얼룩, 바퀴 자국, 균열
-  for (let i = 0; i < 70000; i++) {
+  // 아스팔트 결: 잔 알갱이(재질 그림이 있으면 생략), 땜질 자국, 기름 얼룩, 바퀴 자국, 균열
+  for (let i = 0; i < (img ? 0 : 70000); i++) {
     const v = 45 + rnd() * 40;
     ctx.fillStyle = `rgba(${v | 0},${v + 1 | 0},${v + 4 | 0},0.45)`;
     ctx.fillRect(rnd() * far * 2 - far, rnd() * far * 2 - far, px * (1 + rnd() * 1.8), px * (1 + rnd() * 1.8));
@@ -152,8 +154,8 @@ function drawStreet(ctx, w, h, A, M) {
   ctx.fillRect(c1 + 0.38, -road + 0.3, 0.32, road - 0.3);
   ctx.fillRect(-c1 - 0.7, 0, 0.32, road - 0.3);
   // 페인트가 닳은 자국(차선 위에 아스팔트 알갱이를 다시 뿌린다)
-  for (let i = 0; i < 9000; i++) {
-    ctx.fillStyle = `rgba(58,60,63,${0.3 + rnd() * 0.4})`;
+  for (let i = 0; i < (img ? 4000 : 9000); i++) {
+    ctx.fillStyle = `rgba(58,60,63,${(0.3 + rnd() * 0.4) * (img ? 0.6 : 1)})`;
     ctx.fillRect(rnd() * far * 2 - far, rnd() * far * 2 - far, px * 2, px * 2);
   }
   // 맨홀·빗물받이
@@ -209,7 +211,7 @@ function drawStreet(ctx, w, h, A, M) {
 }
 
 // 맵 밖 바닥(가로세로 120m): 길이 벽 너머로 이어지고, 블록 자리는 흙·자갈 마당. 멀리 있어 거칠게 그린다.
-function drawOutside(ctx, w, h, M, size) {
+function drawOutside(ctx, w, h, M, size, img = null) {
   const s = w / size, half = size / 2;
   const rnd = rng(77);
   ctx.setTransform(s, 0, 0, s, half * s, half * s);
@@ -222,7 +224,7 @@ function drawOutside(ctx, w, h, M, size) {
   }
   for (let i = 0; i < 50; i++) blot(ctx, rnd() * size - half, rnd() * size - half, 2 + rnd() * 6, 1.5 + rnd() * 4, rnd() < 0.5 ? 'rgba(84,104,58,0.45)' : 'rgba(110,96,70,0.35)');
   const road = M.road, side = M.sidewalk;
-  ctx.fillStyle = '#8f8b83';
+  ctx.fillStyle = img ? surfacePattern(ctx, img.sidewalk, M.surfaces.tile.sidewalk) : '#8f8b83';
   ctx.fillRect(-road - side, -half, (road + side) * 2, size);
   ctx.fillRect(-half, -road - side, size, (road + side) * 2);
   roadPath(ctx, road, 1.6, half);
@@ -230,7 +232,7 @@ function drawOutside(ctx, w, h, M, size) {
   ctx.lineWidth = 0.42;
   ctx.stroke();
   roadPath(ctx, road, 1.6, half);
-  ctx.fillStyle = '#3a3c3f';
+  ctx.fillStyle = img ? surfacePattern(ctx, img.asphalt, M.surfaces.tile.asphalt, 0.37, 0.71) : '#3a3c3f';
   ctx.fill();
   ctx.strokeStyle = 'rgba(232,230,222,0.85)';
   ctx.lineWidth = 0.14;
@@ -461,11 +463,29 @@ export function createStreetScene(config, renderer) {
   tufts.frustumCulled = false;
   scene.add(tufts);
 
+  // ── 3-G: 재질 그림을 받으면 바닥 그림판(맵 안·밖)을 그 그림으로 다시 그린다. 받기 전·못 받으면 코드 무늬 그대로 ──
+  const surfaces = { ready: false, used: false };
+  if (M.surfaces) {
+    loadSurfaces(M.surfaces.files).then((img) => {
+      if (img) {
+        for (const [tex, draw] of [[floorTex, (c, w, h) => drawStreet(c, w, h, A, M, img)], [outTex, (c, w, h) => drawOutside(c, w, h, M, OUT, img)]]) {
+          const cv = tex.image, c = cv.getContext('2d');
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          draw(c, cv.width, cv.height);
+          tex.needsUpdate = true;
+        }
+        surfaces.used = true;
+      }
+      surfaces.ready = true;
+    });
+  } else surfaces.ready = true;
+
   const center = new THREE.Vector3();
   const snap = S.follow / 1024 * 4; // 그림자 지도를 몇 칸씩 끊어 옮겨 가장자리가 떨리지 않게 한다
   return {
     scene,
     floor,
+    surfaces,
     sun,
     hemi,
     sunDir,

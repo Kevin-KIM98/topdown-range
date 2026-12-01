@@ -3,6 +3,7 @@
 // 판정은 규칙 쪽(js/sim/targets.js)의 상자 그대로다. 여기는 보이는 모양만 맡는다.
 import * as THREE from 'three';
 import { canvasTexture } from './util.js';
+import { loadSurfaces } from './surfaces.js';
 
 // 아틀라스(1024×1024) 안의 구역: [x0, y0, x1, y1] 픽셀
 const R = {
@@ -63,9 +64,25 @@ function upperWindows(ctx, [x0, y0, x1, y1], frame) {
   ctx.fillRect(x0, y0, x1 - x0, 8);
 }
 
-function drawAtlas(ctx) {
+// 아틀라스 구역 reg를 그림 img로 반복해 채운다: 구역이 실제 widthM × heightM미터(벽 면에 늘려 붙는 크기), 그림 한 장이 tileM미터를 덮는다.
+function fillRegion(ctx, reg, img, widthM, tileM, heightM = widthM) {
+  const [x0, y0, x1, y1] = reg;
+  const p = ctx.createPattern(img, 'repeat');
+  const kx = ((x1 - x0) / widthM) * tileM / img.width;
+  const ky = ((y1 - y0) / heightM) * tileM / img.height;
+  p.setTransform(new DOMMatrix([kx, 0, 0, ky, x0, y0]));
+  ctx.fillStyle = p;
+  ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+}
+
+// img: 재질 그림(3-G). 있으면 벽돌·회벽·옥상 자갈·잔디 칸을 그 그림으로 채우고, 창문·얼룩은 그 위에 그린다.
+function drawAtlas(ctx, img = null, tile = null) {
   // 벽돌
-  {
+  if (img) {
+    fillRegion(ctx, R.brick, img.brick, 9, tile.brick, 3.3);
+    stains(ctx, R.brick, 10, 'rgba(30,24,20,0.18)', 9);
+    upperWindows(ctx, R.brick, '#d8d2c4');
+  } else {
     const [x0, y0, x1, y1] = R.brick;
     ctx.fillStyle = '#7d4f3e';
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
@@ -82,7 +99,11 @@ function drawAtlas(ctx) {
     upperWindows(ctx, R.brick, '#d8d2c4');
   }
   // 회벽
-  {
+  if (img) {
+    fillRegion(ctx, R.plaster, img.plaster, 9, tile.plaster, 3.3);
+    stains(ctx, R.plaster, 12, 'rgba(70,64,56,0.16)', 13);
+    upperWindows(ctx, R.plaster, '#5a5f63');
+  } else {
     ctx.fillStyle = '#b9b1a3';
     ctx.fillRect(R.plaster[0], R.plaster[1], 512, 256);
     noise(ctx, R.plaster, 2500, [180, 172, 158], 0.35, 3, 5);
@@ -95,9 +116,12 @@ function drawAtlas(ctx) {
     upperWindows(ctx, R.plaster, '#5a5f63');
   }
   // 자갈 옥상
-  ctx.fillStyle = '#8c877d';
-  ctx.fillRect(R.gravel[0], R.gravel[1], 384, 384);
-  noise(ctx, R.gravel, 9000, [140, 134, 124], 0.55, 2.5, 21);
+  if (img) fillRegion(ctx, R.gravel, img.gravel, 9, tile.gravel);
+  else {
+    ctx.fillStyle = '#8c877d';
+    ctx.fillRect(R.gravel[0], R.gravel[1], 384, 384);
+    noise(ctx, R.gravel, 9000, [140, 134, 124], 0.55, 2.5, 21);
+  }
   stains(ctx, R.gravel, 16, 'rgba(50,46,40,0.25)', 22);
   // 콘크리트 옥상(이음매 격자)
   ctx.fillStyle = '#a7a39b';
@@ -125,10 +149,13 @@ function drawAtlas(ctx) {
     }
   }
   // 잔디
-  ctx.fillStyle = '#56713a';
-  ctx.fillRect(R.grass[0], R.grass[1], 384, 384);
-  noise(ctx, R.grass, 12000, [92, 118, 60], 0.5, 2, 51);
-  stains(ctx, R.grass, 14, 'rgba(110,96,60,0.35)', 52); // 흙이 드러난 자리
+  if (img) fillRegion(ctx, R.grass, img.grass, 7.6, tile.grass);
+  else {
+    ctx.fillStyle = '#56713a';
+    ctx.fillRect(R.grass[0], R.grass[1], 384, 384);
+    noise(ctx, R.grass, 12000, [92, 118, 60], 0.5, 2, 51);
+    stains(ctx, R.grass, 14, 'rgba(110,96,60,0.35)', 52); // 흙이 드러난 자리
+  }
   // 가게 옆면: 콘크리트 벽 + 셔터
   {
     const [x0, y0] = R.shop;
@@ -178,7 +205,8 @@ function pushBox(G, x0, y0, z0, x1, y1, z1, faces) {
 }
 
 // buildings: 규칙 쪽 블록 중 건물(kind 'building')들. style: tall | shop | yard
-export function createBuildingMesh(buildings) {
+// surfaces: 맵의 재질 그림 설정(3-G, 없으면 코드 무늬만)
+export function createBuildingMesh(buildings, surfaces = null) {
   const G = { pos: [], nor: [], uv: [], idx: [] };
   let tallCount = 0;
   for (const b of buildings) {
@@ -211,8 +239,18 @@ export function createBuildingMesh(buildings) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(G.nor, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
   geo.setIndex(G.idx);
-  const tex = canvasTexture(1024, 1024, drawAtlas);
+  const tex = canvasTexture(1024, 1024, (c) => drawAtlas(c));
   tex.anisotropy = 4;
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, metalness: 0 }));
+  // 재질 그림을 받으면 아틀라스를 다시 그린다(받기 전·못 받으면 코드 무늬 그대로)
+  if (surfaces) {
+    loadSurfaces(surfaces.files).then((img) => {
+      if (!img) return;
+      const c = tex.image.getContext('2d');
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      drawAtlas(c, img, surfaces.tile);
+      tex.needsUpdate = true;
+    });
+  }
   return mesh;
 }

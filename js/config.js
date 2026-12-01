@@ -366,6 +366,14 @@ export const CONFIG = {
         { x: 14.3, z: 0, side: 'right' },
       ],
       // ── 여기부터는 그림만(막지 않는다) ──
+      // 3-G: 재질 그림(힉스필드, 이음새 없는 1024 그림). tile = 그림 한 장이 덮는 크기(m)
+      surfaces: {
+        files: {
+          asphalt: 'assets/textures/asphalt.jpg', sidewalk: 'assets/textures/sidewalk.jpg', brick: 'assets/textures/brick.jpg',
+          plaster: 'assets/textures/plaster.jpg', gravel: 'assets/textures/gravel.jpg', grass: 'assets/textures/grass.jpg',
+        },
+        tile: { asphalt: 4, sidewalk: 2, brick: 2.4, plaster: 3, gravel: 2.5, grass: 3 },
+      },
       // 해: 고도(도)·방위(도, 0 = 화면 위쪽에서 비춤, 90 = 오른쪽). 그림자 지도는 사수 근처 follow(m) 범위를 따라다닌다.
       sun: { elevation: 38, azimuth: 30, intensity: 2.8, color: 0xfff1de, follow: 26 },
       sky: 0xc9d0d6, // 하늘(배경)과 안개 색

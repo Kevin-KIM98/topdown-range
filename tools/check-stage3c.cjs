@@ -165,6 +165,26 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
       }
       return best;
     };
+    // 같은 순간을 필터 끔·켬으로 그려, 필터를 끈 화면에서 색이 있는 점(채도 40 넘음)만 골라 두 화면의 평균 채도를 비교한다.
+    // (회색 바닥은 "살짝 따뜻하게" 보정 때문에 오히려 색이 생기므로 뺀다.)
+    T.satCompare = (y0, y1) => {
+      const v = r.renderer.domElement;
+      const c = T.canvas4 || (T.canvas4 = document.createElement('canvas'));
+      c.width = v.width; c.height = v.height;
+      const g4 = c.getContext('2d', { willReadFrequently: true });
+      const top = Math.floor(v.height * y0), h = Math.max(2, Math.floor(v.height * (y1 - y0)));
+      const grab = (on) => { r.settings.post = on; r.frame(T.now); g4.drawImage(v, 0, 0); return g4.getImageData(0, top, v.width, h).data; };
+      const was = r.settings.post;
+      const off = grab(false), on = grab(true);
+      r.settings.post = was;
+      let a = 0, b = 0, n = 0;
+      for (let i = 0; i < off.length; i += 4) {
+        const so = Math.max(off[i], off[i + 1], off[i + 2]) - Math.min(off[i], off[i + 1], off[i + 2]);
+        if (so <= 40) continue;
+        a += so; b += Math.max(on[i], on[i + 1], on[i + 2]) - Math.min(on[i], on[i + 1], on[i + 2]); n += 1;
+      }
+      return { off: n ? a / n : 0, on: n ? b / n : 0, n };
+    };
     T.menuFit3c = () => {
       const m = document.getElementById('menu');
       const els = [...m.querySelectorAll('.kicker, h1, .lead, .map, .mode, .howto li, .ver')].filter((e) => e.getClientRects().length);
@@ -491,7 +511,8 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     check(m.on && rt(top.on.edge, top.off.edge) < 0.6 && rt(bot.on.edge, bot.off.edge) < 0.6, '거리: 필터를 켜면 화면 위·아래가 흐려진다',
       `또렷함(켬/끔) 위 ${top.on.edge.toFixed(1)}/${top.off.edge.toFixed(1)}, 아래 ${bot.on.edge.toFixed(1)}/${bot.off.edge.toFixed(1)}`);
     check(rt(mid.on.edge, mid.off.edge) > 0.85, '거리: 가운데(사수 주변)는 또렷하게 남는다', `또렷함(켬/끔) ${mid.on.edge.toFixed(1)}/${mid.off.edge.toFixed(1)}`);
-    check(rt(mid.on.sat, mid.off.sat) < 0.95, '거리: 색이 조금 바랜다(채도가 낮아진다)', `채도(켬/끔) ${mid.on.sat.toFixed(1)}/${mid.off.sat.toFixed(1)}`);
+    const sc = await page.evaluate(() => window.__t.satCompare(0.3, 0.75));
+    check(sc.n > 500 && rt(sc.on, sc.off) < 0.95, '거리: 색이 있는 물체(방벽·차·잔디 등)의 색이 조금 바랜다(채도가 낮아진다)', `채도(켬/끔) ${sc.on.toFixed(1)}/${sc.off.toFixed(1)}, 색 있는 점 ${sc.n}개`);
     check(m.off === false && m.A.calls - m.B.calls === 3 && Math.abs(rt(m.C.b[0].edge, m.A.b[0].edge) - 1) < 0.02, '설정의 "필터" 단추로 끄면 필터 없이 그리고(그리기 3번 줄어든다), 다시 켜면 돌아온다',
       `그리기 호출 켬 ${m.A.calls} · 끔 ${m.B.calls}`);
     // 사격장: 위쪽 표적을 가리지 않게 맨 가장자리만 살짝 흐리다.

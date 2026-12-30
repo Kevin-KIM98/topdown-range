@@ -110,6 +110,17 @@ function serve() {
   ok('소음 권총: 벽에 맞으면 탄흔이 남는다', wallYaw !== null && b.shots > a.shots && b.decals > a.decals, `탄 +${b.shots - a.shots}, 탄흔 +${b.decals - a.decals}`);
   await shot('wall');
 
+  // ── 2-1. 자동 재장전: 빈 탄창에서 발사 단추를 누르면 재장전하고, 끝나면 다시 나간다 ──
+  await step(20, 'r.world.weapon.ammo = 0;');
+  await tap('#btn-fire');
+  a = await step(6);
+  const reloading = await page.evaluate(() => ({ on: window.__range.world.weapon.reloading, text: document.getElementById('reload-state').textContent }));
+  b = await step(90); // 소음 권총 재장전 1.3초
+  await tap('#btn-fire');
+  const c = await step(10);
+  ok('빈 탄창에서 발사 단추를 누르면 자동으로 재장전하고, 끝나면 다시 나간다', reloading.on && b.ammo === 12 && c.shots === b.shots + 1,
+    `재장전 ${reloading.on}("${reloading.text}"), 끝난 뒤 탄 ${b.ammo}, 다시 쏜 탄 +${c.shots - b.shots}`);
+
   // ── 3. 조준경 ──
   await tap('#btn-weapon'); // 소음 권총 → 저격총
   await step(45);

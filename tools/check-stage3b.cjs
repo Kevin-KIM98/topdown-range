@@ -214,7 +214,12 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
       await g.run(30);
       await page.evaluate(() => { const w = window.__range.world.weapon; w.ammo = w.cfg.magazine; });
       await page.mouse.down();
-      out = await g.run(W.id === 'shotgun' ? 300 : 330);
+      // 탄이 떨어질 때까지만 누른다(빈 탄창에서 계속 누르면 자동으로 재장전해 다시 나가므로 — 4단계 15번).
+      out = { events: [] };
+      for (let k = 0; k < 60; k++) {
+        out.events.push(...(await g.run(10)).events);
+        if ((await B()).ammo === 0) break;
+      }
       await page.mouse.up();
       s = await B();
       check(pulls(out.events) === W.mag && s.ammo === 0, `${W.name}: ${W.mag}번 쏘면 탄이 떨어진다`, `${pulls(out.events)}번, 남은 탄 ${s.ammo}`);

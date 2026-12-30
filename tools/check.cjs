@@ -330,7 +330,7 @@ async function main() {
     check(s4.ammo === 30, '이동만 했을 때는 탄이 나가지 않는다', `탄수 ${s4.ammo}`);
 
     // 오른쪽 조준 스틱은 없다(4단계 13번): 예전 스틱 자리(오른쪽 아래)에는 "발사" 단추가 있다.
-    const noStick = await page.evaluate(() => ({ stick: !!document.getElementById('stick-aim') || !!document.getElementById('zone-aim'), fire: (() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; })(), vw: window.innerWidth, vh: window.innerHeight }));
+    const noStick = await g.page.evaluate(() => ({ stick: !!document.getElementById('stick-aim') || !!document.getElementById('zone-aim'), fire: (() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; })(), vw: window.innerWidth, vh: window.innerHeight }));
     check(!noStick.stick && noStick.fire.x > noStick.vw * 0.6 && noStick.fire.y > noStick.vh * 0.65 && noStick.fire.w >= 80, '오른쪽 조준 스틱이 없고, 오른쪽 아래에 "발사" 단추가 있다', `발사 단추 (${Math.round(noStick.fire.x)}, ${Math.round(noStick.fire.y)}), 크기 ${Math.round(noStick.fire.w)}`);
     let s6 = await g.state();
     // "발사" 단추를 누른 채 왼쪽 위로 끈다 → 그 방향으로 조준하며 연사, 떼면 멈춘다
@@ -453,31 +453,43 @@ async function main() {
     check((await g.state()).ammo === a1, '다른 마우스 버튼(가운데)으로는 쏘지 않는다');
 
     // ── 5 (PC에서 이어서)
-    criterion(5, '30발을 쏘면 사격이 멈추고, 재장전 후 다시 30발이 된다');
+    criterion(5, '30발을 쏘면 사격이 멈추고, 재장전 후 다시 30발이 된다(빈 탄창에서 누르고 있으면 자동 재장전)');
     await g.place(1.6, 0, 30);
     await page.evaluate(() => { window.__range.world.stats.shots = 0; });
     await page.mouse.down();
-    const mag = await g.run(240); // 4초 동안 계속 누름
+    const mag = await g.run(178); // 30발이 다 나갈 때까지(2.9초) 계속 누름
     const magShots = mag.events.filter((e) => e.type === 'shot').length;
     let s = await g.state();
-    check(magShots === 30 && s.ammo === 0, '4초 동안 계속 눌러도 30발만 나가고 멈춘다', `${magShots}발, 남은 탄 ${s.ammo}`);
+    check(magShots === 30 && s.ammo === 0, '계속 눌러도 30발만 나가고 멈춘다', `${magShots}발, 남은 탄 ${s.ammo}`);
     check(s.hudAmmo === '0/30', '화면 탄수 표시가 0/30', s.hudAmmo);
-    check(/재장전/.test(s.hudReload) && !s.reloading, '탄이 떨어지면 알림이 뜨고, 저절로 재장전되지는 않는다', s.hudReload);
+    // 4단계 15번(영주 결정): 빈 탄창에서 계속 누르고 있으면 자동으로 재장전한다.
     const more = await g.run(60);
-    check(more.events.filter((e) => e.type === 'shot').length === 0, '탄이 없으면 1초 더 눌러도 나가지 않는다');
+    s = await g.state();
+    check(more.events.filter((e) => e.type === 'shot').length === 0 && s.reloading && s.hudReload === '재장전 중', '빈 탄창에서 누르고 있으면 자동으로 재장전을 시작한다(그동안은 나가지 않는다)', s.hudReload);
     await page.mouse.up();
+    await g.run(20);
+    check((await g.state()).reloading === true, '1.6초가 되기 전에는 아직 재장전 중');
+    await g.run(30);
+    s = await g.state();
+    check(s.ammo === 30 && !s.reloading && s.hudAmmo === '30/30', '재장전이 끝나면 30/30', s.hudAmmo);
+    // R 키로도 재장전한다: 몇 발 쏘고 R
+    await page.mouse.down();
+    await g.run(20);
+    await page.mouse.up();
+    await g.run(4);
     await page.keyboard.press('KeyR');
     await g.run(2);
     s = await g.state();
-    check(s.reloading && s.hudReload === '재장전 중', 'R 키로 재장전 시작, 화면에 "재장전 중" 표시', s.hudReload);
+    check(s.ammo < 30 && s.reloading && s.hudReload === '재장전 중', 'R 키로 재장전 시작, 화면에 "재장전 중" 표시', s.hudReload);
     await g.run(88); // 1.5초 시점
     check((await g.state()).reloading === true, '1.5초 시점에는 아직 재장전 중');
     await g.run(8); // 1.6초 지남
     s = await g.state();
     check(s.ammo === 30 && !s.reloading && s.hudAmmo === '30/30', '1.6초 뒤 재장전 완료, 30/30', s.hudAmmo);
     await page.mouse.down();
-    const again = await g.run(240);
+    const again = await g.run(178);
     await page.mouse.up();
+    await g.run(100); // 자동으로 시작된 재장전이 끝나게 둔다
     check(again.events.filter((e) => e.type === 'shot').length === 30, '재장전 후 다시 30발');
 
     // ── 3·4: 궤적, 총구 화염, 탄피 (화면 픽셀로 확인)

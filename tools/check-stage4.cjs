@@ -169,7 +169,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await g.shot('pc-s4-b-won.png');
 
     C(9, '탈출 지점에 도착하면 성공 화면(걸린 시간·제거 수·들킨 횟수), 체력 0이면 실패 화면이 뜨고 "다시 하기"로 처음 배치가 된다');
-    check(s.ui.result && s.ui.title === '탈출 성공' && /걸린 시간 \d+분 \d\d초 · 은밀 제거 0 · 들킨 횟수 0/.test(s.ui.stats), '성공 화면에 걸린 시간·은밀 제거 수·들킨 횟수가 나온다', `${s.ui.title} / ${s.ui.stats}`);
+    check(s.ui.result && s.ui.title === '탈출 성공' && /걸린 시간 \d+분 \d\d초(?: \(새 기록\))? · 은밀 제거 0 · 들킨 횟수 0/.test(s.ui.stats), '성공 화면에 걸린 시간·은밀 제거 수·들킨 횟수가 나온다', `${s.ui.title} / ${s.ui.stats}`);
     await page.click('#btn-restart');
     await g.run(5);
     s = await M();

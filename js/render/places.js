@@ -141,6 +141,41 @@ export function createPlaceMeshes(blocks, surfaces = null) {
         const y = (h * 0.5 * k) / 4;
         solid(x0, y, z1 - p, x1, y + 0.05, z1, 0xdadfe3);
       }
+    } else if (b.style === 'pile') {
+      // 자재 더미: 받침목 위에 판자를 층층이 쌓았다(층마다 조금씩 어긋난다).
+      const layers = Math.max(2, Math.round(h / 0.3)), lh = (h - 0.12) / layers, along = b.w >= b.d;
+      if (along) { solid(x0 + 0.3, 0, z0, x0 + 0.5, 0.12, z1, 0x4a4038); solid(x1 - 0.5, 0, z0, x1 - 0.3, 0.12, z1, 0x4a4038); }
+      else { solid(x0, 0, z0 + 0.3, x1, 0.12, z0 + 0.5, 0x4a4038); solid(x0, 0, z1 - 0.5, x1, 0.12, z1 - 0.3, 0x4a4038); }
+      for (let k = 0; k < layers; k++) {
+        const o = ((k * 7 + n * 3) % 5) * 0.03, y = 0.12 + k * lh;
+        box(wood, x0 + (along ? o : 0.04), y, z0 + (along ? 0.04 : o), x1 - (along ? 0.12 - o : 0.04), y + lh - 0.02, z1 - (along ? 0.04 : 0.12 - o), b.color ?? (k % 2 ? 0xd9c7a2 : 0xc4ae86), planks, 0.9);
+      }
+    } else if (b.style === 'mound') {
+      // 흙더미: 낮은 뿔 모양(판정은 네모 상자 그대로).
+      const cone = new THREE.ConeGeometry(0.5, 1, 9, 1);
+      plain.push({ geometry: cone, color: b.color ?? 0x8a7355, matrix: new THREE.Matrix4().compose(new THREE.Vector3(b.x, h / 2, b.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), n * 0.7), new THREE.Vector3(b.w * 1.25, h, b.d * 1.25)) });
+    } else if (b.style === 'machine') {
+      // 공사 장비(굴착기 꼴): 무한궤도 둘 + 노란 몸통 + 운전석 + 앞으로 뻗은 팔. 긴 쪽이 앞뒤다.
+      const along = b.w >= b.d, yel = b.color ?? 0xd9a520, dark = 0x2b2d30;
+      if (along) {
+        solid(x0, 0, z0, x1 - b.w * 0.25, 0.5, z0 + b.d * 0.22, dark); solid(x0, 0, z1 - b.d * 0.22, x1 - b.w * 0.25, 0.5, z1, dark);
+        solid(x0 + 0.15, 0.5, z0 + 0.12, x1 - b.w * 0.3, h * 0.62, z1 - 0.12, yel);
+        solid(x0 + b.w * 0.3, h * 0.62, z0 + 0.2, x0 + b.w * 0.55, h, b.z, 0x3c4a55);
+        solid(x1 - b.w * 0.32, h * 0.35, b.z + 0.05, x1, h * 0.55, b.z + 0.4, yel);
+        solid(x1 - 0.5, 0.05, b.z - 0.1, x1, h * 0.38, b.z + 0.55, dark);
+      } else {
+        solid(x0, 0, z0 + b.d * 0.25, x0 + b.w * 0.22, 0.5, z1, dark); solid(x1 - b.w * 0.22, 0, z0 + b.d * 0.25, x1, 0.5, z1, dark);
+        solid(x0 + 0.12, 0.5, z0 + b.d * 0.3, x1 - 0.12, h * 0.62, z1 - 0.15, yel);
+        solid(x0 + 0.2, h * 0.62, z1 - b.d * 0.55, b.x, h, z1 - b.d * 0.3, 0x3c4a55);
+        solid(b.x + 0.05, h * 0.35, z0, b.x + 0.4, h * 0.55, z0 + b.d * 0.32, yel);
+        solid(b.x - 0.1, 0.05, z0, b.x + 0.55, h * 0.38, z0 + 0.5, dark);
+      }
+    } else if (b.style === 'tank') {
+      // 저장 탱크: 둥근 통 + 위 테두리 + 띠(판정은 네모 상자 그대로).
+      const r = Math.min(b.w, b.d) / 2;
+      plain.push({ geometry: new THREE.CylinderGeometry(r, r, h, 18), color: b.color ?? 0xc9ced2, matrix: at(b.x, h / 2, b.z) });
+      plain.push({ geometry: new THREE.CylinderGeometry(r + 0.04, r + 0.04, 0.14, 18), color: 0x7d858b, matrix: at(b.x, h * 0.55, b.z) });
+      plain.push({ geometry: new THREE.CylinderGeometry(r * 0.25, r * 0.25, 0.2, 10), color: 0x7d858b, matrix: at(b.x, h + 0.1, b.z) });
     } else if (b.style === 'tent') {
       // 천막: 기둥 넷 + 네모뿔 지붕.
       const post = 0.06, eave = Math.max(1.8, h - 0.7);

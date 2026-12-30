@@ -327,10 +327,14 @@ export function createStreetScene(config, renderer) {
     }
   }
   for (const L of M.lots || []) {
-    if (L.style !== 'parking') continue;
+    if (L.style !== 'parking' || L.bays === false) continue;
     const out = Math.sign(L.x) || 1; // 벽 쪽으로 차를 댄다
     const xa = L.x + out * (L.w / 2 - 0.2), xb = L.x + out * (L.w / 2 - 5.0);
     for (let z = L.z - L.d / 2 + 1.25; z <= L.z + L.d / 2 - 1; z += 3.5) quad(gPaint, Math.min(xa, xb), z - 0.05, Math.max(xa, xb), z + 0.05, 0.013, paint, WT);
+  }
+  // 5단계: 주차 칸 줄(차를 나란히 대는 줄). { z: 줄 가운데, x0·x1: 줄의 양 끝, pitch: 칸 너비, depth: 칸 길이 }
+  for (const B of M.bays || []) {
+    for (let x = B.x0; x <= B.x1 + 1e-6; x += B.pitch) quad(gPaint, x - 0.05, B.z - B.depth / 2, x + 0.05, B.z + B.depth / 2, 0.013, paint, WT);
   }
   const wearTex = canvasTexture(256, 256, drawWear);
   wearTex.wrapS = wearTex.wrapT = THREE.RepeatWrapping;
@@ -541,6 +545,50 @@ export function createStreetScene(config, renderer) {
   tufts.frustumCulled = false;
   scene.add(tufts);
 
+  // ── 밤(5단계): 가로등 아래 바닥 불빛과 등 머리의 빛. 진짜 조명이 아니라 더해 그리는 그림이다(조명 상한을 지킨다) ──
+  // 사수 둘레만은 그림자 없는 약한 조명 1개로 밝힌다(어두워도 내 주변의 좀비는 알아볼 수 있게).
+  let glowMesh = null, playerLight = null;
+  if (M.night) {
+    const N = M.night;
+    const glowTex = canvasTexture(128, 128, (c) => {
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+      g.addColorStop(0.7, 'rgba(255,255,255,0.16)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+    });
+    const G = { pos: [], uv: [], idx: [] };
+    const flat = (x, y, z, r) => {
+      const i = G.pos.length / 3;
+      G.pos.push(x - r, y, z - r, x + r, y, z - r, x + r, y, z + r, x - r, y, z + r);
+      G.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      G.idx.push(i, i + 2, i + 1, i, i + 3, i + 2);
+    };
+    for (const L of lamps) {
+      const sgn = L.arm[0] === '-' ? -1 : 1, axis = L.arm[1];
+      const hx = L.x + (axis === 'x' ? sgn : 0) * 1.55, hz = L.z + (axis === 'z' ? sgn : 0) * 1.55;
+      flat(hx, 0.02, hz, N.pool || 5.5); // 바닥 불빛
+      flat(hx, 4.2, hz, 0.55); // 등 머리
+    }
+    if (G.idx.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
+      geo.setIndex(G.idx);
+      glowMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        map: glowTex, color: N.lamp || 0xffc27a, transparent: true, opacity: N.glow ?? 0.5, blending: THREE.AdditiveBlending,
+        depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      }));
+      glowMesh.renderOrder = 2;
+      glowMesh.frustumCulled = false;
+      scene.add(glowMesh);
+    }
+    playerLight = new THREE.PointLight(N.torch || 0xcfd8ff, N.torchPower ?? 9, N.torchRange || 10, 1.6);
+    scene.add(playerLight);
+  }
+
   // ── 탈출 지점(4단계): 바닥의 초록 고리와 옅은 빛기둥 ──
   let exitMesh = null;
   if (config.mission) {
@@ -605,6 +653,8 @@ export function createStreetScene(config, renderer) {
     signMesh,
     tufts,
     exitMesh,
+    glowMesh,
+    playerLight,
     lamps,
     signs,
     decor: { lamps: lamps.length, signs: signs.length, trees: trees.length, tufts: inside.length, outer: outer.length / 3, crossings: crossings.length, paint: gPaint.idx.length / 6, stains: gDecal.idx.length / 6 },
@@ -613,6 +663,7 @@ export function createStreetScene(config, renderer) {
       center.set(Math.round((px + aimX * 2) / snap) * snap, 0, Math.round((pz + aimZ * 2) / snap) * snap);
       sun.target.position.copy(center);
       sun.position.copy(center).addScaledVector(sunDir, 40);
+      if (playerLight) playerLight.position.set(px, 2.4, pz);
       if (camDist) {
         scene.fog.near = camDist + haze.near;
         scene.fog.far = camDist + haze.far;

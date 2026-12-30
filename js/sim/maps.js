@@ -2,7 +2,7 @@
 // 규칙 코드는 config.arena·targets·canister·mission만 보면 되므로, 맵이 달라도 같은 규칙이 그대로 돈다.
 
 // 블록 모양별 재질(탄흔·파편 색). 여기 없는 모양(건물·가게·담)은 콘크리트.
-const BLOCK_MATERIAL = { yard: 'wood', stall: 'wood', tent: 'wood', fence: 'wood', bench: 'wood', container: 'metal', warehouse: 'metal', play: 'metal' };
+const BLOCK_MATERIAL = { yard: 'wood', stall: 'wood', tent: 'wood', fence: 'wood', bench: 'wood', pile: 'wood', container: 'metal', warehouse: 'metal', play: 'metal', machine: 'metal', tank: 'metal' };
 
 // base(CONFIG)에서 id 맵용 수치 묶음을 만든다. 사격장('range')은 base 그대로다.
 export function configForMap(base, id) {

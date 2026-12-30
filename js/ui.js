@@ -77,7 +77,8 @@ export function createUi(config, dom, settings) {
     for (const rx of M.roadsX || []) c.fillRect(X(rx - M.road), 0, M.road * 2 * mapScale, H * mapScale);
     for (const rz of M.roadsZ || []) c.fillRect(0, Z(rz - M.road), W * mapScale, M.road * 2 * mapScale);
     for (const b of M.buildings || []) {
-      c.fillStyle = b.style === 'yard' ? '#3f5a30' : b.style === 'container' || b.style === 'warehouse' ? '#8c97a0' : b.style === 'stall' || b.style === 'tent' ? '#c9b48e' : '#a39c90';
+      c.fillStyle = b.style === 'yard' ? '#3f5a30' : b.style === 'container' || b.style === 'warehouse' || b.style === 'tank' || b.style === 'machine' ? '#8c97a0'
+        : b.style === 'stall' || b.style === 'tent' ? '#c9b48e' : b.style === 'pile' || b.style === 'mound' ? '#8a7a5e' : '#a39c90';
       c.fillRect(X(b.x - b.w / 2), Z(b.z - b.d / 2), b.w * mapScale, b.d * mapScale);
     }
     c.fillStyle = '#23252a';

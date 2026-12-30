@@ -94,6 +94,20 @@ function serve() {
   // ── 2. 잠입 임무: 소음 권총으로 벽 → 탄흔 ──
   await open('?start=mission');
   let a = await step(10);
+  // 좀비 실사 모델(16번): 다 불러왔고, 26마리가 모델로 그려지고, 걸으면 자세가 바뀌며, 그리기 호출이 상한 안이다.
+  await page.waitForFunction(() => window.__range.zombiesView.model.ready || window.__range.zombiesView.model.failed, null, { timeout: 120000 }).catch(() => {});
+  const zm = async () => page.evaluate(() => { const r = window.__range; return { ...r.zombiesView.model, drawn: r.zombiesView.drawn, alive: r.world.zombies.alive, old: r.zombiesView.meshes.walker.count, calls: r.renderer.info.render.calls }; });
+  await step(4);
+  const z0 = await zm();
+  const posesNow = () => page.evaluate(() => window.__range.world.zombies.list.map((q, i) => (q.live ? window.__range.zombiesView.poseOf(i) : -1)));
+  const p0 = await posesNow();
+  await step(120);
+  const p1 = await posesNow();
+  const changed = p0.filter((v, i) => v >= 0 && v !== p1[i]).length;
+  const z1 = await zm();
+  ok('좀비가 실사 모델로 그려진다(26마리, 도형 좀비는 안 보임)', z1.ready && z1.drawn === z1.alive && z1.alive === 26 && z1.old === 0, `모델 ${z1.ready}, 그린 수 ${z1.drawn}/${z1.alive}, 자세 ${z1.frames}장 중 ${z1.poses}장 사용`);
+  ok('순찰하는 좀비는 걸으면서 자세가 바뀌고, 서 있는 좀비는 그대로다', changed > 0 && changed < z1.alive, `2초 동안 자세가 바뀐 좀비 ${changed}/${z1.alive}`);
+  ok('임무 화면의 그리기 호출이 150 이하다(필터·주인공·좀비 모델 켠 채)', Math.max(z0.calls, z1.calls) <= 150, `${Math.max(z0.calls, z1.calls)}번`);
   const wall = await page.evaluate(async () => {
     // 가까운 건물 벽이 있는 방향을 찾는다(16방향 가운데 2~12m 안에서 콘크리트에 닿는 곳).
     const { castRay } = await import('./js/sim/ballistics.js');
@@ -201,7 +215,7 @@ function serve() {
     z = await zone('brute', 2.0);
     ok('조준경: 머리를 맞히면 덩치도 한 발에 쓰러진다', z.after.target.dying && z.after.texts.some((t) => t.startsWith('머리')), z.after.texts.join(','));
     await shot('scope-head');
-    z = await zone('brute', 1.0);
+    z = await zone('brute', 1.2);
     ok('조준경: 덩치의 몸통은 한 발에 쓰러지지 않는다(250 → 100)', !z.after.target.dying && z.after.target.hp === 100, `체력 ${z.after.target.hp}`);
     z = await zone('walker', 0.25);
     ok('조준경: 다리를 맞은 좀비는 살아남아 절뚝거린다', !z.after.target.dying && z.after.target.limp && z.after.texts.some((t) => t.startsWith('다리')), `체력 ${z.after.target.hp}, ${z.after.texts.join(',')}`);
@@ -215,6 +229,25 @@ function serve() {
   ok('조준경을 다시 누르면 원래 화면으로 돌아온다', !a.scoped);
 
   ok('콘솔 오류 0건', logs.length === 0, logs.slice(0, 4).join(' | '));
+
+  // ── 4. 좀비 모델을 못 받았을 때: 도형 좀비로 대신 보이고 멈추지 않는다 ──
+  {
+    const page2 = await ctx.newPage();
+    const errs = [];
+    page2.on('pageerror', (e) => errs.push(e.message));
+    await page2.route('**/assets/models/zombie.json', (r) => r.abort());
+    await page2.goto(url + 'index.html?start=mission', { timeout: 120000 });
+    await page2.waitForFunction(() => window.__range && window.__range.zombiesView && window.__range.zombiesView.model.failed, null, { timeout: 120000 }).catch(() => {});
+    const f = await page2.evaluate(() => {
+      const r = window.__range;
+      r.renderer.setAnimationLoop(null);
+      let t = performance.now() + 50;
+      for (let i = 0; i < 20; i++) { t += 1000 / 60; r.frame(t); }
+      return { ...r.zombiesView.model, drawn: r.zombiesView.drawn, alive: r.world.zombies.alive, time: r.world.time };
+    });
+    ok('좀비 모델을 못 받으면 도형 좀비로 대신 보이고 멈추지 않는다', f.failed && !f.ready && f.drawn === f.alive && f.alive === 26 && f.time > 0 && errs.length === 0, `실패 표시 ${f.failed}, 그린 수 ${f.drawn}/${f.alive}${errs.length ? ', 오류 ' + errs[0] : ''}`);
+    await page2.close();
+  }
   const failed = results.filter((r) => !r.pass).length;
   console.log(`합계: ${results.length - failed}/${results.length} 통과`);
   await browser.close();

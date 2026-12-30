@@ -95,7 +95,7 @@ function serve() {
   await open('?start=mission');
   let a = await step(10);
   // 좀비 실사 모델(16번): 다 불러왔고, 26마리가 모델로 그려지고, 걸으면 자세가 바뀌며, 그리기 호출이 상한 안이다.
-  await page.waitForFunction(() => window.__range.zombiesView.model.ready || window.__range.zombiesView.model.failed, null, { timeout: 120000 }).catch(() => {});
+  await page.waitForFunction(() => { const m = window.__range.zombiesView.model; return m.failed || (m.ready && (m.run.ready || m.run.failed)); }, null, { timeout: 120000 }).catch(() => {});
   const zm = async () => page.evaluate(() => { const r = window.__range; return { ...r.zombiesView.model, drawn: r.zombiesView.drawn, alive: r.world.zombies.alive, old: r.zombiesView.meshes.walker.count, calls: r.renderer.info.render.calls }; });
   await step(4);
   const z0 = await zm();
@@ -247,6 +247,64 @@ function serve() {
     });
     ok('좀비 모델을 못 받으면 도형 좀비로 대신 보이고 멈추지 않는다', f.failed && !f.ready && f.drawn === f.alive && f.alive === 26 && f.time > 0 && errs.length === 0, `실패 표시 ${f.failed}, 그린 수 ${f.drawn}/${f.alive}${errs.length ? ', 오류 ' + errs[0] : ''}`);
     await page2.close();
+  }
+  // ── 5. 좀비 달리기 동작(17번): 뛰는 좀비가 쫓아올 때만 달리기 자세, 못 받으면 걷는 자세 ──
+  // 3번 좀비(뛰는 좀비, 집 (11, 35))의 눈앞에 사수를 세워 들키게 한 뒤 쫓아오는 동안의 자세를 본다.
+  const chase = async (blockRun) => {
+    const pg = await ctx.newPage();
+    const errs = [];
+    pg.on('pageerror', (e) => errs.push(e.message));
+    if (blockRun) await pg.route('**/assets/models/zombie-run.json', (r) => r.abort());
+    await pg.goto(url + 'index.html?start=mission', { timeout: 120000 });
+    await pg.waitForFunction(() => { const v = window.__range && window.__range.zombiesView; return v && v.model.ready && (v.model.run.ready || v.model.run.failed); }, null, { timeout: 120000 }).catch(() => {});
+    const out = await pg.evaluate(() => {
+      const r = window.__range, w = r.world, v = r.zombiesView, list = w.zombies.list;
+      r.renderer.setAnimationLoop(null);
+      let t = performance.now() + 50;
+      const frames = (n, each) => { for (let i = 0; i < n; i++) { t += 1000 / 60; w.player.hp = 100; r.frame(t); if (each) each(); } };
+      const q = list[3];
+      const o = { type: q.type, run: { ...v.model.run } };
+      frames(120);
+      o.patrolRun = v.model.run.drawn; // 들키기 전(순찰·서 있음): 달리기 자세가 하나도 없어야 한다
+      w.player.x = 11; w.player.z = 29; w.player.prevX = 11; w.player.prevZ = 29;
+      let seen = 0;
+      for (let k = 0; k < 600 && q.state !== 'alert'; k++) frames(1);
+      o.alert = q.state === 'alert';
+      // 쫓아오는 2초: 뛰는 좀비가 달리기 자세인 프레임 수, 다른 종류가 달리기 자세였던 적, 그리기 호출 최대, 자세가 바뀐 횟수
+      // (사수는 좀비 손이 닿지 않게 계속 뒤로 물린다 — 붙으면 때리느라 멈춘다)
+      let runFrames = 0, moving = 0, others = 0, calls = 0, poseChanges = 0, last = -1, runPoses = 0;
+      frames(120, () => {
+        const d = Math.hypot(q.x - w.player.x, q.z - w.player.z);
+        if (d < 4) { w.player.z -= 0.2; w.player.prevZ = w.player.z; }
+        if (Math.hypot(q.x - q.prevX, q.z - q.prevZ) > 0.04) { moving += 1; if (v.runningOf(3)) runFrames += 1; }
+        list.forEach((z, i) => { if (z.live && z.type !== 'runner' && v.runningOf(i)) others += 1; });
+        calls = Math.max(calls, r.renderer.info.render.calls);
+        runPoses = Math.max(runPoses, v.model.run.poses);
+        const f = v.poseOf(3); if (f !== last) { poseChanges += 1; last = f; }
+      });
+      Object.assign(o, { runFrames, moving, others, calls, poseChanges, runPoses, drawn: v.drawn, alive: w.zombies.alive });
+      // 다리를 맞아 절뚝거리면 걷는 자세로 돌아간다
+      q.limp = true; frames(30);
+      o.limpRun = v.runningOf(3);
+      o.time = w.time; o.failed = v.model.run.failed; o.ready = v.model.run.ready;
+      return o;
+    });
+    await pg.close();
+    return { ...out, errs };
+  };
+  {
+    const c = await chase(false);
+    ok('달리기 동작 자료를 불러왔다(자세 12장)', c.ready && !c.failed && c.run.frames === 12, `준비 ${c.ready}, 자세 ${c.run.frames}장`);
+    ok('들키기 전(순찰·서 있음)에는 달리기 자세인 좀비가 없다', c.patrolRun === 0, `달리기 자세 ${c.patrolRun}마리`);
+    ok('뛰는 좀비가 쫓아올 때 달리기 자세로 보이고 자세가 넘어간다', c.type === 'runner' && c.alert && c.moving >= 60 && c.runFrames >= c.moving - 12 && c.poseChanges >= 12,
+      `들킴 ${c.alert}, 움직인 ${c.moving}프레임 중 달리기 자세 ${c.runFrames}, 자세 바뀜 ${c.poseChanges}번`);
+    ok('걷는 좀비·덩치는 쫓아올 때도 걷는 자세다', c.others === 0, `달리기 자세가 된 횟수 ${c.others}`);
+    ok('뛰는 좀비가 다리를 맞아 절뚝거리면 걷는 자세로 돌아간다', c.limpRun === false);
+    ok('쫓아올 때도 그리기 호출이 150 이하다(필터·주인공·좀비 모델 켠 채)', c.calls <= 150 && c.drawn === c.alive, `${c.calls}번(달리기 자세 ${c.runPoses}장 사용), 그린 수 ${c.drawn}/${c.alive}`);
+    ok('달리기 점검 중 오류 0건', c.errs.length === 0, c.errs.slice(0, 2).join(' | '));
+    const f = await chase(true);
+    ok('달리기 자료를 못 받으면 걷는 동작으로 대신 보이고 멈추지 않는다', f.failed && !f.ready && f.alert && f.runFrames === 0 && f.moving >= 60 && f.poseChanges >= 6 && f.drawn === f.alive && f.time > 0 && f.errs.length === 0,
+      `실패 표시 ${f.failed}, 움직인 ${f.moving}프레임, 달리기 자세 ${f.runFrames}, 자세 바뀜 ${f.poseChanges}번, 그린 수 ${f.drawn}/${f.alive}${f.errs.length ? ', 오류 ' + f.errs[0] : ''}`);
   }
   const failed = results.filter((r) => !r.pass).length;
   console.log(`합계: ${results.length - failed}/${results.length} 통과`);

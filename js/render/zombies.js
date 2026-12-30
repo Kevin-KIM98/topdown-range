@@ -7,8 +7,9 @@ import { composeInto, hideInstance, mergeColored, canvasTexture, barMatrix } fro
 
 // 실사 좀비 모델(4단계 16번): 걷는 동작을 자세 여러 장으로 미리 구운 자료(tools/zombie-model.cjs)를 읽는다.
 // 자세마다 도형 하나 — 그림 좌표와 삼각형은 함께 쓰고, 위치·법선만 자세마다 다르다. 모델은 +x를 보고 발이 y = 0, 키가 1이다.
-async function loadZombieModel(G) {
-  const res = await fetch(G.url);
+// 질감 주소를 안 주면 질감은 읽지 않는다(달리기 자세는 걷는 모델의 질감을 같이 쓴다).
+async function loadZombieModel(url, textureUrl) {
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`모델 자료를 받지 못함(${res.status})`);
   const d = await res.json();
   const bytes = (s) => { const t = atob(s); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
@@ -30,9 +31,12 @@ async function loadZombieModel(G) {
     g.setIndex(index);
     geometries.push(g);
   }
-  const texture = await new THREE.TextureLoader().loadAsync(G.texture);
-  texture.flipY = false; // 자료의 그림 좌표는 glTF 방식
-  texture.colorSpace = THREE.SRGBColorSpace;
+  let texture = null;
+  if (textureUrl) {
+    texture = await new THREE.TextureLoader().loadAsync(textureUrl);
+    texture.flipY = false; // 자료의 그림 좌표는 glTF 방식
+    texture.colorSpace = THREE.SRGBColorSpace;
+  }
   return { geometries, texture, stride: d.stride || 0.4, frames: d.frames };
 }
 
@@ -96,14 +100,17 @@ export function createZombiesView(config, scene, world, opts = {}) {
 
   // ── 실사 모델(16번): 자세마다 InstancedMesh 하나. 좀비는 걸음에 맞는 자세 한 장을 골라 쓴다 ──
   const G = config.zombieModel;
-  let real = null; // { meshes: [자세별], used: [자세별 개수], frames, stride }
-  let failed = false;
+  let real = null; // 걷는 자세 묶음 { meshes: [자세별], used: [자세별 개수], frames, stride }
+  let run = null; // 달리기 자세 묶음(17번). 같은 모양. 못 받으면 null — 뛰는 좀비도 걷는 자세로 보인다
+  let failed = false, runFailed = false;
   const phase = new Float32Array(L.zombies); // 걸음 동작의 어디쯤인가(0~1)
   const lastX = new Float32Array(L.zombies), lastZ = new Float32Array(L.zombies);
+  const gait = new Uint8Array(L.zombies); // 0 = 걷는 자세, 1 = 달리기 자세
+  const slowFor = new Float32Array(L.zombies); // 달리다가 느려진 지 몇 초(잠깐 멈칫할 때 자세가 튀지 않게)
   let lastNow = -1;
+  const R = G && G.run;
   if (opts.model && G) {
-    loadZombieModel(G).then((m) => {
-      const mat = new THREE.MeshStandardMaterial({ map: m.texture, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: m.texture, emissiveIntensity: G.glow || 0 });
+    const poseSet = (m, mat) => {
       const list = m.geometries.map((geo) => {
         const mesh = new THREE.InstancedMesh(geo, mat, L.zombies);
         mesh.frustumCulled = false;
@@ -113,8 +120,21 @@ export function createZombiesView(config, scene, world, opts = {}) {
         scene.add(mesh);
         return mesh;
       });
+      return { meshes: list, used: list.map(() => 0), frames: m.frames, stride: m.stride };
+    };
+    loadZombieModel(G.url, G.texture).then((m) => {
+      const mat = new THREE.MeshStandardMaterial({ map: m.texture, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: m.texture, emissiveIntensity: G.glow || 0 });
       for (let i = 0; i < L.zombies; i++) phase[i] = (i * 0.377) % 1;
-      real = { meshes: list, used: list.map(() => 0), frames: m.frames, stride: m.stride };
+      real = poseSet(m, mat);
+      if (!R) return null;
+      // 달리기 자세: 꼭짓점·그림 좌표는 제 것, 질감은 걷는 모델의 것을 같이 쓴다(따로 주면 그것을 쓴다).
+      return loadZombieModel(R.url, R.texture || null).then((r) => {
+        const rmat = r.texture ? new THREE.MeshStandardMaterial({ map: r.texture, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: r.texture, emissiveIntensity: G.glow || 0 }) : mat;
+        run = poseSet(r, rmat);
+      }).catch((err) => {
+        runFailed = true;
+        console.warn(`좀비 달리기 동작을 불러오지 못해 걷는 동작으로 대신합니다: ${err && err.message ? err.message : err}`);
+      });
     }).catch((err) => {
       failed = true;
       console.warn(`좀비 모델을 불러오지 못해 도형 좀비로 대신합니다: ${err && err.message ? err.message : err}`);
@@ -219,9 +239,16 @@ export function createZombiesView(config, scene, world, opts = {}) {
     suspectMesh,
     alertMesh,
     get stains() { return stainRing.used; },
-    get drawn() { return real ? real.used.reduce((a, b) => a + b, 0) : used.walker + used.runner + used.brute; },
+    get drawn() { return real ? real.used.reduce((a, b) => a + b, 0) + (run ? run.used.reduce((a, b) => a + b, 0) : 0) : used.walker + used.runner + used.brute; },
     // 실사 모델의 상태(점검용): ready = 다 불러왔다, failed = 못 불러와 도형으로 대신한다, poses = 지금 쓰이는 자세 수
-    get model() { return { ready: !!real, failed, frames: real ? real.frames : 0, poses: real ? real.used.filter((n) => n > 0).length : 0 }; },
+    get model() {
+      return {
+        ready: !!real, failed, frames: real ? real.frames : 0, poses: real ? real.used.filter((n) => n > 0).length : 0,
+        run: { ready: !!run, failed: runFailed, frames: run ? run.frames : 0, poses: run ? run.used.filter((n) => n > 0).length : 0, drawn: run ? run.used.reduce((x, y) => x + y, 0) : 0 },
+      };
+    },
+    // 점검용: i번 좀비가 지금 달리기 자세인가
+    runningOf(i) { return !!(run && i >= 0 && gait[i] === 1); },
     // i번 좀비가 지금 쓰는 자세 번호(점검용). 실사 모델이 없으면 -1.
     poseOf(i) { return real && i >= 0 ? Math.min(real.frames - 1, Math.floor(phase[i] * real.frames)) : -1; },
     // 카메라 방향을 알려 준다(맵마다 한 번): 머리 위 표시가 카메라를 마주 본다.
@@ -261,6 +288,7 @@ export function createZombiesView(config, scene, world, opts = {}) {
       const now = world.time;
       const list = zs.list;
       if (real) real.used.fill(0);
+      if (run) run.used.fill(0);
       const dtNow = lastNow < 0 ? 0 : Math.max(0, Math.min(0.1, now - lastNow));
       lastNow = now;
       for (let i = 0; i < list.length; i++) {
@@ -273,11 +301,21 @@ export function createZombiesView(config, scene, world, opts = {}) {
         if (real) {
           // 걸은 거리만큼 걸음 동작을 돌린다(서 있으면 그 자세로 멈춘다). 너무 빨리 돌지 않게 1초에 maxRate바퀴까지만.
           const moved = Math.hypot(x - lastX[i], zz - lastZ[i]);
-          if (moved < 1 && !z.dying) phase[i] = (phase[i] + Math.min(moved / (real.stride * Z.height * tall * (G.stretch[z.type] || 1)), G.maxRate * dtNow)) % 1;
           lastX[i] = x; lastZ[i] = zz;
-          const f = Math.min(real.frames - 1, Math.floor(phase[i] * real.frames));
-          mesh = real.meshes[f];
-          slot = real.used[f]++;
+          // 17번: 뛰는 좀비는 빨리 움직일 때 달리기 자세를 쓴다. 서 있거나 천천히 걸을 때, 다리를 맞아 절뚝거릴 때는 걷는 자세.
+          if (run && R.types.includes(z.type) && !z.limp && !z.dying && moved < 1 && dtNow > 0) {
+            const v = moved / dtNow;
+            if (v >= R.from) { gait[i] = 1; slowFor[i] = 0; }
+            else if (gait[i] && v < R.until) { slowFor[i] += dtNow; if (slowFor[i] > R.hold) gait[i] = 0; }
+          } else if (!z.dying) gait[i] = 0;
+          const set = gait[i] && run ? run : real;
+          if (moved < 1 && !z.dying) {
+            const stretch = set === run ? (R.stretch || 1) : (G.stretch[z.type] || 1);
+            phase[i] = (phase[i] + Math.min(moved / (set.stride * Z.height * tall * stretch), (set === run ? R.maxRate : G.maxRate) * dtNow)) % 1;
+          }
+          const f = Math.min(set.frames - 1, Math.floor(phase[i] * set.frames));
+          mesh = set.meshes[f];
+          slot = set.used[f]++;
           size = Z.height * tall;
         } else {
           mesh = meshes[z.type];
@@ -295,7 +333,8 @@ export function createZombiesView(config, scene, world, opts = {}) {
           // 걷는 흔들림: 걸음마다 좌우로 기우뚱, 살짝 앞으로 숙인 자세
           const step = (x * 1.9 + zz * 2.3 + i) * 2.2;
           if (real) {
-            lean = z.type === 'runner' ? -0.22 : 0; // 실사 모델은 걷는 동작이 흔들림을 대신한다(뛰는 좀비만 앞으로 숙인다)
+            // 실사 모델은 걷는 동작이 흔들림을 대신한다(뛰는 좀비만 앞으로 숙인다. 달리기 자세는 동작에 숙임이 들어 있어 조금만).
+            lean = z.type === 'runner' ? (gait[i] && run ? -(R.lean || 0) : -0.22) : 0;
           } else {
             sway = Math.sin(step) * (z.type === 'runner' ? 0.16 : 0.1);
             y = Math.abs(Math.sin(step)) * 0.04;
@@ -368,10 +407,11 @@ export function createZombiesView(config, scene, world, opts = {}) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
-      if (real) {
-        for (let f = 0; f < real.frames; f++) {
-          const mesh = real.meshes[f];
-          mesh.count = real.used[f];
+      for (const set of [real, run]) {
+        if (!set) continue;
+        for (let f = 0; f < set.frames; f++) {
+          const mesh = set.meshes[f];
+          mesh.count = set.used[f];
           if (!mesh.count) continue; // 쓰이지 않는 자세는 그리지 않는다(그리기 호출도 없다)
           mesh.instanceMatrix.needsUpdate = true;
           if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

@@ -7,7 +7,7 @@ import { EventQueue } from './events.js';
 import { createPlayer, stepPlayer } from './player.js';
 import { stepWeapon, consumeSpread } from './weapon.js';
 import { createTargets, hitSolid, stepTargets } from './targets.js';
-import { castRay, applySpread, hitHeight } from './ballistics.js';
+import { castRay, castRay3, applySpread, hitHeight } from './ballistics.js';
 import { createGrenades, stepGrenades } from './grenades.js';
 import { createCraters, stepExplosions } from './explosions.js';
 import { createZombies, stepZombies, rayZombies, damageZombie } from './zombies.js';
@@ -20,6 +20,7 @@ export function createInput() {
     moveX: 0, moveZ: 0, // 이동 방향(-1~1). 화면 위쪽이 -z
     aiming: false, // 이번 스텝에 조준 입력이 있는가
     aimX: 0, aimZ: -1, // 조준 방향
+    aimPitch: 0, // 조준경으로 위아래를 보는 각도(라디안, 위가 +)
     fire: false,
     reload: false,
     grenadeAiming: false, // 수류탄 조준 중(미리보기 표시용 — 규칙에는 영향 없음)
@@ -55,9 +56,9 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
   };
 }
 
-const ray = { hit: false, t: 0, solid: null, nx: 0, nz: 0 };
+const ray = { hit: false, t: 0, solid: null, nx: 0, nz: 0, top: false, ground: false };
 const spreadOut = { yaw: 0, pitch: 0, vertical: 0 };
-const zray = { zombie: null, t: 0 };
+const zray = { zombie: null, t: 0, zone: '', side: 0 };
 
 function fireShot(world) {
   const { config, player, weapon } = world;
@@ -71,15 +72,15 @@ function fireShot(world) {
   const muzzleZ = player.z + az * P.muzzleForward;
 
   // 산탄총은 한 번에 여러 알: 알마다 따로 흩어지고 따로 맞는다.
-  // 조준경을 보고 쏘면 퍼짐이 거의 없고, 눈높이로 날아가 낮은 엄폐물 위를 지나간다.
+  // 조준경을 보고 쏘면 퍼짐이 거의 없고, 눈높이에서 조준점이 가리키는 곳으로 날아간다(낮은 엄폐물은 위로 넘긴다).
   const scoped = player.scoped && W.scope;
   const bloom = consumeSpread(weapon);
   const spread = scoped ? W.scopeSpread : bloom;
   const pellets = W.pellets || 1;
-  for (let k = 0; k < pellets; k++) firePellet(world, W, spread, k, muzzleX, muzzleZ, scoped ? config.scope.clearBelow : 0);
+  for (let k = 0; k < pellets; k++) firePellet(world, W, spread, k, muzzleX, muzzleZ, scoped);
 }
 
-function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, minHeight) {
+function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, scoped) {
   const { config, player, targets, events } = world;
   const P = config.player;
   applySpread(player.aim, spread, W.pitchSpreadRatio, world.rng, spreadOut);
@@ -89,16 +90,26 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, minHeight) {
   // 판정은 몸 중심에서 시작한다(총구가 벽 속에 들어가도 벽 너머를 맞히지 않게).
   // 사거리는 총구부터 잰다.
   const maxT = P.muzzleForward + W.range;
-  castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray, minHeight);
-
-  // 좀비: 표적보다 앞에 있으면 총알은 처음 닿은 좀비에서 멈춘다.
-  const hitZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
+  // 조준경 사격은 높이까지 본다: 눈높이에서 조준점이 가리키는 곳으로 날아가 처음 닿는 것에 맞는다.
+  const eye = config.scope.eyeHeight;
+  const slope = scoped ? Math.tan(player.pitch + spreadOut.pitch) : 0;
+  let hitZombie;
+  if (scoped) {
+    castRay3(targets.solids, player.x, eye, player.z, dx, dz, slope, maxT, ray);
+    hitZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray, eye, slope, config.hitZones);
+  } else {
+    castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
+    ray.top = false; ray.ground = false;
+    // 좀비: 표적보다 앞에 있으면 총알은 처음 닿은 좀비에서 멈춘다.
+    hitZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
+  }
   const hitT = hitZombie ? zray.t : ray.t;
+  const flyY = Math.max(0.02, eye + slope * hitT); // 조준경 사격에서 탄이 닿은 높이
 
   const e = events.push('shot');
   e.pellet = pellet;
   e.dx = dx; e.dz = dz;
-  e.ox = muzzleX; e.oy = minHeight > 0 ? config.scope.eyeHeight - 0.12 : P.muzzleHeight; e.oz = muzzleZ;
+  e.ox = muzzleX; e.oy = scoped ? eye - 0.12 : P.muzzleHeight; e.oz = muzzleZ;
   e.x = player.x + dx * hitT;
   e.z = player.z + dz * hitT;
   const rise = Math.tan(spreadOut.pitch) * hitT;
@@ -110,27 +121,44 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, minHeight) {
     e.material = 'flesh';
     e.index = -1;
     e.nx = -dx; e.nz = -dz;
-    e.y = Math.max(0.05, hitHeight(Z.height, spread, W, spreadOut.vertical));
+    e.y = scoped ? flyY : Math.max(0.05, hitHeight(Z.height, spread, W, spreadOut.vertical));
     if (hitT < P.muzzleForward) { e.ox = e.x; e.oz = e.z; }
     world.stats.hits += 1;
     const x = e.x, y = e.y, z = e.z; // 아래에서 사건이 더 쌓여도 값이 섞이지 않게 따로 둔다
     // 4단계: 들키지 않은 좀비를 맞히면 무기의 기습 배율만큼 더 아프다(소음 권총 3배).
     const sneak = world.game.mode === 'mission' && zray.zombie.state !== 'alert' ? (W.sneakDamage || 1) : 1;
-    damageZombie(world, zray.zombie, W.damage * sneak, dx, dz, Z.bulletPush * (W.push ?? 1), true, x, y, z);
+    if (scoped) {
+      // 15번: 조준경 사격은 맞은 부위에 따라 피해와 효과가 다르다. 기습 배율은 급소(머리·몸통)에만 붙는다.
+      const zc = config.hitZones[zray.zone];
+      const vital = zray.zone === 'head' || zray.zone === 'torso';
+      e.zone = zray.zone;
+      damageZombie(world, zray.zombie, W.damage * zc.damage * (vital ? sneak : 1), dx, dz, Z.bulletPush * zc.push, true, x, y, z, zray.zone, zray.side);
+    } else {
+      damageZombie(world, zray.zombie, W.damage * sneak, dx, dz, Z.bulletPush * (W.push ?? 1), true, x, y, z);
+    }
+  } else if (ray.hit && ray.ground) {
+    // 조준경으로 바닥을 쐈다: 흙먼지와 자국만 남는다(명중 수에는 넣지 않는다).
+    e.hit = true;
+    e.material = 'ground';
+    e.index = -1;
+    e.nx = 0; e.nz = 0; e.ny = 1;
+    e.y = 0;
   } else if (ray.hit) {
     const s = ray.solid;
     e.hit = true;
     e.material = s.material;
     e.index = s.id;
-    e.nx = ray.nx; e.nz = ray.nz;
+    e.nx = ray.nx; e.nz = ray.nz; e.ny = ray.top ? 1 : 0;
     // 명중 높이는 표적 높이 전체에 퍼진다(예전에는 총구 높이 근처에만 맞아 표적 아래쪽이 비었다).
-    e.y = Math.max(0.05, Math.min(s.height - 0.05, hitHeight(s.height, spread, W, spreadOut.vertical)));
+    // 조준경 사격은 조준점이 가리킨 바로 그 높이에 맞는다.
+    e.y = ray.top ? s.height : scoped ? Math.min(s.height, flyY) : Math.max(0.05, Math.min(s.height - 0.05, hitHeight(s.height, spread, W, spreadOut.vertical)));
     if (ray.t < P.muzzleForward) { e.ox = e.x; e.oz = e.z; } // 코앞의 표적: 궤적 길이 0
     world.stats.hits += 1;
-    hitSolid(targets, s, W.damage, events, e.x, e.y, e.z, ray.nx, ray.nz);
+    // 윗면에 맞았을 때 조각이 튀는 방향은 탄이 온 쪽으로 준다.
+    hitSolid(targets, s, W.damage, events, e.x, e.y, e.z, ray.top ? -dx : ray.nx, ray.top ? -dz : ray.nz);
   } else {
     e.hit = false;
-    e.y = Math.max(0.05, P.muzzleHeight + rise);
+    e.y = scoped ? Math.max(0.05, eye + slope * hitT) : Math.max(0.05, P.muzzleHeight + rise);
   }
 }
 
@@ -142,6 +170,7 @@ const scopedInput = createInput(); // 조준경을 보는 동안: 이동만 뺀 
 export function setScoped(world, on) {
   if (world.player.scoped === on) return;
   world.player.scoped = on;
+  if (!on) world.player.pitch = 0;
   const e = world.events.push('scope');
   e.hit = on;
 }
@@ -162,6 +191,7 @@ export function stepWorld(world, input, dt) {
     if (player.scoped) setScoped(world, false);
     else if (world.weapon.cfg.scope && world.arsenal.switchLeft <= 0) setScoped(world, true);
   }
+  player.pitch = player.scoped ? inp.aimPitch || 0 : 0;
   let pin = inp;
   if (player.scoped) {
     Object.assign(scopedInput, inp);
@@ -212,8 +242,16 @@ export function aimLine(world, out) {
   const dx = Math.cos(player.aim);
   const dz = Math.sin(player.aim);
   const maxT = P.muzzleForward + world.weapon.cfg.range;
-  castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray, player.scoped && world.weapon.cfg.scope ? config.scope.clearBelow : 0);
-  const onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
+  let onZombie;
+  if (player.scoped && world.weapon.cfg.scope) {
+    const eye = config.scope.eyeHeight;
+    const slope = Math.tan(player.pitch);
+    castRay3(targets.solids, player.x, eye, player.z, dx, dz, slope, maxT, ray);
+    onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray, eye, slope);
+  } else {
+    castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
+    onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
+  }
   const t = Math.max(onZombie ? zray.t : ray.t, P.muzzleForward);
   out.x = player.x + dx * t;
   out.z = player.z + dz * t;

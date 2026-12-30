@@ -10,6 +10,8 @@ export function createUi(config, dom, settings) {
   let shownMag = -1;
   let shownWheel = ''; // 휠 표시 상태를 한 줄로 적은 것(바뀌었는지 비교용)
   let toastLeft = 0;
+  let scopeHitLeft = 0; // 조준경 명중 표시가 떠 있을 남은 시간
+  const scopeEl = document.getElementById('scope');
   const slotEls = Array.from(dom.wheelSlots);
 
   // 효과 켜기/끄기 버튼
@@ -128,6 +130,13 @@ export function createUi(config, dom, settings) {
       toastLeft = 1.1;
     },
 
+    // 조준경으로 좀비를 맞혔을 때: 조준점 둘레에 명중 표시가 잠깐 뜬다(kill = 쓰러뜨림: 붉게).
+    scopeHit(kill) {
+      scopeHitLeft = 0.25;
+      scopeEl.classList.add('hit');
+      scopeEl.classList.toggle('kill', !!kill);
+    },
+
     // 좀비에게 맞았을 때: 화면 가장자리가 붉게 번쩍인다.
     hurt() {
       dom.hurt.classList.add('flash');
@@ -185,6 +194,10 @@ export function createUi(config, dom, settings) {
           });
         }
       }
+      if (scopeHitLeft > 0) {
+        scopeHitLeft -= dt;
+        if (scopeHitLeft <= 0 || !world.player.scoped) { scopeHitLeft = 0; scopeEl.classList.remove('hit'); }
+      }
       if (toastLeft > 0) {
         toastLeft -= dt;
         if (toastLeft <= 0) dom.toast.classList.add('hidden');
@@ -201,7 +214,7 @@ export function createUi(config, dom, settings) {
         shownState = state;
         dom.hud.classList.toggle('reloading', state === 'reloading');
         dom.hud.classList.toggle('empty', state === 'empty');
-        dom.reloadText.textContent = state === 'switching' ? '무기 교체 중' : state === 'reloading' ? '재장전 중' : state === 'empty' ? '탄 없음 · 재장전' : '';
+        dom.reloadText.textContent = state === 'switching' ? '무기 교체 중' : state === 'reloading' ? '재장전 중' : state === 'empty' ? '탄 없음 · 발사를 누르면 재장전' : '';
         dom.reloadBtn.classList.toggle('need', state === 'empty');
       }
       if (state === 'reloading') {

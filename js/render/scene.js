@@ -85,7 +85,8 @@ export function createRenderer(canvas) {
 
 // 맵에 맞는 장면(바닥·조명)을 만든다. 돌려주는 frame(px, pz, aimX, aimZ, camDist)은 화면을 그리기 직전에 부른다(해 그림자 범위·안개).
 export function buildScene(config, renderer) {
-  if (config.mapId === 'street') return createStreetScene(config, renderer);
+  // 거리 맵(넓은 거리 'street', 점검용 교차로 'crossing')은 street.js가 그린다. 사격장만 arena가 없다.
+  if (config.maps[config.mapId || 'range'].arena) return createStreetScene(config, renderer);
   return createRangeScene(config, renderer);
 }
 

@@ -12,6 +12,7 @@ export function createPlayer(cfg) {
     hp: cfg.maxHp, // 체력(웨이브 중에만 닳는다)
     lastHitAt: -Infinity, // 마지막으로 맞은 시각
     scoped: false, // 조준경(1인칭 저격 모드)을 보는 중인가
+    pitch: 0, // 조준경으로 위아래를 보는 각도(라디안, 위가 +). 조준경을 안 볼 때는 0
   };
 }
 
@@ -22,6 +23,7 @@ export function resetPlayer(p, cfg) {
   p.hp = cfg.maxHp;
   p.lastHitAt = -Infinity;
   p.scoped = false;
+  p.pitch = 0;
 }
 
 // 반지름 radius인 원(obj.x, obj.z)이 사각형 s에 겹치면 가장 가까운 바깥으로 밀어낸다.

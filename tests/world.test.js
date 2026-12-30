@@ -45,14 +45,22 @@ test('30발을 쏘면 멈추고, 재장전 후 다시 30발 (완료 기준 5)', 
   const world = createWorld(CONFIG, createRng(1));
   let shots = 0;
   const count = (e) => { if (e.type === 'shot') shots += 1; };
-  run(world, 6, { fire: true }, count);
+  // 탄창이 빌 때까지 쏜다(빈 탄창에서 계속 당기면 자동으로 재장전하므로 비는 순간 멈춘다).
+  const drain = () => { for (let i = 0; i < 6000 && world.weapon.ammo > 0; i++) run(world, STEP, { fire: true }, count); };
+  drain();
   assert.equal(shots, 30);
   assert.equal(world.weapon.ammo, 0);
   run(world, 1.7, { reload: true }, count);
   assert.equal(world.weapon.ammo, 30);
   shots = 0;
-  run(world, 6, { fire: true }, count);
+  drain();
   assert.equal(shots, 30);
+  // 빈 탄창에서 발사를 누르고 있으면 자동으로 재장전하고(재장전 사건), 끝나면 다시 나간다(4단계 15번).
+  shots = 0;
+  let started = 0;
+  run(world, 1.8, { fire: true }, (e) => { count(e); if (e.type === 'reloadStart') started += 1; });
+  assert.equal(started, 1);
+  assert.ok(shots >= 1 && world.weapon.ammo < 30 && world.weapon.ammo > 25);
 });
 
 test('12m 넘는 표적에는 닿지 않는다 (완료 기준 10)', () => {

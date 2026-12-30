@@ -220,17 +220,26 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await g.shot('pc-s4-d-spotted.png');
 
     C(8, '발견한 좀비는 쫓아와 공격하고, 8초 동안 사수를 못 보면 추격을 그만두고 돌아간다');
-    const chase = await runM(240, {});
+    // 맞을 때까지만 돌린다(오래 맞고 있으면 체력이 0이 되어 임무가 끝나 버리고, 그러면 좀비가 멈춰 뒤의 확인을 못 한다).
+    const chase = { events: [] };
+    for (let k = 0; k < 10 && count(chase.events, 'playerHit') < 1; k++) chase.events.push(...(await runM(30, {})).events);
     s = await M();
     check(count(chase.events, 'playerHit') >= 1 && s.hp < 100, '발견한 좀비가 쫓아와 때린다', `맞은 횟수 ${count(chase.events, 'playerHit')}, 체력 ${Math.ceil(s.hp)}`);
-    // 멀리 달아난다(남서쪽 구석, 건물 너머 — 어떤 좀비의 자리에서도 14m 넘게 떨어져 있고 길에서 보이지 않는다) → 8초 뒤 그만둔다
-    await page.evaluate(() => window.__t.put(-16, 43, -Math.PI / 2));
+    // 멀리 달아난다: 쫓는 좀비가 뛰는 좀비(초속 3.5m)라 가까운 구석(-16, 43)은 6초면 따라와 다시 본다(규칙대로).
+    // 8초 안에 닿지 못하고 다른 좀비에게도 보이지 않는 자리(북서쪽 끝 길 -12, -39 — 규칙 계산으로 골랐다)로 옮긴다 → 8초 뒤 그만둔다
+    await page.evaluate(() => window.__t.put(-12, -39, -Math.PI / 2));
     const flee = await runM(60 * 9, { godmode: true });
     s = await M();
     check(count(flee.events, 'zombieCalm') >= 1 && s.st.alerts === 0 && /의심받는 중|잠입 중/.test(s.ui.status), '8초 동안 못 보면 추격을 그만둔다(상태 표시도 돌아온다)', `발견 ${s.st.alerts}, 표시 "${s.ui.status}"`);
     await runM(60 * 30, { godmode: true });
     s = await M();
     r1 = s.zs.find((q) => q.i === R.i);
+    // 멀리까지 쫓아왔던 만큼 걸어서 돌아가는 데 더 걸린다: 제자리에 설 때까지 최대 60초 더 기다린다.
+    for (let k = 0; k < 12 && !(r1.state === 'idle' && Math.hypot(r1.x - 11, r1.z - 35) < 0.5); k++) {
+      await runM(60 * 5, { godmode: true });
+      s = await M();
+      r1 = s.zs.find((q) => q.i === R.i);
+    }
     check(r1.state === 'idle' && Math.hypot(r1.x - 11, r1.z - 35) < 0.5 && s.st.suspects === 0, '둘러본 뒤 제자리(11, 35)로 돌아가 다시 경계한다', `(${r1.x.toFixed(1)}, ${r1.z.toFixed(1)}), 상태 ${r1.state}`);
 
     C(5, '평소 상태 좀비의 등 뒤 1.2m에서 "제거"를 누르면 소리 없이 쓰러지고, 8m 안의 다른 좀비가 알아채지 못한다(시야 밖일 때)');
@@ -243,6 +252,9 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     // 순찰 좀비(-4 → 6, z -24.6): 8m 안에 다른 좀비가 있다(북쪽 길의 경계 좀비들)
     const W = s.zs.find((q) => q.type === 'walker' && near(q.z, -24.6, 0.1) && q.x < 0);
     const nearOnes = s.zs.filter((q) => q.i !== W.i && Math.hypot(q.x - W.x, q.z - W.z) <= 8);
+    // (준비) "시야 밖일 때"의 조건을 만든다: 옆의 경계 좀비는 고개를 좌우로 돌리는데(게임 시간에 따라 방향이 달라진다),
+    // 제거하는 자리를 보고 있으면 규칙대로 들킨다. 고개 돌리기를 멈추고 원래 보던 쪽을 보게 해 둔다.
+    await page.evaluate((ids) => { for (const i of ids) { const q = window.__range.world.zombies.list[i]; q.sweep = false; q.facing = q.homeFace; } }, nearOnes.map((q) => q.i));
     await page.evaluate((i) => window.__t.behind(i, 2.0), W.i);
     await g.run(8);
     s = await M();
@@ -539,7 +551,8 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
       const q = w.zombies.list.find((z) => z.live && Math.abs(z.x + 11) < 0.5 && z.z < -5 && z.z > -20);
       for (const o of w.zombies.list) if (o.live && o !== q && Math.abs(o.x + 11) < 1.5 && o.z > q.z) { o.live = false; w.zombies.alive -= 1; }
       r.input.scope.yaw = Math.atan2(q.z - w.player.z, q.x - w.player.x);
-      r.input.scope.pitch = -0.02;
+      // 십자선을 좀비 몸통(키의 65%쯤)에 둔다. 16번에서 다리 범위가 키의 45% 아래로 넓어져, 고정 각도(-0.02)로는 50m에서 다리에 맞는다.
+      r.input.scope.pitch = Math.atan2(0.95 - r.config.scope.eyeHeight, Math.hypot(q.x - w.player.x, q.z - w.player.z));
       return { i: q.index, dist: Math.hypot(q.x - w.player.x, q.z - w.player.z), low: w.targets.solids.filter((s2) => s2.active && s2.kind !== 'wall' && s2.height < 1.45 && s2.minX < -10.5 && s2.maxX > -11.5 && s2.minZ > q.z && s2.maxZ < w.player.z).length };
     });
     await g.run(6);

@@ -26,11 +26,14 @@
 - three.js는 `vendor/three/`에 넣어 상대경로로 불러온다(CDN 금지). `three.module.js`와 `three.core.js`를 항상 함께 둔다.
 - 폴더
   - `js/config.js` 모든 수치(무기·내구도·상한, 맵 배치 `maps`)
-  - `js/sim/` 게임 규칙(탄도 판정, 내구도, 탄창, 폭발·수류탄, 좀비·길 찾기, 잠입(`stealth.js`: 시야·소리·순찰·은밀 제거)·임무 흐름(`game.js`), 무기 5종·부착물, 맵별 배치, 거리 파괴). three.js와 화면에 의존하지 않는다 → Node에서 테스트 가능
+  - `js/sim/` 게임 규칙(탄도 판정, 내구도, 탄창, 폭발·수류탄, 좀비·길 찾기, 잠입(`stealth.js`: 시야·소리·순찰·은밀 제거)·임무 흐름(`game.js`), 무기 5종·부착물, 조준경 사격(십자선대로 맞는 판정·부위별 피해 `hitZones`), 맵별 배치, 거리 파괴). three.js와 화면에 의존하지 않는다 → Node에서 테스트 가능
   - `js/render/` 장면(사격장·거리·건물), 효과(궤적·화염·파편·탄흔·폭발·크레이터), 화면 필터(`post.js`), 카메라
   - `js/input.js` 터치 스틱(이동) + 발사·제거·조준경·줌 단추 + 키보드·마우스
   - `js/ui.js` 탄수 표시, 조준점, 설정, 임무 상태·들킴 게이지·탈출 화살표·작은 지도
+  - `tools/check-fire.cjs` 발사 점검(10~15분): 기본 설정(주인공·좀비 모델, 필터 켬)에서 무기 5종과 조준경 부위별 사격의 화염·궤적·탄흔·명중, 탄이 화면의 십자선에 맞는지, 좀비 모델, 콘솔 오류를 본다. **폰 주소에 올리기 전에 반드시 돌린다**(다른 점검은 주인공 모델을 끄고 돌아서 이런 오류를 놓친다)
   - `tools/gun-model.cjs` 받은 무기 모델(.glb)을 게임용(`assets/models/<이름>.json` + `.jpg`)으로 바꾸는 도구(삼각형 줄이기는 npm `meshoptimizer` 필요)
+  - `tools/zombie-model.cjs` 받은 좀비 모델(.glb: 뼈대 + 걷는 동작)을 게임용으로 바꾸는 도구. 걷는 동작 한 바퀴를 자세 12장으로 미리 굽는다
+    (게임은 자세마다 InstancedMesh 하나로 그린다 → 좀비가 몇 마리든 그리기 호출은 최대 12번. 뼈대로 움직이는 모델을 좀비마다 따로 그리지 않는다)
   - `tests/` Node 내장 테스트 러너(`node --test`)로 도는 규칙 테스트
   - `tools/check.cjs` 1·2단계 완료 기준과 성능 상한을 실제 브라우저(폰 터치·PC)로 확인하는 점검 스크립트(2단계 항목은 `tools/check-stage2.cjs`, 4단계 잠입은 `tools/check-stage4.cjs`, 3-B 무기·시작 화면은 `tools/check-stage3b.cjs`, 거리 그림(3-F)은 `tools/check-stage3c.cjs`, 3-D 파괴는 `tools/check-stage3d.cjs`. 거리 그림·파괴 점검은 점검용 작은 교차로 `?map=crossing`에서 돈다)
 - 게임 루프는 고정 타임스텝(1/60초). 화면 갱신과 분리한다.
@@ -48,6 +51,7 @@
 
 - 실행: `python3 -m http.server 8000` 후 `http://localhost:8000` (시작 화면이 먼저 뜬다. `?start=practice`(사격장 연습)·`?start=mission`(거리 잠입 임무)을 붙이면 건너뛴다. `?map=street`·`?map=crossing`은 점검용: 좀비 없는 거리, 작은 교차로)
 - 테스트: `node --test`
+- 발사 점검: `node tools/check-fire.cjs` (사격·효과·무기 모델을 건드렸으면 꼭)
 - 완료 기준 점검: `node tools/check.cjs` (Playwright 필요, 1시간 반쯤 걸림. 한 단계만: `CHECK_ONLY=3 node tools/check.cjs` — 2 = 2단계, 3 = 4단계 잠입, 4 = 3-B, 5 = 거리 그림(3-F), 6 = 3-D, 7 = 3-E). 무엇을 왜 고쳤는지는 `design/progress.md`에 남긴다.
 - 폰 확인용 주소: https://claude.ai/artifact/5aczfh5Gk961oCYq23oCqR (영주만 열 수 있는 비공개 페이지. 저장소가 비공개라 GitHub Pages 대신 쓴다)
   - 갱신 방법: 아티팩트 게시 도구(파일로 올리는 방식)로 `tools/phone-page.html`을 `index.html`이라는 이름으로 위 주소에 다시 올리고, 바뀐 `css/`, `js/`,

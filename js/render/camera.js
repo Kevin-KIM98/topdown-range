@@ -114,12 +114,27 @@ export class ScopeCamera {
     this.width = 1;
     this.height = 1;
     this.zoom = 0;
+    this.kick = 0; // 쏠 때 화면이 위로 튄 각도(라디안). 보이는 것만 흔들린다
+  }
+
+  // 쏠 때: 화면이 위로 튀었다가 돌아온다(k = 무기별 세기). 줌이 클수록 각도는 작게(화면에서는 비슷하게 보인다).
+  addKick(k = 1) {
+    this.kick = Math.min(0.05, this.kick + ((this.cfg.kick * Math.PI) / 180 / (this.zoom || 1)) * k);
+  }
+
+  step(dt) {
+    if (this.kick > 0) this.kick = Math.max(0, this.kick - this.kick * Math.min(1, this.cfg.kickRecover * dt) - 0.0002);
   }
 
   resize(w, h) {
     this.width = w;
     this.height = h;
     this.camera.aspect = w / h;
+    // 십자선은 화면 한가운데가 아니라 조금 위(centerY)에 있다(아래쪽 단추 자리를 비우려고).
+    // 카메라가 보는 중심을 그 자리로 옮겨, 십자선이 가리키는 곳과 탄이 맞는 곳을 일치시킨다.
+    const off = Math.round((0.5 - (this.cfg.centerY ?? 0.5)) * h);
+    if (off) this.camera.setViewOffset(w, h, 0, off, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -132,8 +147,9 @@ export class ScopeCamera {
     }
     const y = this.cfg.eyeHeight;
     cam.position.set(px, y, pz);
-    const c = Math.cos(pitch);
-    cam.lookAt(px + Math.cos(yaw) * c, y + Math.sin(pitch), pz + Math.sin(yaw) * c);
+    const p = pitch + this.kick;
+    const c = Math.cos(p);
+    cam.lookAt(px + Math.cos(yaw) * c, y + Math.sin(p), pz + Math.sin(yaw) * c);
     cam.updateMatrixWorld();
   }
 

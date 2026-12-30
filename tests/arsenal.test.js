@@ -27,6 +27,15 @@ function run(world, seconds, hold = {}, once = {}) {
   return log;
 }
 const shotsOf = (log) => log.filter((e) => e.type === 'shot');
+// 탄창이 빌 때까지 쏜다(빈 탄창에서 계속 당기면 자동으로 재장전하므로, 비는 순간 멈춘다).
+function drain(world) {
+  const log = [];
+  for (let i = 0; i < 6000 && world.weapon.ammo > 0; i++) {
+    stepWorld(world, { ...createInput(), fire: true }, STEP);
+    for (let k = 0; k < world.events.count; k++) log.push({ ...world.events.items[k], step: i });
+  }
+  return log;
+}
 // index번 무기를 들고 교체가 끝난 상태의 세계
 function armed(index, seed = 1) {
   const world = createWorld(CONFIG, createRng(seed));
@@ -159,7 +168,7 @@ test('산탄총: 한 번에 8알이 ±0.11 안에서 흩어지고, 탄은 1발�
 
 test('산탄총: 분당 75발(0.8초 간격), 6발을 쏘면 빈다', () => {
   const world = armed(SHOTGUN);
-  const log = run(world, 6, { fire: true });
+  const log = drain(world);
   const pulls = shotsOf(log).filter((s) => s.pellet === 0);
   assert.equal(pulls.length, 6);
   assert.deepEqual(pulls.map((s) => s.step), [0, 48, 96, 144, 192, 240]);
@@ -169,7 +178,7 @@ test('산탄총: 분당 75발(0.8초 간격), 6발을 쏘면 빈다', () => {
 
 test('산탄총: 한 발씩 0.5초에 장전하고, 장전 중에 쏘면 장전을 멈춘다', () => {
   const world = armed(SHOTGUN);
-  run(world, 6, { fire: true });
+  drain(world);
   assert.equal(world.weapon.ammo, 0);
   run(world, 0.5 + STEP, {}, { reload: true }); // 입력을 받은 스텝에 시작해서 0.5초 뒤 첫 발이 들어간다
   assert.equal(world.weapon.ammo, 1, '0.5초에 1발');
@@ -191,7 +200,8 @@ test('산탄총: 한 발씩 0.5초에 장전하고, 장전 중에 쏘면 장전�
 
 test('산탄총: 탄이 0발이면 장전 중에 사격 입력이 있어도 첫 발이 들어갈 때까지 장전한다', () => {
   const world = armed(SHOTGUN);
-  run(world, 6, { fire: true });
+  drain(world);
+  run(world, 1); // 마지막 발의 발사 간격(0.8초)이 지나게 둔다
   const log = run(world, 0.6, { fire: true }, { reload: true });
   const pulls = shotsOf(log).filter((s) => s.pellet === 0);
   assert.equal(pulls.length, 1, '0.5초에 한 발 들어가자마자 쏜다');
@@ -275,13 +285,13 @@ test('확장 탄창: 재장전하면 늘어난 만큼 차고, 떼면 넘치는 �
   assert.equal(world.weapon.cfg.magazine, 45);
   run(world, 1.7, {}, { reload: true });
   assert.equal(world.weapon.ammo, 45);
-  let shots = shotsOf(run(world, 6, { fire: true })).length;
+  let shots = shotsOf(drain(world)).length;
   assert.equal(shots, 45);
   run(world, 1.7, {}, { reload: true });
   run(world, STEP, {}, { attachToggle: 0 });
   assert.equal(world.weapon.cfg.magazine, 30);
   assert.equal(world.weapon.ammo, 30);
-  shots = shotsOf(run(world, 6, { fire: true })).length;
+  shots = shotsOf(drain(world)).length;
   assert.equal(shots, 30);
 });
 

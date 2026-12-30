@@ -421,12 +421,12 @@ async function runStage3c({ browser, url, openGame, aimStick, criterion, check, 
     await g.touch('touchEnd', []);
     const moved = await S();
     check(s.touchShown && near(moved.px - s.px, 2, 0.1), '폰: 왼쪽 스틱으로 이동한다(0.5초에 2m)', `${(moved.px - s.px).toFixed(2)}m`);
-    // 오른쪽 스틱을 오른쪽 위로 끝까지: 조준하고 쏜다
+    // 발사 단추를 누른 채 위로 끈다: 조준하고 쏜다
     await aimStick(g, 0, -1, 1);
     const out = await g.run(30);
     s = await S();
     await g.touch('touchEnd', []);
-    check(shotsOf(out.events).length === 5 && near(s.aim, -Math.PI / 2, 0.01) && s.tracers > 0, '폰: 오른쪽 스틱을 끝까지 밀면 그 방향으로 쏜다(0.5초에 5발)', `${shotsOf(out.events).length}발`);
+    check(shotsOf(out.events).length === 5 && near(s.aim, -Math.PI / 2, 0.01) && s.tracers > 0, '폰: "발사" 단추를 누른 채 끌면 그 방향으로 쏜다(0.5초에 5발)', `${shotsOf(out.events).length}발`);
     await g.shot('phone-s3c-b-fire.png');
     // 수류탄 버튼 톡 → 조준 방향 8m
     await g.run(20);

@@ -71,7 +71,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
       const geo = r.shooter.parts[id].base.geometry;
       geo.computeBoundingBox();
       const bb = geo.boundingBox;
-      return { len: bb.max.x - bb.min.x, wid: bb.max.z - bb.min.z };
+      return { id, len: bb.max.x - bb.min.x, wid: bb.max.z - bb.min.z };
     });
     // 탄을 계속 채워 주면서 n프레임 연사(풀 상한 확인용). 가장 많았던 값을 돌려준다.
     T.spam = (n) => {
@@ -111,6 +111,8 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     { i: 1, id: 'rifle', name: '돌격소총', mag: 25, range: 18, damage: 20 },
     { i: 2, id: 'shotgun', name: '산탄총', mag: 6, range: 8, damage: 9 },
   ];
+  // 총 모양: 든 무기의 총 도형만 보인다(무기는 5종: 4단계에서 소음 권총·저격총이 늘었다)
+  const onlyGun = (s, i) => s.guns.length >= 3 && s.guns.every((v, k) => v === (k === i));
   const pulls = (events) => new Set(events.filter((e) => e.type === 'shot').map((e) => e.f)).size; // 방아쇠를 당긴 횟수(산탄총은 한 번에 8알)
   const shotsOf = (events) => events.filter((e) => e.type === 'shot');
 
@@ -128,7 +130,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
       await g.run(4);
     };
     const fresh = async () => { // 실제 "메인 → 연습 사격장" 경로로 처음 상태를 만든다
-      await page.evaluate(() => { window.__range.openMenu(); window.__range.startGame('practice'); });
+      await page.evaluate(() => { window.__range.openMenu(); window.__range.startGame('practice', window.__range.mapId); }); // 4단계부터 맵을 안 주면 사격장으로 간다
       await g.run(2);
     };
     // Q 휠을 열고 (dx,dy) 쪽을 가리킨 뒤 뗀다. 가리키는 동안의 상태를 돌려준다.
@@ -148,7 +150,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     // ── 1. 무기 교체 ──
     C(1, '폰에서 무기 버튼, PC에서 1·2·3 키로 무기가 바뀌고 화면의 무기 이름·탄수·총 모양이 바뀐다');
     let s = await B();
-    check(s.id === 'smg' && s.name === '기관단총' && s.hudAmmo === '30/30' && s.guns.join() === 'true,false,false', '처음에는 기관단총을 들고 있다(이름·탄수·총 모양)', `${s.name} ${s.hudAmmo}`);
+    check(s.id === 'smg' && s.name === '기관단총' && s.hudAmmo === '30/30' && onlyGun(s, 0), '처음에는 기관단총을 들고 있다(이름·탄수·총 모양)', `${s.name} ${s.hudAmmo}`);
     await page.keyboard.press('Digit2');
     await page.mouse.down();
     let out = await g.run(40);
@@ -156,7 +158,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     const sw = out.events.find((e) => e.type === 'weaponSwitch');
     const first = shotsOf(out.events)[0];
     s = await B();
-    check(s.id === 'rifle' && s.name === '돌격소총' && /^\d+\/25$/.test(s.hudAmmo) && s.guns.join() === 'false,true,false', 'PC: 2를 누르면 돌격소총(이름·탄수 /25·총 모양)', `${s.name} ${s.hudAmmo}`);
+    check(s.id === 'rifle' && s.name === '돌격소총' && /^\d+\/25$/.test(s.hudAmmo) && onlyGun(s, 1), 'PC: 2를 누르면 돌격소총(이름·탄수 /25·총 모양)', `${s.name} ${s.hudAmmo}`);
     check(sw && first && first.f - sw.f === 24, '교체에 0.4초(24프레임)가 걸리고 그동안은 쏠 수 없다', sw && first ? `교체 뒤 ${first.f - sw.f}프레임째 첫 발` : '사건 없음');
     await page.keyboard.press('Digit1');
     await g.run(3);
@@ -166,7 +168,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await page.keyboard.press('Digit3');
     await g.run(30);
     s = await B();
-    check(s.id === 'shotgun' && s.name === '산탄총' && s.hudAmmo === '6/6' && s.guns.join() === 'false,false,true', 'PC: 3을 누르면 산탄총(이름·탄수 6/6·총 모양)', `${s.name} ${s.hudAmmo}`);
+    check(s.id === 'shotgun' && s.name === '산탄총' && s.hudAmmo === '6/6' && onlyGun(s, 2), 'PC: 3을 누르면 산탄총(이름·탄수 6/6·총 모양)', `${s.name} ${s.hudAmmo}`);
     await g.shot('pc-s3b-shotgun.png');
     await page.keyboard.press('Digit1');
     await g.run(30);
@@ -183,7 +185,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     check(afterDown === 'rifle' && afterUp === 'smg', 'PC: 마우스 휠로도 다음·이전 무기로 바뀐다', `아래로 → ${afterDown}, 위로 → ${afterUp}`);
     const sizes = await page.evaluate(() => window.__t.gunSizes());
     check(Math.abs(sizes[0].len - sizes[1].len) > 0.05 && Math.abs(sizes[1].len - sizes[2].len) > 0.02 && Math.abs(sizes[0].len - sizes[2].len) > 0.05, '총 모양(길이)이 무기마다 다르다',
-      sizes.map((q, i) => `${WEAPONS[i].name} ${q.len.toFixed(2)}m`).join(', '));
+      sizes.map((q) => `${q.id} ${q.len.toFixed(2)}m`).join(', '));
 
     // ── 2. 무기별 수치 ──
     C(2, '무기마다 탄창·연사·피해·사거리가 표와 같다(산탄총은 한 번에 8알)');
@@ -214,7 +216,12 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
       await g.run(30);
       await page.evaluate(() => { const w = window.__range.world.weapon; w.ammo = w.cfg.magazine; });
       await page.mouse.down();
-      out = await g.run(W.id === 'shotgun' ? 300 : 330);
+      // 탄이 떨어질 때까지만 누른다(빈 탄창에서 계속 누르면 자동으로 재장전해 다시 나가므로 — 4단계 15번).
+      out = { events: [] };
+      for (let k = 0; k < 60; k++) {
+        out.events.push(...(await g.run(10)).events);
+        if ((await B()).ammo === 0) break;
+      }
       await page.mouse.up();
       s = await B();
       check(pulls(out.events) === W.mag && s.ammo === 0, `${W.name}: ${W.mag}번 쏘면 탄이 떨어진다`, `${pulls(out.events)}번, 남은 탄 ${s.ammo}`);
@@ -259,7 +266,8 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await g.run(1);
     for (let k = 0; k < 6; k++) { await g.run(30); ammoAt.push((await B()).ammo); }
     check(ammoAt.join() === '1,2,3,4,5,6', '산탄총: 한 발씩 0.5초마다 장전된다', `0.5초마다 탄 수 ${ammoAt.join(' → ')}`);
-    await page.evaluate(() => { window.__range.world.weapon.ammo = 1; });
+    // 탄을 2발 남겨 둔다: 1발이면 쏘고 나서 탄창이 비어, 누르고 있는 동안 자동 재장전(4단계 15번)이 바로 다시 시작된다.
+    await page.evaluate(() => { window.__range.world.weapon.ammo = 2; });
     await page.keyboard.press('KeyR');
     await g.run(10);
     const midReload = await B();
@@ -488,7 +496,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     };
     let mid = await tap();
     s = await B();
-    check(!mid.wheel.open && s.id === 'rifle' && s.name === '돌격소총' && s.btnName === '돌격소총' && s.hudAmmo === '25/25' && s.guns.join() === 'false,true,false',
+    check(!mid.wheel.open && s.id === 'rifle' && s.name === '돌격소총' && s.btnName === '돌격소총' && s.hudAmmo === '25/25' && onlyGun(s, 1),
       '폰: 무기 버튼을 톡 누르면 다음 무기(돌격소총)로 바뀐다 — 이름·탄수·총 모양', `${s.name} ${s.hudAmmo}`);
     await g.shot('phone-s3b-b-rifle.png');
     await tap();

@@ -1183,7 +1183,9 @@ async function main() {
       await page.keyboard.down('KeyG');
       await page.waitForTimeout(600);
       await page.keyboard.up('KeyG');
-      await page.waitForTimeout(4500);
+      // 이 서버는 화면을 느리게 그려 게임 시간이 천천히 간다: 정해진 시간만 기다리지 않고 터질 때까지 기다린다(최대 1분).
+      await page.waitForFunction(() => window.__range.world.stats.explosions >= 1, null, { timeout: 60000 }).catch(() => {});
+      await page.waitForTimeout(500);
       liveInfo.desktopStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode, noticed: r.world.stealth.suspects + r.world.stealth.alerts }; });
     }
     liveInfo[kind] = await page.evaluate(() => {

@@ -220,7 +220,9 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await g.shot('pc-s4-d-spotted.png');
 
     C(8, '발견한 좀비는 쫓아와 공격하고, 8초 동안 사수를 못 보면 추격을 그만두고 돌아간다');
-    const chase = await runM(240, {});
+    // 맞을 때까지만 돌린다(오래 맞고 있으면 체력이 0이 되어 임무가 끝나 버리고, 그러면 좀비가 멈춰 뒤의 확인을 못 한다).
+    const chase = { events: [] };
+    for (let k = 0; k < 10 && count(chase.events, 'playerHit') < 1; k++) chase.events.push(...(await runM(30, {})).events);
     s = await M();
     check(count(chase.events, 'playerHit') >= 1 && s.hp < 100, '발견한 좀비가 쫓아와 때린다', `맞은 횟수 ${count(chase.events, 'playerHit')}, 체력 ${Math.ceil(s.hp)}`);
     // 멀리 달아난다(남서쪽 구석, 건물 너머 — 어떤 좀비의 자리에서도 14m 넘게 떨어져 있고 길에서 보이지 않는다) → 8초 뒤 그만둔다

@@ -33,7 +33,8 @@
   - `tools/check-fire.cjs` 발사 점검(10~15분): 기본 설정(주인공·좀비 모델, 필터 켬)에서 무기 5종과 조준경 부위별 사격의 화염·궤적·탄흔·명중, 탄이 화면의 십자선에 맞는지, 좀비 모델, 콘솔 오류를 본다. **폰 주소에 올리기 전에 반드시 돌린다**(다른 점검은 주인공 모델을 끄고 돌아서 이런 오류를 놓친다)
   - `tools/gun-model.cjs` 받은 무기 모델(.glb)을 게임용(`assets/models/<이름>.json` + `.jpg`)으로 바꾸는 도구(삼각형 줄이기는 npm `meshoptimizer` 필요)
   - `tools/zombie-model.cjs` 받은 좀비 모델(.glb: 뼈대 + 걷는 동작)을 게임용으로 바꾸는 도구. 걷는 동작 한 바퀴를 자세 12장으로 미리 굽는다
-    (게임은 자세마다 InstancedMesh 하나로 그린다 → 좀비가 몇 마리든 그리기 호출은 최대 12번. 뼈대로 움직이는 모델을 좀비마다 따로 그리지 않는다)
+    (게임은 자세마다 InstancedMesh 하나로 그린다 → 좀비가 몇 마리든 그리기 호출은 동작 하나에 최대 12번. 뼈대로 움직이는 모델을 좀비마다 따로 그리지 않는다.
+    동작은 걷기(`zombie.json`)와 달리기(`zombie-run.json`, 뛰는 좀비가 쫓아올 때만) 두 가지. 같은 모델의 동작을 더 구울 때는 `--height`로 크기를 맞추고 질감 그림은 `zombie.jpg`를 같이 쓴다)
   - `tests/` Node 내장 테스트 러너(`node --test`)로 도는 규칙 테스트
   - `tools/check.cjs` 1·2단계 완료 기준과 성능 상한을 실제 브라우저(폰 터치·PC)로 확인하는 점검 스크립트(2단계 항목은 `tools/check-stage2.cjs`, 4단계 잠입은 `tools/check-stage4.cjs`, 3-B 무기·시작 화면은 `tools/check-stage3b.cjs`, 거리 그림(3-F)은 `tools/check-stage3c.cjs`, 3-D 파괴는 `tools/check-stage3d.cjs`. 거리 그림·파괴 점검은 점검용 작은 교차로 `?map=crossing`에서 돈다)
 - 게임 루프는 고정 타임스텝(1/60초). 화면 갱신과 분리한다.

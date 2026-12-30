@@ -60,18 +60,23 @@
   <button class="toggle" type="button" data-key="post">필터</button>
 </div>
 
-<!-- 3-A: 위 가운데 웨이브 버튼·진행 표시, 승리/패배 화면 -->
+<!-- 위 가운데 임무 상태 표시, 성공/실패 화면 -->
 <button id="btn-menu" type="button">‹ 메인</button>
 
-<div id="wave-bar">
-  <button id="btn-wave" type="button">웨이브 시작</button>
-  <span id="wave-status" class="hidden"></span>
+<div id="mission-bar" class="hidden">
+  <span id="mission-status"></span>
+  <div id="expose"><i id="expose-bar"></i></div>
 </div>
+<!-- 4단계: 탈출 방향 화살표, 작은 지도, 은밀 제거 단추(폰은 누르고, PC는 E 또는 F) -->
+<div id="exit-arrow" class="hidden"><i></i><span id="exit-dist"></span></div>
+<canvas id="minimap" class="hidden" width="216" height="360"></canvas>
+<button id="btn-takedown" class="hidden" type="button"><b>제거</b><span>E</span></button>
 
 <div id="result" class="hidden">
   <div class="box">
     <div id="result-title"></div>
     <div id="result-sub"></div>
+    <div id="result-stats"></div>
     <div class="row">
       <button id="btn-restart" type="button">다시 하기</button>
       <button id="btn-result-menu" type="button">메인으로</button>
@@ -85,16 +90,9 @@
     <div class="col">
     <div class="kicker">탑다운 3D 슈터 · 시험판</div>
     <h1>TOPDOWN<br>RANGE</h1>
-    <p class="lead">쏘고, 부수고, 버티는 사격장</p>
-    <div class="maps">
-      <div class="title">맵</div>
-      <div class="row">
-        <button class="map" type="button" data-map="range"><b>사격장</b><span>낮 · 표적 연습</span></button>
-        <button class="map" type="button" data-map="street"><b>거리</b><span>낮 · 교차로</span></button>
-      </div>
-    </div>
-    <button id="btn-play-practice" class="mode" type="button"><b>연습</b><span>좀비 없이 마음껏 쏘고 부숴 보기</span></button>
-    <button id="btn-play-wave" class="mode wave" type="button"><b>웨이브 도전</b><span>몰려오는 좀비 5웨이브 버티기</span></button>
+    <p class="lead">숨고, 다가가고, 빠져나가는 잠입 임무</p>
+    <button id="btn-play-mission" class="mode wave" type="button"><b>잠입 임무</b><span>들키지 않게 좀비를 제거하며 탈출 지점까지</span></button>
+    <button id="btn-play-practice" class="mode" type="button"><b>연습</b><span>사격장에서 마음껏 쏘고 부숴 보기</span></button>
     </div>
     <div class="col">
     <div class="howto">
@@ -104,15 +102,17 @@
         <li><b>조준·사격</b>오른쪽 스틱 — 끝까지 밀면 사격</li>
         <li><b>무기</b>무기 버튼 톡: 교체 · 길게: 부착물</li>
         <li><b>수류탄</b>버튼을 끌어서 조준, 떼면 투척</li>
+        <li><b>은밀 제거</b>좀비 등 뒤에서 "제거" 단추</li>
       </ul>
       <ul id="howto-mouse">
         <li><b>이동</b>W A S D</li>
         <li><b>조준·사격</b>마우스 · 좌클릭 · R 재장전</li>
         <li><b>무기</b>1 · 2 · 3 또는 휠 · Q 누르고 있기: 부착물</li>
         <li><b>수류탄</b>우클릭 또는 G를 눌렀다 떼기</li>
+        <li><b>은밀 제거</b>좀비 등 뒤에서 E 또는 F</li>
       </ul>
     </div>
-    <div class="ver">3-F · 낮 거리</div>
+    <div class="ver">4 · 잠입 임무</div>
     </div>
   </div>
 </div>

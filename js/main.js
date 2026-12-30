@@ -41,7 +41,7 @@ const input = createInput(CONFIG, {
   reload: $('btn-reload'),
   grenade: $('btn-grenade'),
   weapon: $('btn-weapon'),
-  wave: $('btn-wave'),
+  takedown: $('btn-takedown'),
   restart: $('btn-restart'),
 });
 const simInput = createSimInput();
@@ -68,8 +68,14 @@ const ui = createUi(CONFIG, {
   healthBar: $('health-bar'),
   healthNum: $('health-num'),
   hurt: $('hurt'),
-  waveBtn: $('btn-wave'),
-  waveStatus: $('wave-status'),
+  missionBar: $('mission-bar'),
+  missionStatus: $('mission-status'),
+  exposeBar: $('expose-bar'),
+  exitArrow: $('exit-arrow'),
+  exitDist: $('exit-dist'),
+  minimap: $('minimap'),
+  takedown: $('btn-takedown'),
+  resultStats: $('result-stats'),
   result: $('result'),
   resultTitle: $('result-title'),
   resultSub: $('result-sub'),
@@ -118,6 +124,7 @@ function buildSession(mapId) {
     explosions: createExplosionsView(config, scene, world),
     zombiesView: createZombiesView(config, scene, world),
   };
+  S.zombiesView.setCamera(followCam.camera);
   post.setLook({ ...CONFIG.post, ...(CONFIG.maps[mapId].post || {}) });
   resize();
 }
@@ -204,6 +211,18 @@ function handleEvents() {
         explosions.reset();
         zombiesView.reset();
         targetsView.resetDecor();
+        // 임무 중이었으면 처음 배치로 임무를 다시 시작한다.
+        if (missionWanted && !menuOpen) input.requestMission();
+        break;
+      // 4단계: 잠입
+      case 'noise':
+        zombiesView.addNoise(e.x, e.z, e.radius);
+        break;
+      case 'zombieAlert':
+        followCam.addShake(0.25);
+        break;
+      case 'takedownFail':
+        ui.toast('덩치는 한 번에 제거되지 않습니다');
         break;
       case 'explosion': {
         // 폭풍: 바닥에 있던 파편·탄피가 먼저 밀려나고, 그 뒤에 새 흙덩이가 튄다.
@@ -222,49 +241,46 @@ function handleEvents() {
 }
 
 // ── 시작 화면(메인): 떠 있는 동안 게임은 멈춰 있다 ─────────────────────
-// 주소에 ?start=practice 또는 ?start=wave 를 붙이면 시작 화면을 건너뛰고, ?map=street 를 붙이면 거리로 연다(점검 스크립트용).
+// "연습"은 사격장, "잠입 임무"는 거리에서 한다(맵은 모드가 정한다).
+// 주소에 ?start=practice 또는 ?start=mission 을 붙이면 시작 화면을 건너뛴다.
+// ?map=street·crossing 을 붙이면 그 맵으로 연다(점검 스크립트용: 좀비 없는 거리, 점검용 작은 교차로).
 let menuOpen = false;
-const mapButtons = document.querySelectorAll('#menu .map');
-function paintMapButtons() {
-  for (const b of mapButtons) {
-    const on = b.dataset.map === S.mapId;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
-  }
-}
+let missionWanted = false; // 잠입 임무로 들어왔는가("다시 하기"를 누르면 임무를 다시 시작한다)
 // 맵을 고른다: 다른 맵이면 한 판을 통째로 새로 만든다(처음 상태로 시작).
 function selectMap(mapId) {
-  if (!CONFIG.maps[mapId]) return;
+  if (!CONFIG.maps[mapId] || mapId === 'order') return;
   if (mapId !== S.mapId) buildSession(mapId);
   input.flush();
-  paintMapButtons();
 }
 function openMenu() {
   // 하던 판을 정리하고(처음 상태) 시작 화면을 띄운다.
+  menuOpen = true;
+  missionWanted = false;
   S.world.events.clear();
   resetWorld(S.world);
   handleEvents();
   input.flush();
-  menuOpen = true;
   document.body.classList.add('menu-open');
 }
-function startGame(mode) {
+// mode: 'practice'(연습) | 'mission'(잠입 임무). mapId를 주면 그 맵에서 한다(점검용).
+function startGame(mode, mapId) {
+  selectMap(mapId || (mode === 'mission' ? 'street' : 'range'));
   input.flush();
   menuOpen = false;
+  missionWanted = mode === 'mission';
   document.body.classList.remove('menu-open');
-  if (mode === 'wave') input.requestWave();
+  if (missionWanted) input.requestMission();
 }
-for (const b of mapButtons) b.addEventListener('click', () => selectMap(b.dataset.map));
 $('btn-play-practice').addEventListener('click', () => startGame('practice'));
-$('btn-play-wave').addEventListener('click', () => startGame('wave'));
+$('btn-play-mission').addEventListener('click', () => startGame('mission'));
 $('btn-menu').addEventListener('click', openMenu);
 $('btn-result-menu').addEventListener('click', openMenu);
 
 const params = new URLSearchParams(window.location.search);
-buildSession(CONFIG.maps[params.get('map')] ? params.get('map') : 'range');
-paintMapButtons();
+const mapParam = CONFIG.maps[params.get('map')] && params.get('map') !== 'order' ? params.get('map') : null;
 const startParam = params.get('start');
-if (startParam === 'practice' || startParam === 'wave') startGame(startParam);
+buildSession(mapParam || (startParam === 'mission' ? 'street' : 'range'));
+if (startParam === 'practice' || startParam === 'mission') startGame(startParam, mapParam || undefined);
 else openMenu();
 
 const laserEnd = { x: 0, z: 0, dist: 0, hit: false };
@@ -315,7 +331,7 @@ function frame(now) {
   impacts.frame();
   explosions.frame(simInput.grenadeAiming, simInput.grenadeX, simInput.grenadeZ, px, pz, player.aim);
   zombiesView.frame(a);
-  stage.frame(px, pz, aimX, aimZ, followCam.dist); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
+  stage.frame(px, pz, aimX, aimZ, followCam.dist, dt); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
   damageNumbers.frame(dt, followCam);
 
@@ -356,5 +372,6 @@ window.__range = {
   get explosions() { return S.explosions; },
   get zombiesView() { return S.zombiesView; },
   get menuOpen() { return menuOpen; },
+  get missionWanted() { return missionWanted; },
   openMenu, startGame, selectMap,
 };

@@ -33,9 +33,10 @@ export function createInput(config, dom) {
   let pcAimKey = false; // PC: G 키를 누르고 있음
   let throwPending = null; // 떼는 순간 기록: { touch, dx, dy }
   // 3-A: "웨이브 시작"과 "다시 하기" 버튼(누르면 다음 스텝에 한 번 전달)
-  let waveLatch = false;
+  let missionLatch = false; // 잠입 임무 시작(시작 화면에서 고르면 켜진다)
+  let takedownLatch = false; // 은밀 제거("제거" 단추, E·F)
   let restartLatch = false;
-  dom.wave.addEventListener('click', () => { waveLatch = true; });
+  dom.takedown.addEventListener('pointerdown', (e) => { e.preventDefault(); takedownLatch = true; });
   dom.restart.addEventListener('click', () => { restartLatch = true; });
   const gpt = { x: 0, z: 0 };
 
@@ -287,6 +288,7 @@ export function createInput(config, dom) {
   window.addEventListener('keydown', (e) => {
     if (e.code.startsWith('Key')) keys[e.code] = true;
     if (e.code === 'KeyR' && !e.repeat) reloadLatch = true;
+    if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) takedownLatch = true;
     if (e.code === 'KeyG' && !e.repeat) pcAimKey = true;
     if (!e.repeat && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3')) selectLatch = Number(e.code.slice(5)) - 1;
     if (e.code === 'KeyQ' && !e.repeat && !wheel.open) {
@@ -334,10 +336,10 @@ export function createInput(config, dom) {
     moveStick: move,
     wheel, // 부착물 휠 상태(화면 표시용): { open, touch, x, y, selected, dirs }
     // 시작 화면에서 "웨이브 도전"을 골랐을 때: 다음 스텝에 웨이브를 시작한다.
-    requestWave() { waveLatch = true; },
+    requestMission() { missionLatch = true; },
     // 쌓여 있는 한 번짜리 입력을 모두 버린다(시작 화면이 떠 있는 동안 누른 것들).
     flush() {
-      reloadLatch = false; fireLatch = false; waveLatch = false; restartLatch = false;
+      reloadLatch = false; fireLatch = false; missionLatch = false; takedownLatch = false; restartLatch = false;
       selectLatch = -1; nextLatch = 0; attachLatch = -1; throwPending = null;
       wbtn.id = -1;
       closeWheel(false);
@@ -407,9 +409,11 @@ export function createInput(config, dom) {
           out.grenadeZ = player.z + aimZ * G.tapRange;
         }
       };
-      out.startWaves = waveLatch;
+      out.startMission = missionLatch;
+      out.takedown = takedownLatch;
       out.restart = restartLatch;
-      waveLatch = false;
+      missionLatch = false;
+      takedownLatch = false;
       restartLatch = false;
 
       // 3-B: 무기 교체·부착물

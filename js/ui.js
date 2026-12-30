@@ -2,7 +2,6 @@
 // 값이 바뀔 때만 화면 요소를 고친다.
 import { reloadProgress } from './sim/weapon.js';
 import { rechargeProgress } from './sim/grenades.js';
-import { zombiesLeft } from './sim/game.js';
 
 export function createUi(config, dom, settings) {
   const WS = config.weapons;
@@ -38,11 +37,74 @@ export function createUi(config, dom, settings) {
   let shownGrenades = -1;
   let shownCharge = -1;
 
-  // 3-A: 체력·웨이브·결과 화면
+  // 체력·임무 상태·결과 화면
   let shownHp = -1;
   let shownMode = '';
-  let shownWaveText = '';
+  let shownStatus = '';
+  let shownLevel = '';
+  let shownExpose = -1;
+  let shownTakedown = null;
+  let shownArrow = '';
   let hurtTimer = 0;
+  const exitPt = { x: 0, y: 0 };
+
+  // ── 작은 지도(4단계): 길·블록은 맵을 열 때 한 번 그려 두고, 내 위치·탈출 지점·본 적 있는 좀비만 다시 그린다 ──
+  const map = dom.minimap.getContext('2d');
+  const mapBase = document.createElement('canvas');
+  let mapFor = null; // 지금 지도가 그려 둔 맵(수치 묶음)
+  let mapTime = 0;
+  let mapScale = 1;
+  function drawMapBase(cfg) {
+    const A = cfg.arena, M = cfg.maps[cfg.mapId];
+    const W = A.halfWidth * 2, H = A.front - A.back;
+    mapScale = Math.min(dom.minimap.width / W, dom.minimap.height / H);
+    mapBase.width = dom.minimap.width; mapBase.height = dom.minimap.height;
+    const c = mapBase.getContext('2d');
+    const X = (x) => (x + A.halfWidth) * mapScale, Z = (z) => (z - A.back) * mapScale;
+    c.fillStyle = '#6f6c66'; // 보도·빈 터
+    c.fillRect(0, 0, W * mapScale, H * mapScale);
+    c.fillStyle = '#34363a'; // 차도
+    for (const rx of M.roadsX || []) c.fillRect(X(rx - M.road), 0, M.road * 2 * mapScale, H * mapScale);
+    for (const rz of M.roadsZ || []) c.fillRect(0, Z(rz - M.road), W * mapScale, M.road * 2 * mapScale);
+    for (const b of M.buildings || []) {
+      c.fillStyle = b.style === 'yard' ? '#4f6b3c' : '#a39c90';
+      c.fillRect(X(b.x - b.w / 2), Z(b.z - b.d / 2), b.w * mapScale, b.d * mapScale);
+    }
+    c.fillStyle = '#23252a';
+    for (const car of M.cars || []) {
+      const w = car.along === 'x' ? M.car.length : M.car.width, d = car.along === 'x' ? M.car.width : M.car.length;
+      c.fillRect(X(car.x - w / 2), Z(car.z - d / 2), w * mapScale, d * mapScale);
+    }
+  }
+  function drawMap(world) {
+    const cfg = world.config, A = cfg.arena;
+    const X = (x) => (x + A.halfWidth) * mapScale, Z = (z) => (z - A.back) * mapScale;
+    map.clearRect(0, 0, dom.minimap.width, dom.minimap.height);
+    map.drawImage(mapBase, 0, 0);
+    if (cfg.mission) {
+      const E = cfg.mission.exit;
+      map.fillStyle = '#53e07f';
+      map.beginPath(); map.arc(X(E.x), Z(E.z), 7, 0, Math.PI * 2); map.fill();
+      map.strokeStyle = '#0c2a14'; map.lineWidth = 2; map.stroke();
+    }
+    // 좀비: 본 적 있는 것만(평소 흰색, 의심 노랑, 발견 빨강)
+    for (const q of world.zombies.list) {
+      if (!q.live || q.dying || !q.known) continue;
+      map.fillStyle = q.state === 'alert' ? '#ff4a3a' : q.state === 'suspect' ? '#ffd23a' : '#e9e9e9';
+      map.beginPath(); map.arc(X(q.x), Z(q.z), q.type === 'brute' ? 5 : 3.5, 0, Math.PI * 2); map.fill();
+    }
+    // 나: 바라보는 쪽을 가리키는 세모
+    const p = world.player;
+    map.save();
+    map.translate(X(p.x), Z(p.z));
+    map.rotate(p.aim);
+    map.fillStyle = '#5fc8ff';
+    map.strokeStyle = '#06202e'; map.lineWidth = 1.5;
+    map.beginPath(); map.moveTo(9, 0); map.lineTo(-6, 6); map.lineTo(-3, 0); map.lineTo(-6, -6); map.closePath();
+    map.fill(); map.stroke();
+    map.restore();
+  }
+  const clock = (sec) => `${Math.floor(sec / 60)}분 ${String(Math.floor(sec % 60)).padStart(2, '0')}초`;
 
   let shownAmmo = -1;
   let shownState = '';
@@ -155,32 +217,77 @@ export function createUi(config, dom, settings) {
         hurtTimer -= dt;
         if (hurtTimer <= 0) dom.hurt.classList.remove('flash'); // 번쩍인 뒤 천천히 사라진다
       }
-      // 웨이브 버튼·진행 표시·결과 화면
+      // 임무 상태·결과 화면
       const game = world.game;
+      const st = world.stealth;
+      const mission = game.mode === 'mission';
       if (game.mode !== shownMode) {
         shownMode = game.mode;
-        dom.waveBtn.classList.toggle('hidden', game.mode !== 'practice');
-        dom.waveStatus.classList.toggle('hidden', game.mode !== 'wave');
+        dom.missionBar.classList.toggle('hidden', !mission);
         const over = game.mode === 'won' || game.mode === 'lost';
         dom.result.classList.toggle('hidden', !over);
         dom.crosshair.classList.toggle('hidden', over); // 결과 화면에서는 조준점을 숨긴다
         dom.result.classList.toggle('won', game.mode === 'won');
         dom.result.classList.toggle('lost', game.mode === 'lost');
         if (over) {
-          dom.resultTitle.textContent = game.mode === 'won' ? '승리' : '패배';
-          dom.resultSub.textContent = game.mode === 'won'
-            ? `${game.totalWaves}웨이브를 모두 막았습니다`
-            : `웨이브 ${game.wave}/${game.totalWaves}에서 쓰러졌습니다`;
+          dom.resultTitle.textContent = game.mode === 'won' ? '탈출 성공' : '임무 실패';
+          dom.resultSub.textContent = game.mode === 'won' ? '퇴로를 확보하고 빠져나왔습니다' : `탈출 지점까지 ${Math.round(game.exitDist)}m를 남기고 쓰러졌습니다`;
+          dom.resultStats.textContent = `걸린 시간 ${clock(game.time)} · 은밀 제거 ${st.takedowns} · 들킨 횟수 ${st.spotted}`;
         }
       }
-      if (game.mode === 'wave') {
-        const text = game.restLeft >= 0
-          ? `웨이브 ${game.wave}/${game.totalWaves} 완료 · 다음까지 ${Math.ceil(game.restLeft)}초`
-          : `웨이브 ${game.wave}/${game.totalWaves} · 남은 좀비 ${zombiesLeft(world)}`;
-        if (text !== shownWaveText) {
-          shownWaveText = text;
-          dom.waveStatus.textContent = text;
+      if (mission) {
+        const level = st.alerts > 0 ? 'spotted' : st.suspects > 0 ? 'suspect' : '';
+        const text = `${level === 'spotted' ? '발견됨!' : level === 'suspect' ? '의심받는 중' : '잠입 중'} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
+        if (text !== shownStatus) { shownStatus = text; dom.missionStatus.textContent = text; }
+        if (level !== shownLevel) {
+          shownLevel = level;
+          dom.missionBar.classList.toggle('suspect', level === 'suspect');
+          dom.missionBar.classList.toggle('spotted', level === 'spotted');
         }
+        const pct = Math.round(Math.min(1, st.exposure) * 100);
+        if (pct !== shownExpose) { shownExpose = pct; dom.exposeBar.style.width = `${pct}%`; }
+      }
+      // 은밀 제거 단추: 제거할 수 있을 때만
+      const canTake = mission && st.target >= 0;
+      if (canTake !== shownTakedown) { shownTakedown = canTake; dom.takedown.classList.toggle('hidden', !canTake); }
+      // 탈출 방향 화살표: 탈출 지점이 화면 밖이면 화면 가장자리에서 그쪽을 가리킨다.
+      let arrow = '';
+      if (mission && world.config.mission) {
+        const E = world.config.mission.exit;
+        followCam.worldToScreen(E.x, 0, E.z, exitPt);
+        const W = followCam.width, H = followCam.height, m = 46;
+        if (exitPt.x < m || exitPt.x > W - m || exitPt.y < m + 70 || exitPt.y > H - m) {
+          const cx = W / 2, cy = H / 2;
+          const dx = exitPt.x - cx, dy = exitPt.y - cy;
+          const k = Math.min((W / 2 - m) / Math.max(1e-6, Math.abs(dx)), (H / 2 - m - 40) / Math.max(1e-6, Math.abs(dy)));
+          let ax2 = Math.round(cx + dx * k);
+          const ay2 = Math.round(cy + dy * k + 20);
+          // 오른쪽 위의 작은 지도와 겹치면 지도 왼쪽으로 비킨다.
+          if (ay2 < 200 && ax2 > W - 112) ax2 = W - 112;
+          const deg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI + 90);
+          arrow = `${ax2},${ay2},${deg},${Math.round(game.exitDist)}`;
+          if (arrow !== shownArrow) {
+            dom.exitArrow.style.transform = `translate(${ax2}px, ${ay2}px)`;
+            dom.exitArrow.firstElementChild.style.transform = `rotate(${deg}deg)`;
+            dom.exitDist.textContent = `${Math.round(game.exitDist)}m`;
+          }
+        }
+      }
+      if (arrow !== shownArrow) {
+        if ((arrow === '') !== (shownArrow === '')) dom.exitArrow.classList.toggle('hidden', arrow === '');
+        shownArrow = arrow;
+      }
+      // 작은 지도: 길이 있는 맵에서만, 0.12초마다 다시 그린다.
+      const hasMap = !!world.config.maps[world.config.mapId].roadsX;
+      if (mapFor !== world.config) {
+        mapFor = world.config;
+        dom.minimap.classList.toggle('hidden', !hasMap);
+        if (hasMap) drawMapBase(world.config);
+        mapTime = 1;
+      }
+      if (hasMap) {
+        mapTime += dt;
+        if (mapTime >= 0.12) { mapTime = 0; drawMap(world); }
       }
 
       // 수류탄: 개수와 다음 충전까지의 진행

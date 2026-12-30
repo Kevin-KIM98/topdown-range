@@ -110,7 +110,9 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ) {
     if (hitT < P.muzzleForward) { e.ox = e.x; e.oz = e.z; }
     world.stats.hits += 1;
     const x = e.x, y = e.y, z = e.z; // 아래에서 사건이 더 쌓여도 값이 섞이지 않게 따로 둔다
-    damageZombie(world, zray.zombie, W.damage, dx, dz, Z.bulletPush * (W.push ?? 1), true, x, y, z);
+    // 4단계: 들키지 않은 좀비를 맞히면 무기의 기습 배율만큼 더 아프다(소음 권총 3배).
+    const sneak = world.game.mode === 'mission' && zray.zombie.state !== 'alert' ? (W.sneakDamage || 1) : 1;
+    damageZombie(world, zray.zombie, W.damage * sneak, dx, dz, Z.bulletPush * (W.push ?? 1), true, x, y, z);
   } else if (ray.hit) {
     const s = ray.solid;
     e.hit = true;

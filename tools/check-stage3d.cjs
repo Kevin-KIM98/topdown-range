@@ -1,9 +1,9 @@
-// 3단계 3-D 완료 기준(design/plan-stage3.md D5)을 실제 브라우저에서 확인한다: 거리 파괴(차·방벽·건물 겉). 3-F부터 네온 거리 대신 거리(낮)에서 돈다.
+// 3단계 3-D 완료 기준(design/plan-stage3.md D5)을 실제 브라우저에서 확인한다: 거리 파괴(차·방벽·건물 겉). 4단계부터는 점검용 작은 교차로(?map=crossing)에서 돈다.
 // tools/check.cjs가 불러서 쓴다(따로 실행하지 않는다). 결과 표에서는 "6단계" 칸(= 3-D)에 적힌다.
 // 7번의 뒷부분(앞 단계 그대로 통과·콘솔 0건)은 check.cjs가 모아서 판정한다.
 
 const STAGE = 6;
-const NEON = '?start=practice&map=street'; // (이름은 그대로 두었다: 3-F부터 거리 맵)
+const NEON = '?start=practice&map=crossing'; // 4단계부터 점검용 작은 교차로에서 돈다(넓은 거리와 같은 규칙·같은 그림 코드)
 const blast = (damage, radius, d) => (d >= radius ? 0 : Math.round(damage * (1 - d / radius)));
 
 async function runStage3d({ browser, url, openGame, aimStick, criterion, check, near, perf, allLogs, addReadback }) {
@@ -67,7 +67,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     };
     T.spawnAt3d = (type, x, z) => { const q = zm.spawnZombie(r.world, type, x, z); q.nextAttackAt = 1e9; return q.index; };
     T.zombieHp = (i) => { const q = r.world.zombies.list[i]; return { hp: q.hp, x: q.x, z: q.z, dying: q.dying }; };
-    T.holdWave3d = () => { const w = r.world; w.game.queue = ['walker']; w.game.spawnLeft = 1e9; w.game.restLeft = -1; for (const q of w.zombies.list) { q.live = false; q.dying = false; } w.zombies.alive = 0; };
+    T.holdWave3d = () => { const w = r.world; for (const q of w.zombies.list) { q.live = false; q.dying = false; } w.zombies.alive = 0; }; // 좀비를 모두 치운다
     T.car = (i) => r.world.targets.blocks.filter((b) => b.kind === 'car')[i];
     T.grenadeAt = (x, z) => ex.explode(r.world, x, 0.5, z, 'grenade'); // 준비용: 그 자리에서 수류탄 폭발(규칙 그대로)
     T.lose3d = () => gm.hurtPlayer(r.world, 9999, 0, 0);
@@ -214,7 +214,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     // 폭발 피해: 웨이브 중의 사수와 좀비
     C(2, '차 내구도가 0이 되면 폭발한다(반경 4.5m·중심 피해 160): 주변 좀비·상자·가스통·방벽·다른 차가 피해를 받고, 웨이브 중에는 사수도 다친다');
     await fresh();
-    await page.click('#btn-wave');
+    await page.evaluate(() => window.__range.input.requestMission()); // 임무 상태로(사수가 다칠 수 있게). 점검용 교차로에는 배치된 좀비가 없다
     await g.run(2);
     await g.place(0, -9);
     const zi = await page.evaluate(() => { const T = window.__t; T.holdWave3d(); const a = T.spawnAt3d('brute', -2.9, -5.5); const b = T.spawnAt3d('walker', 3.0, -9); T.car(0).explodeAt = 0; return [a, b]; });
@@ -258,7 +258,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     check(s.pz < -4, '사수도 그 자리를 지나간다', `z = ${s.pz.toFixed(2)}`);
     // 좀비: 부서진 쪽(위)은 곧장, 멀쩡한 쪽(아래)은 돌아서 온다
     await g.place(0, 0);
-    await page.click('#btn-wave');
+    await page.evaluate(() => window.__range.input.requestMission()); // 임무 상태로(사수가 다칠 수 있게). 점검용 교차로에는 배치된 좀비가 없다
     await g.run(2);
     await page.evaluate(() => { window.__t.holdWave3d(); window.__t.spawnAt3d('walker', 0, -8); });
     const straight = await fast(360, '', true);
@@ -341,7 +341,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     const litAgain = s.panes.find((p) => p.x === pane.x && p.z === pane.z);
     check(Math.max(...litAgain.shown) > 0.1, '깨졌던 창문이 다시 유리로 돌아와 있다', `색 ${litAgain.shown.map((v) => v.toFixed(2)).join(',')}`);
     // "다시 하기": 웨이브에서 차를 태우다 쓰러진 뒤
-    await page.click('#btn-wave');
+    await page.evaluate(() => window.__range.input.requestMission()); // 임무 상태로(사수가 다칠 수 있게). 점검용 교차로에는 배치된 좀비가 없다
     await g.run(2);
     await page.evaluate(() => { const T = window.__t; T.holdWave3d(); const c = T.car(1); c.hp = 30; c.burning = true; T.lose3d(); });
     await g.run(5);
@@ -353,13 +353,18 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     check(s.mode === 'practice' && s.cars.every((c) => !c.wrecked && !c.burning && c.hp === 200) && s.bars.every((b) => b.alive), '"다시 하기"를 누르면 차·방벽이 처음 상태가 된다', `상태 ${s.mode}, 차 내구도 ${s.cars.map((c) => c.hp).join('/')}`);
 
     // ── 성능: 좀비 40마리 + 차 3대 폭발 + 가스통 연쇄 + 연사 ──
-    await page.click('#btn-wave');
+    await page.evaluate(() => window.__range.input.requestMission()); // 임무 상태로(사수가 다칠 수 있게). 점검용 교차로에는 배치된 좀비가 없다
     await g.run(2);
+    await page.evaluate(() => window.__t.holdWave3d());
     await page.evaluate(() => {
-      const w = window.__range.world;
-      window.__t.holdWave3d();
-      w.game.queue = Array.from({ length: 40 }, (_, i) => (i % 5 === 0 ? 'brute' : i % 2 ? 'runner' : 'walker'));
-      w.game.spawnLeft = 0;
+      // 좀비 40마리를 길의 네 끝에 직접 세운다(바로 쫓아온다).
+      const T = window.__t;
+      const ends = [[0, -13.5, 1, 0], [0, 13.5, 1, 0], [-13.5, 0, 0, 1], [13.5, 0, 0, 1]];
+      for (let i = 0; i < 40; i++) {
+        const [ex, ez, ax, az] = ends[i % 4], k = Math.floor(i / 4);
+        const off = ((k % 5) - 2) * 0.9, back = Math.floor(k / 5) * 0.9 * (ex + ez < 0 ? 1 : -1);
+        T.spawnAt3d(i % 5 === 0 ? 'brute' : i % 2 ? 'runner' : 'walker', ex + ax * off + (az ? back : 0), ez + az * off + (ax ? back : 0));
+      }
     });
     await fast(1500, '', true);
     await page.evaluate(() => { const T = window.__t; for (let i = 0; i < 3; i++) { const c = T.car(i); c.hp = 45; c.burning = true; } });

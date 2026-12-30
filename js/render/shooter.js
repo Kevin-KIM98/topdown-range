@@ -120,6 +120,18 @@ export function createShooter(config, opts = {}) {
       barrel: [box(0.22, 0.075, 0.075, 0x59626d, tip - 0.03, gy + 0.01, 0)],
       laser: laserBox(tip - 0.34),
     },
+    // 소음 권총(4단계): 짧은 몸통 + 굵고 긴 소음기
+    pistol: {
+      base: [
+        box(0.2, 0.085, 0.06, DARK, tip - 0.36, gy + 0.01, 0), // 몸통(슬라이드)
+        box(0.07, 0.14, 0.055, 0x15171b, tip - 0.42, gy - 0.09, 0), // 손잡이
+        box(0.26, 0.07, 0.07, 0x101215, tip - 0.13, gy + 0.01, 0), // 소음기
+      ],
+      mag: [box(0.065, 0.1, 0.06, 0x3d4652, tip - 0.42, gy - 0.2, 0)],
+      grip: [box(0.04, 0.1, 0.1, 0x8a6a40, tip - 0.3, gy - 0.07, 0)],
+      barrel: [box(0.12, 0.062, 0.062, 0x59626d, tip + 0.02, gy + 0.01, 0)],
+      laser: laserBox(tip - 0.3),
+    },
   };
 
   const guns = new THREE.Group(); // 총과 부착물(반동·교체 동작으로 함께 움직인다)

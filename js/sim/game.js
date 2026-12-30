@@ -27,6 +27,10 @@ export function startMission(world) {
   world.player.lastHitAt = -Infinity;
   resetZombies(world.zombies);
   resetStealth(world.stealth);
+  // 잠입 임무는 정해진 무기(소음 권총)를 든 채로 시작한다.
+  const ar = world.arsenal;
+  const first = ar.cfg.order.indexOf(ar.cfg.missionStart);
+  if (first >= 0) { ar.current = first; ar.switchLeft = 0; world.weapon = ar.slots[first]; }
   const M = world.config.mission;
   if (M) for (const post of M.zombies) spawnZombie(world, post.type, post.x, post.z, post);
   world.events.push('missionStart');

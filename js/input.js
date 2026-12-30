@@ -1,4 +1,5 @@
-// 입력: 폰은 가상 스틱 2개 + 재장전·수류탄·무기 버튼, PC는 WASD + 마우스 + R + 우클릭/G(수류탄) + 1·2·3·휠(무기) + Q(부착물 휠).
+// 입력: 폰은 가상 스틱 2개(이동·조준) + 발사·재장전·수류탄·무기·제거 버튼,
+// PC는 WASD + 마우스(좌클릭 사격) + R + 우클릭/G(수류탄) + 1~4·휠(무기) + Q(부착물 휠) + E/F(은밀 제거).
 // 여기서는 손가락·키 상태만 모으고, sample()에서 게임 규칙이 쓰는 모양으로 바꿔 준다.
 
 function makeStick(el) {
@@ -15,6 +16,7 @@ function makeStick(el) {
 
 export function createInput(config, dom) {
   const C = config.input;
+  const C_WEAPONS = config.weapons.order.length; // 숫자 키로 고를 수 있는 무기 수
   const keys = Object.create(null);
   const mouse = { x: 0, y: 0, down: false, seen: false };
   const move = makeStick(dom.stickMove);
@@ -193,6 +195,37 @@ export function createInput(config, dom) {
   dom.reload.addEventListener('pointercancel', reloadEnd);
   dom.reload.addEventListener('pointerleave', reloadEnd);
 
+  // 발사 단추(폰, 4단계): 누르고 있는 동안 연사. 누른 채 끌면 그 방향으로 조준하며 쏜다.
+  const fireBtn = { id: -1, sx: 0, sy: 0, dx: 0, dy: 0 };
+  let fireTap = false; // 한 스텝보다 짧게 톡 눌러도 한 발은 나가게
+  dom.fire.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || fireBtn.id !== -1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    mode = 'touch';
+    markMode();
+    fireBtn.id = e.pointerId;
+    fireBtn.sx = e.clientX; fireBtn.sy = e.clientY;
+    fireBtn.dx = 0; fireBtn.dy = 0;
+    fireTap = true;
+    dom.fire.classList.add('active');
+    try { dom.fire.setPointerCapture(e.pointerId); } catch { /* 실패해도 동작에는 지장 없음 */ }
+  });
+  dom.fire.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== fireBtn.id) return;
+    e.preventDefault();
+    fireBtn.dx = e.clientX - fireBtn.sx;
+    fireBtn.dy = e.clientY - fireBtn.sy;
+  });
+  const fireEnd = (e) => {
+    if (e.pointerId !== fireBtn.id) return;
+    fireBtn.id = -1;
+    dom.fire.classList.remove('active');
+  };
+  dom.fire.addEventListener('pointerup', fireEnd);
+  dom.fire.addEventListener('pointercancel', fireEnd);
+  dom.fire.addEventListener('lostpointercapture', fireEnd);
+
   // 수류탄 버튼(폰): 누른 채 끌면 방향·거리 조준, 떼면 투척. 거의 안 끌고 떼면 "톡 누르기".
   dom.grenade.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || gren.id !== -1) return;
@@ -290,7 +323,7 @@ export function createInput(config, dom) {
     if (e.code === 'KeyR' && !e.repeat) reloadLatch = true;
     if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) takedownLatch = true;
     if (e.code === 'KeyG' && !e.repeat) pcAimKey = true;
-    if (!e.repeat && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3')) selectLatch = Number(e.code.slice(5)) - 1;
+    if (!e.repeat && /^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= C_WEAPONS) selectLatch = Number(e.code.slice(5)) - 1;
     if (e.code === 'KeyQ' && !e.repeat && !wheel.open) {
       wheel.open = true;
       wheel.touch = false;
@@ -309,6 +342,7 @@ export function createInput(config, dom) {
     if (e.code === 'KeyQ' && wheel.open && !wheel.touch) closeWheel(true);
   });
   window.addEventListener('blur', () => {
+    fireBtn.id = -1; fireTap = false; dom.fire.classList.remove('active');
     for (const k in keys) keys[k] = false;
     mouse.down = false;
     leftBlocked = false;
@@ -339,7 +373,7 @@ export function createInput(config, dom) {
     requestMission() { missionLatch = true; },
     // 쌓여 있는 한 번짜리 입력을 모두 버린다(시작 화면이 떠 있는 동안 누른 것들).
     flush() {
-      reloadLatch = false; fireLatch = false; missionLatch = false; takedownLatch = false; restartLatch = false;
+      reloadLatch = false; fireLatch = false; fireTap = false; fireBtn.id = -1; missionLatch = false; takedownLatch = false; restartLatch = false;
       selectLatch = -1; nextLatch = 0; attachLatch = -1; throwPending = null;
       wbtn.id = -1;
       closeWheel(false);
@@ -360,12 +394,26 @@ export function createInput(config, dom) {
       out.aiming = false;
       out.fire = false;
       if (mode === 'touch') {
+        // 오른쪽 스틱은 조준만 한다(4단계). 사격은 "발사" 단추.
         if (aim.id !== -1 && aim.mag > C.aimDeadZone) {
           out.aiming = true;
           out.aimX = aim.x;
           out.aimZ = aim.y;
-          out.fire = aim.mag >= C.fireThreshold;
         }
+        if (fireBtn.id !== -1 || fireTap) {
+          out.fire = true;
+          // 단추를 누른 채 끌면 그 방향으로 조준한다. 끌지 않았으면 지금 조준(스틱 또는 보는 방향)대로 쏜다.
+          if (Math.hypot(fireBtn.dx, fireBtn.dy) > C.stickRadius * C.aimDeadZone && fireBtn.id !== -1) {
+            out.aiming = true;
+            out.aimX = fireBtn.dx;
+            out.aimZ = fireBtn.dy;
+          } else if (!out.aiming) {
+            out.aiming = true; // 쏘는 동안에는 이동 방향으로 몸이 돌지 않게 지금 방향을 유지한다
+            out.aimX = Math.cos(player.aim);
+            out.aimZ = Math.sin(player.aim);
+          }
+        }
+        fireTap = false;
       } else if (mouse.seen) {
         if (followCam.screenToGround(mouse.x, mouse.y, aimHeight, ground)) {
           const dx = ground.x - player.x;

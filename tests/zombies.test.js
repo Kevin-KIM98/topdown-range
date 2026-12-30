@@ -32,6 +32,8 @@ function waveWorld(seed = 3, clear = false) {
   const world = newWorld(seed);
   if (clear) for (const s of world.targets.solids) if (s.kind !== 'wall') s.active = false;
   stepWorld(world, { ...createInput(), startMission: true }, STEP);
+  // 임무는 소음 권총으로 시작한다. 여기 테스트들은 기관단총 기준이므로 다시 든다.
+  world.arsenal.current = 0; world.arsenal.switchLeft = 0; world.weapon = world.arsenal.slots[0];
   return world;
 }
 const living = (world) => world.zombies.list.filter((q) => q.live && !q.dying);

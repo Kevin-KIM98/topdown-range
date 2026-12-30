@@ -42,6 +42,7 @@ const input = createInput(CONFIG, {
   grenade: $('btn-grenade'),
   weapon: $('btn-weapon'),
   takedown: $('btn-takedown'),
+  fire: $('btn-fire'),
   restart: $('btn-restart'),
 });
 const simInput = createSimInput();

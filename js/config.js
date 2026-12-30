@@ -97,7 +97,7 @@ export const CONFIG = {
     stickRadius: 56, // 화면 픽셀
     moveDeadZone: 0.15,
     aimDeadZone: 0.2,
-    fireThreshold: 0.9, // 오른쪽 스틱을 이만큼(0~1) 밀면 사격
+    // (4단계부터 오른쪽 스틱은 조준만 한다. 사격은 "발사" 단추 — 누르고 있으면 연사, 끌면 그 방향으로 조준)
     grenadeDragFull: 90, // 수류탄 버튼을 이만큼(픽셀) 끌면 최대 거리
     grenadeTapMax: 12, // 이보다 덜 끌고 떼면 "톡 누르기"로 본다
     wheelHold: 0.3, // 무기 버튼을 이만큼(초) 누르고 있으면 부착물 휠이 열린다
@@ -211,7 +211,8 @@ export const CONFIG = {
   },
   // 3-B: 무기 3종과 부착물. 무기 한 자루의 실제 수치 = common + types[무기] 에 단 부착물의 배율을 곱한 것.
   weapons: {
-    order: ['smg', 'rifle', 'shotgun'],
+    order: ['smg', 'rifle', 'shotgun', 'pistol'],
+    missionStart: 'pistol', // 잠입 임무는 이 무기를 든 채로 시작한다(연습은 첫 무기)
     switchTime: 0.4, // 교체에 걸리는 시간(초). 그동안은 쏠 수 없다
     maxAttachments: 2, // 무기 하나에 동시에 달 수 있는 부착물 수
     common: {
@@ -224,6 +225,7 @@ export const CONFIG = {
       push: 1, // 좀비를 미는 정도(zombie.bulletPush에 곱한다)
       shake: 1, // 화면 흔들림·밀림 배율
       flash: 1, // 총구 화염 크기 배율
+      sneakDamage: 1, // 들키지 않은 좀비(평소·의심)를 맞혔을 때의 피해 배율
     },
     types: {
       // 기관단총: 처음부터 레이저 조준기가 달려 있어 첫 발 퍼짐이 0.02 × 0.5 = 0.01이 된다(1·2단계와 같은 손맛).
@@ -243,6 +245,13 @@ export const CONFIG = {
         name: '산탄총', magazine: 6, roundsPerMinute: 75, reloadTime: 0.5, shellReload: true, range: 8, damage: 9, pellets: 8,
         spreadMin: 0.11, spreadMax: 0.11, spreadPerShot: 0, spreadRecover: 0, spreadRecoverDelay: 0,
         hitSpanMin: 0.9, push: 0.5, shake: 3, flash: 2,
+        attachments: [],
+      },
+      // 소음 권총(4단계): 소리가 4m밖에 안 퍼지고, 들키지 않은 좀비에게는 피해 3배(걷는·뛰는 좀비는 한 발).
+      pistol: {
+        name: '소음 권총', magazine: 12, roundsPerMinute: 300, reloadTime: 1.3, range: 14, damage: 20,
+        spreadMin: 0.006, spreadMax: 0.05, spreadPerShot: 0.014, spreadRecover: 0.14, spreadRecoverDelay: 0.12,
+        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3,
         attachments: [],
       },
     },
@@ -271,7 +280,7 @@ export const CONFIG = {
       knownRange: 16, // 사수가 좀비를 "본 적 있다"로 치는 거리(작은 지도에 표시)
     },
     // 소리가 들리는 반경(m)
-    noise: { smg: 14, rifle: 18, shotgun: 22, explosion: 30, scream: 8 },
+    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, explosion: 30, scream: 8 },
     takedown: {
       range: 1.2, // 좀비와의 거리(중심끼리)가 이 안이고 등 뒤쪽이면 제거할 수 있다
       time: 0.6, // 제거 동작 시간(초)

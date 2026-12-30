@@ -266,7 +266,8 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await g.run(1);
     for (let k = 0; k < 6; k++) { await g.run(30); ammoAt.push((await B()).ammo); }
     check(ammoAt.join() === '1,2,3,4,5,6', '산탄총: 한 발씩 0.5초마다 장전된다', `0.5초마다 탄 수 ${ammoAt.join(' → ')}`);
-    await page.evaluate(() => { window.__range.world.weapon.ammo = 1; });
+    // 탄을 2발 남겨 둔다: 1발이면 쏘고 나서 탄창이 비어, 누르고 있는 동안 자동 재장전(4단계 15번)이 바로 다시 시작된다.
+    await page.evaluate(() => { window.__range.world.weapon.ammo = 2; });
     await page.keyboard.press('KeyR');
     await g.run(10);
     const midReload = await B();

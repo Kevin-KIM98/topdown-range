@@ -256,7 +256,7 @@ export const CONFIG = {
       },
       // 저격총(4단계 13번): 조준경(1인칭)으로 봐야 정확하다. 한 발 쏘고 1.5초. 소리가 크다(stealth.noise.sniper).
       sniper: {
-        name: '저격총', magazine: 5, roundsPerMinute: 40, reloadTime: 2.6, range: 60, damage: 150,
+        name: '저격총', icon: 'assets/weapons/sniper.png', magazine: 5, roundsPerMinute: 40, reloadTime: 2.6, range: 60, damage: 150,
         spreadMin: 0.06, spreadMax: 0.12, spreadPerShot: 0.03, spreadRecover: 0.06, spreadRecoverDelay: 0.3,
         shake: 3.2, flash: 1.7, push: 2, sneakDamage: 2,
         scope: true, // 조준경을 쓸 수 있다
@@ -322,6 +322,13 @@ export const CONFIG = {
     walkRate: 5.0,
     walkRateMin: 2.0,
     gunLift: 0.0, // 두 손 높이에서 총을 더 올리는 정도(m)
+  },
+  // ── 4단계 14번: 무기 실사 모델(힉스필드). 주인공 모델처럼 자료(.json)와 질감 그림(.jpg)으로 나눠 둔다 ──
+  // 파일 안의 모델은 총구 끝이 원점, 총열이 +x, 위가 +y, 길이가 1이 되게 맞춰 두었다(tools/gun-model.cjs). length = 게임에서의 총 길이(m)
+  gunModels: {
+    // ahead = 규칙의 총구 위치(몸 중심에서 0.62m)보다 총구를 더 앞으로 내는 거리(m). 긴 총은 개머리판이 어깨에 오도록 앞으로 낸다.
+    // 총구 화염·궤적도 그만큼 앞에서 나온다(보이는 것만. 탄도 규칙은 그대로다).
+    sniper: { url: 'assets/models/sniper.json', texture: 'assets/models/sniper.jpg', length: 1.0, lift: 0, ahead: 0.26 },
   },
   // ── 3-D: 거리 파괴(design/plan-stage3.md 3-D, 3-F부터 네온 거리 대신 거리에 적용) ──
   // maps.<맵>.destructible 이 켜진 맵에서만 적용된다(사격장의 방벽·벽은 부서지지 않는다).

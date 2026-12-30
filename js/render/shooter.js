@@ -161,6 +161,30 @@ export function createShooter(config, opts = {}) {
     }
   }
 
+  // ── 4단계 14번: 무기 실사 모델. 불러오면 그 무기의 도형 총 대신 보인다(못 불러오면 도형 총 그대로) ──
+  const real = {}; // real[무기] = 실사 총 모델
+  if (opts.hero && config.gunModels) {
+    for (const id of Object.keys(config.gunModels)) {
+      const G = config.gunModels[id];
+      loadHeroFiles(G).then(({ gltf, texture }) => {
+        const model = gltf.scene;
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = true;
+          o.material = new THREE.MeshStandardMaterial({ map: texture, metalness: 0.15, roughness: 0.7 });
+        });
+        model.scale.setScalar(G.length);
+        model.position.set(tip + (G.ahead || 0), gy + (G.lift || 0), 0); // 총구 끝을 규칙의 총구 위치(+ ahead)에 맞춘다
+        model.visible = false;
+        guns.add(model);
+        real[id] = model;
+        shownId = ''; // 다음 갱신 때 보이는 총을 다시 고른다
+      }).catch((err) => {
+        console.warn(`무기 모델(${id})을 불러오지 못해 도형 총으로 대신합니다: ${err && err.message ? err.message : err}`);
+      });
+    }
+  }
+
   const group = new THREE.Group();
   group.add(body, arms, guns);
 
@@ -215,6 +239,9 @@ export function createShooter(config, opts = {}) {
   return {
     group,
     parts,
+    real, // 실사 총 모델(불러온 것만)
+    // 실사 총 모델을 든 무기의 총구가 규칙의 총구보다 얼마나 앞에 있는가(m). 총구 화염·궤적을 그릴 때 쓴다.
+    muzzleAhead(id) { return real[id] ? config.gunModels[id].ahead || 0 : 0; },
     get ready() { return ready; }, // 모델을 다 불러왔는가(또는 쓰지 않는가)
     get hero() { return hero; },
     get loadError() { return loadError; },
@@ -251,7 +278,8 @@ export function createShooter(config, opts = {}) {
         shownBits = bits;
         for (const id of WS.order) {
           const on = id === weapon.id;
-          parts[id].base.visible = on;
+          parts[id].base.visible = on && !real[id];
+          if (real[id]) real[id].visible = on;
           for (let i = 0; i < WS.wheel.length; i++) parts[id][WS.wheel[i]].visible = on && (bits & (1 << i)) !== 0;
         }
       }

@@ -153,6 +153,9 @@ function handleEvents() {
       case 'shot': {
         // 산탄총은 알마다 사건이 온다: 궤적·명중 효과는 알마다, 흔들림·밀림은 첫 알에만(무기별 세기).
         const st = world.weapon.cfg;
+        // 실사 총 모델은 총구가 조금 더 앞에 있다: 화염·궤적의 시작점을 거기에 맞춘다(조준경 화면에서는 눈앞에서 나가므로 그대로).
+        const ahead = world.player.scoped ? 0 : shooter.muzzleAhead(world.weapon.id);
+        if (ahead) { e.ox += aimX * ahead; e.oz += aimZ * ahead; }
         effects.onShot(e, aimX, aimZ, settings, st);
         if (e.hit) {
           // 3-D(거리): 건물·끝 벽은 맞은 자리가 파이고 조각이 떨어진다. 창문은 깨져 어두워진다.

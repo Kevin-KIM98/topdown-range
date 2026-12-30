@@ -30,6 +30,7 @@
   - `js/render/` 장면(사격장·거리·건물), 효과(궤적·화염·파편·탄흔·폭발·크레이터), 화면 필터(`post.js`), 카메라
   - `js/input.js` 터치 스틱(이동) + 발사·제거·조준경·줌 단추 + 키보드·마우스
   - `js/ui.js` 탄수 표시, 조준점, 설정, 임무 상태·들킴 게이지·탈출 화살표·작은 지도
+  - `tools/gun-model.cjs` 받은 무기 모델(.glb)을 게임용(`assets/models/<이름>.json` + `.jpg`)으로 바꾸는 도구(삼각형 줄이기는 npm `meshoptimizer` 필요)
   - `tests/` Node 내장 테스트 러너(`node --test`)로 도는 규칙 테스트
   - `tools/check.cjs` 1·2단계 완료 기준과 성능 상한을 실제 브라우저(폰 터치·PC)로 확인하는 점검 스크립트(2단계 항목은 `tools/check-stage2.cjs`, 4단계 잠입은 `tools/check-stage4.cjs`, 3-B 무기·시작 화면은 `tools/check-stage3b.cjs`, 거리 그림(3-F)은 `tools/check-stage3c.cjs`, 3-D 파괴는 `tools/check-stage3d.cjs`. 거리 그림·파괴 점검은 점검용 작은 교차로 `?map=crossing`에서 돈다)
 - 게임 루프는 고정 타임스텝(1/60초). 화면 갱신과 분리한다.

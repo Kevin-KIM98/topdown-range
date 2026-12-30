@@ -6,7 +6,7 @@ import { createWorld, createInput, stepWorld, aimLine } from '../js/sim/world.js
 import { computeStats, toggleAttachment, switchWeapon } from '../js/sim/arsenal.js';
 import { reloadProgress } from '../js/sim/weapon.js';
 import { spawnZombie } from '../js/sim/zombies.js';
-import { resetWorld, startWaves } from '../js/sim/game.js';
+import { resetWorld, startMission } from '../js/sim/game.js';
 import { createRng } from '../js/sim/rng.js';
 
 const STEP = CONFIG.sim.step;
@@ -125,16 +125,18 @@ test('무기마다 남은 탄수를 따로 기억한다', () => {
   assert.equal(world.weapon.ammo, 5);
   run(world, WS.switchTime, {}, { weaponSelect: SMG });
   assert.equal(world.weapon.ammo, 23);
-  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [23, 21, 5]);
+  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [23, 21, 5, 12, 5]);
 });
 
 test('"다음 무기"는 차례로 돌고, 같은 무기를 고르면 아무 일도 없다', () => {
   const world = createWorld(CONFIG);
   const ids = [];
-  for (let i = 0; i < 4; i++) { run(world, 0.5, {}, { weaponNext: 1 }); ids.push(world.weapon.id); }
-  assert.deepEqual(ids, ['rifle', 'shotgun', 'smg', 'rifle']);
+  for (let i = 0; i < 5; i++) { run(world, 0.5, {}, { weaponNext: 1 }); ids.push(world.weapon.id); }
+  assert.deepEqual(ids, ['rifle', 'shotgun', 'pistol', 'sniper', 'smg']); // 4단계: 소음 권총·저격총이 더해졌다
   run(world, 0.5, {}, { weaponNext: -1 });
-  assert.equal(world.weapon.id, 'smg');
+  assert.equal(world.weapon.id, 'sniper');
+  run(world, 0.5, {}, { weaponNext: -1 });
+  assert.equal(world.weapon.id, 'pistol');
   run(world, 0.5, {}, { weaponNext: -1 });
   assert.equal(world.weapon.id, 'shotgun');
   const log = run(world, 0.5, {}, { weaponSelect: SHOTGUN });
@@ -216,8 +218,8 @@ test('돌격소총: 한 발 피해 20, 사거리 18m(15m 표적판에 닿는다)
 
 test('산탄총: 가까운 걷는 좀비(체력 60)는 한 번에 쓰러진다(9 × 8알 = 72)', () => {
   const world = armed(SHOTGUN);
-  startWaves(world);
-  world.game.queue = [];
+  startMission(world);
+  switchWeapon(world, SHOTGUN); world.arsenal.switchLeft = 0; // 임무는 소음 권총으로 시작하므로 산탄총으로 다시 든다
   const zb = spawnZombie(world, 'walker', 0, -1.6);
   const log = run(world, STEP, { fire: true });
   const hits = log.filter((e) => e.type === 'zombieHit');
@@ -327,17 +329,17 @@ test('"다시 하기"를 하면 무기·탄·부착물이 모두 처음 상태�
   assert.equal(world.weapon.id, 'smg');
   assert.equal(world.arsenal.current, 0);
   assert.equal(world.arsenal.switchLeft, 0);
-  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [30, 25, 6]);
-  assert.deepEqual(world.arsenal.slots.map((w) => w.attachCount), [1, 0, 0]);
+  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [30, 25, 6, 12, 5]);
+  assert.deepEqual(world.arsenal.slots.map((w) => w.attachCount), [1, 0, 0, 0, 0]);
   assert.equal(world.weapon.cfg.magazine, 30);
   assert.equal(world.arsenal.slots[2].has.grip, false);
 });
 
 test('결과 화면(패배)에서는 무기 교체·부착물 조작을 받지 않는다', () => {
   const world = createWorld(CONFIG);
-  startWaves(world);
+  startMission(world);
   world.game.mode = 'lost';
   run(world, 0.5, {}, { weaponSelect: RIFLE, attachToggle: 0 });
-  assert.equal(world.weapon.id, 'smg');
+  assert.equal(world.weapon.id, 'pistol'); // 임무는 소음 권총으로 시작한다
   assert.equal(world.weapon.has.mag, false);
 });

@@ -105,3 +105,47 @@ export class FollowCamera {
     return out;
   }
 }
+
+// 1인칭 저격 모드(4단계 13번)의 카메라: 사수의 눈높이에서 시선(yaw·pitch) 방향을 본다. 줌은 화각을 좁힌다.
+export class ScopeCamera {
+  constructor(config) {
+    this.cfg = config.scope;
+    this.camera = new THREE.PerspectiveCamera(this.cfg.fov, 1, 0.1, 260);
+    this.width = 1;
+    this.height = 1;
+    this.zoom = 0;
+  }
+
+  resize(w, h) {
+    this.width = w;
+    this.height = h;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  update(px, pz, yaw, pitch, zoom) {
+    const cam = this.camera;
+    if (zoom !== this.zoom) {
+      this.zoom = zoom;
+      cam.fov = (Math.atan(Math.tan((this.cfg.fov * Math.PI) / 360) / zoom) * 360) / Math.PI;
+      cam.updateProjectionMatrix();
+    }
+    const y = this.cfg.eyeHeight;
+    cam.position.set(px, y, pz);
+    const c = Math.cos(pitch);
+    cam.lookAt(px + Math.cos(yaw) * c, y + Math.sin(pitch), pz + Math.sin(yaw) * c);
+    cam.updateMatrixWorld();
+  }
+
+  // 1인칭에서는 바닥을 가리켜 조준하지 않는다.
+  screenToGround() { return false; }
+
+  // 세계 좌표 → 화면 좌표(픽셀). 카메라 뒤쪽이면 화면 밖으로 보낸다.
+  worldToScreen(x, y, z, out) {
+    _v.set(x, y, z).project(this.camera);
+    if (_v.z > 1) { out.x = -9999; out.y = -9999; return out; }
+    out.x = (_v.x * 0.5 + 0.5) * this.width;
+    out.y = (-_v.y * 0.5 + 0.5) * this.height;
+    return out;
+  }
+}

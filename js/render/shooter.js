@@ -120,6 +120,32 @@ export function createShooter(config, opts = {}) {
       barrel: [box(0.22, 0.075, 0.075, 0x59626d, tip - 0.03, gy + 0.01, 0)],
       laser: laserBox(tip - 0.34),
     },
+    // 소음 권총(4단계): 짧은 몸통 + 굵고 긴 소음기
+    pistol: {
+      base: [
+        box(0.2, 0.085, 0.06, DARK, tip - 0.36, gy + 0.01, 0), // 몸통(슬라이드)
+        box(0.07, 0.14, 0.055, 0x15171b, tip - 0.42, gy - 0.09, 0), // 손잡이
+        box(0.26, 0.07, 0.07, 0x101215, tip - 0.13, gy + 0.01, 0), // 소음기
+      ],
+      mag: [box(0.065, 0.1, 0.06, 0x3d4652, tip - 0.42, gy - 0.2, 0)],
+      grip: [box(0.04, 0.1, 0.1, 0x8a6a40, tip - 0.3, gy - 0.07, 0)],
+      barrel: [box(0.12, 0.062, 0.062, 0x59626d, tip + 0.02, gy + 0.01, 0)],
+      laser: laserBox(tip - 0.3),
+    },
+    // 저격총(4단계 13번): 긴 총열 + 위에 얹은 조준경
+    sniper: {
+      base: [
+        box(0.5, 0.1, 0.07, 0x3b3f36, tip - 0.6, gy, 0), // 몸통
+        box(0.44, 0.04, 0.04, STEEL, tip - 0.16, gy + 0.01, 0), // 긴 총열
+        box(0.26, 0.06, 0.06, 0x101215, tip - 0.56, gy + 0.09, 0), // 조준경
+        box(0.07, 0.15, 0.05, 0x15171b, tip - 0.6, gy - 0.11, 0), // 탄창
+        box(0.24, 0.09, 0.06, 0x3b3f36, tip - 0.96, gy, 0), // 개머리판
+      ],
+      mag: [box(0.09, 0.24, 0.1, 0x3d4652, tip - 0.6, gy - 0.15, 0)],
+      grip: [box(0.045, 0.13, 0.11, 0x8a6a40, tip - 0.4, gy - 0.09, 0)],
+      barrel: [box(0.2, 0.06, 0.06, 0x59626d, tip + 0.02, gy + 0.01, 0)],
+      laser: laserBox(tip - 0.34),
+    },
   };
 
   const guns = new THREE.Group(); // 총과 부착물(반동·교체 동작으로 함께 움직인다)
@@ -132,6 +158,30 @@ export function createShooter(config, opts = {}) {
       mesh.visible = false;
       guns.add(mesh);
       parts[id][key] = mesh;
+    }
+  }
+
+  // ── 4단계 14번: 무기 실사 모델. 불러오면 그 무기의 도형 총 대신 보인다(못 불러오면 도형 총 그대로) ──
+  const real = {}; // real[무기] = 실사 총 모델
+  if (opts.hero && config.gunModels) {
+    for (const id of Object.keys(config.gunModels)) {
+      const G = config.gunModels[id];
+      loadHeroFiles(G).then(({ gltf, texture }) => {
+        const model = gltf.scene;
+        model.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = true;
+          o.material = new THREE.MeshStandardMaterial({ map: texture, metalness: 0.15, roughness: 0.7 });
+        });
+        model.scale.setScalar(G.length);
+        model.position.set(tip + (G.ahead || 0), gy + (G.lift || 0), 0); // 총구 끝을 규칙의 총구 위치(+ ahead)에 맞춘다
+        model.visible = false;
+        guns.add(model);
+        real[id] = model;
+        shownId = ''; // 다음 갱신 때 보이는 총을 다시 고른다
+      }).catch((err) => {
+        console.warn(`무기 모델(${id})을 불러오지 못해 도형 총으로 대신합니다: ${err && err.message ? err.message : err}`);
+      });
     }
   }
 
@@ -189,6 +239,9 @@ export function createShooter(config, opts = {}) {
   return {
     group,
     parts,
+    real, // 실사 총 모델(불러온 것만)
+    // 실사 총 모델을 든 무기의 총구가 규칙의 총구보다 얼마나 앞에 있는가(m). 총구 화염·궤적을 그릴 때 쓴다.
+    muzzleAhead(id) { return real[id] ? config.gunModels[id].ahead || 0 : 0; },
     get ready() { return ready; }, // 모델을 다 불러왔는가(또는 쓰지 않는가)
     get hero() { return hero; },
     get loadError() { return loadError; },
@@ -225,7 +278,8 @@ export function createShooter(config, opts = {}) {
         shownBits = bits;
         for (const id of WS.order) {
           const on = id === weapon.id;
-          parts[id].base.visible = on;
+          parts[id].base.visible = on && !real[id];
+          if (real[id]) real[id].visible = on;
           for (let i = 0; i < WS.wheel.length; i++) parts[id][WS.wheel[i]].visible = on && (bits & (1 << i)) !== 0;
         }
       }

@@ -1,13 +1,15 @@
 // 좀비 규칙(3-A): 사수를 향해 오고, 막히면 돌아오고, 닿으면 뜸을 들였다 때린다.
+// 4단계: 배치된 좀비는 평소·의심 상태에서는 순찰·경계만 하고(stealth.js), 발견 상태가 되면 위 규칙대로 쫓아온다.
 // 총알·폭발에 다치고 밀리며, 체력이 0이 되면 쓰러졌다가 사라진다. 화면과 무관하다.
 
 import { pushOutCircle } from './player.js';
 import { hurtPlayer } from './game.js';
 import { createField, computeField, fieldDirection, clearLine } from './pathfield.js';
+import { addStealthFields, clearStealth, initPost, stepAwareness, stepCalm, setAlert } from './stealth.js';
 
 export function createZombies(config) {
   const Z = config.zombie;
-  return {
+  const zs = {
     cfg: Z,
     // 상한만큼 미리 만들어 두고 돌려 쓴다.
     list: Array.from({ length: config.limits.zombies }, (_, i) => ({
@@ -31,18 +33,25 @@ export function createZombies(config) {
     killed: 0,
     // 길 찾기 표: 몸집이 작은 좀비(걷는·뛰는)용과 큰 좀비(덩치)용
     fields: { small: createField(config, 0.35), large: createField(config, 0.55) },
+    // 살피러 가거나 제자리로 돌아갈 때 쓰는 표(목표가 좀비마다 달라 그때그때 만든다)
+    aux: { small: createField(config, 0.35), large: createField(config, 0.55) },
     fieldAge: Infinity, // 길을 마지막으로 계산한 뒤 지난 시간
   };
+  for (const q of zs.list) addStealthFields(q);
+  return zs;
 }
 
 export function resetZombies(zs) {
   for (const z of zs.list) { z.live = false; z.dying = false; }
   zs.alive = 0;
+  zs.spawned = 0;
+  zs.killed = 0;
   zs.fieldAge = Infinity;
 }
 
 // (x,z)에 좀비를 내보낸다. 빈 칸이 없으면 null.
-export function spawnZombie(world, type, x, z) {
+// post(배치: 바라보는 방향·순찰 지점)가 있으면 평소 상태로 서고, 없으면 바로 사수를 쫓는다.
+export function spawnZombie(world, type, x, z, post = null) {
   const zs = world.zombies;
   const T = zs.cfg.types[type];
   const slot = zs.list.find((q) => !q.live);
@@ -60,6 +69,8 @@ export function spawnZombie(world, type, x, z) {
   slot.nextAttackAt = 0;
   slot.deadFor = 0;
   slot.hitAt = -1;
+  clearStealth(slot, world.time);
+  if (post) initPost(slot, post);
   zs.alive += 1;
   zs.spawned += 1;
   const e = world.events.push('zombieSpawn');
@@ -93,6 +104,8 @@ export function damageZombie(world, zb, damage, dirX, dirZ, push, stagger, x, y,
     d.index = zb.index; d.material = zb.type; d.x = zb.x; d.z = zb.z; d.dx = dirX; d.dz = dirZ;
     return true;
   }
+  // 4단계: 맞고도 살아 있으면 바로 발견 상태가 되어 쫓아온다(소리쳐 가까운 좀비도 부른다).
+  if (zb.state !== 'alert') setAlert(world, zb, true);
   return false;
 }
 
@@ -130,14 +143,17 @@ export function stepZombies(world, dt) {
   const solids = targets.solids;
   const decay = Math.exp(-10 * dt);
 
-  // 길 찾기 표를 주기적으로 다시 만든다(사수가 움직이고, 상자가 부서지면 길이 바뀌므로).
+  // 4단계: 시야·들킴 게이지·쫓기 그만두기
+  stepAwareness(world, dt);
+
+  // 길 찾기 표를 주기적으로 다시 만든다(사수가 움직이고, 상자가 부서지면 길이 바뀌므로). 쫓는 좀비가 있을 때만.
   zs.fieldAge += dt;
   if (zs.alive > 0 && zs.fieldAge >= Z.pathInterval - 1e-9) {
     zs.fieldAge = 0;
     let small = false, large = false;
     for (let i = 0; i < list.length; i++) {
       const q = list[i];
-      if (!q.live || q.dying) continue;
+      if (!q.live || q.dying || q.state !== 'alert') continue;
       if (q.radius > zs.fields.small.radius) large = true; else small = true;
     }
     if (small) computeField(zs.fields.small, solids, A, player.x, player.z);
@@ -154,6 +170,20 @@ export function stepZombies(world, dt) {
       // 쓰러졌다가 정해진 시간이 지나면 사라진다.
       q.deadFor += dt;
       if (q.deadFor >= Z.fallTime + Z.corpseTime) q.live = false;
+      continue;
+    }
+
+    // 평소·의심 상태: 순찰·살피기만 한다(공격하지 않는다). 밀려남·겹침 처리는 아래에서 똑같이 받는다.
+    if (q.state !== 'alert') {
+      if (q.stagger > 0) q.stagger -= dt; else stepCalm(world, q, dt);
+      q.x += q.kx * dt;
+      q.z += q.kz * dt;
+      q.kx *= decay;
+      q.kz *= decay;
+      for (let k = 0; k < solids.length; k++) {
+        const s = solids[k];
+        if (s.active) pushOutCircle(q, q.radius, s, push);
+      }
       continue;
     }
 

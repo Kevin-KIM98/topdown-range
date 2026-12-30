@@ -1,4 +1,5 @@
-// 좀비 그리기(3-A): 종류별 InstancedMesh 하나씩(걷는·뛰는·덩치), 쓰러진 자리의 얼룩, 벽의 출입구.
+// 좀비 그리기(3-A): 종류별 InstancedMesh 하나씩(걷는·뛰는·덩치), 쓰러진 자리의 얼룩.
+// 4단계: 바닥의 시야 부채꼴(평소 흰색 → 들킬수록 노랑·주황), 머리 위 ?(의심)·!(발견) 표시. 벽의 출입구는 없어졌다.
 // 임시 모델(캡슐 몸통 + 머리 + 앞으로 뻗은 팔)이고, 걷는 흔들림·때리기·쓰러짐은 인스턴스 변형으로 표현한다.
 import * as THREE from 'three';
 import { Ring } from '../sim/pool.js';
@@ -75,36 +76,65 @@ export function createZombiesView(config, scene, world) {
   stainMesh.setColorAt(0, color.setRGB(0.2, 0.34, 0.14));
   scene.add(stainMesh);
 
-  // ── 출입구: 표적 너머 벽에 난 어두운 문 3개 + 문 위의 등(웨이브 중에는 붉게 켜진다) ──
-  const doors = config.waves.doors;
-  const doorMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1.5, 1.85, 0.08).translate(0, 0.925, 0),
-    new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.9 }),
-    doors.length,
-  );
-  const lampMaterial = new THREE.MeshBasicMaterial({ color: 0x3a3f46, toneMapped: false });
-  const lampMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.12, 0.14), lampMaterial, doors.length);
-  // 문은 그 문이 달린 벽(side: back·front·left·right, 기본은 표적 너머 벽)의 안쪽 면에 붙인다.
-  // 카메라 쪽 벽(front)은 낮아서 문도 낮게 그린다.
-  const onWall = (d, out) => {
-    const side = d.side || 'back';
-    if (side === 'back') return { x: d.x, z: A.back + out, turn: false, low: false };
-    if (side === 'front') return { x: d.x, z: A.front - out, turn: false, low: true };
-    if (side === 'left') return { x: -A.halfWidth + out, z: d.z, turn: true, low: false };
-    return { x: A.halfWidth - out, z: d.z, turn: true, low: false };
-  };
-  doors.forEach((d, i) => {
-    const a = onWall(d, 0.03);
-    const b = onWall(d, 0.06);
-    const qy = a.turn ? Math.SQRT1_2 : 0, qw = a.turn ? Math.SQRT1_2 : 1;
-    const lowScale = (A.frontWallHeight - 0.08) / 1.85;
-    composeInto(doorMesh.instanceMatrix.array, i, a.x, 0, a.z, 0, qy, 0, qw, 1, a.low ? lowScale : 1, 1);
-    composeInto(lampMesh.instanceMatrix.array, i, b.x, a.low ? A.frontWallHeight + 0.07 : 1.95, b.z, 0, qy, 0, qw, 1, 1, 1);
+  // ── 시야 부채꼴(4단계): 좀비가 보는 범위를 바닥에 옅게 그린다. 모델은 +x 방향을 본다 ──
+  const V = config.stealth.vision;
+  const half = (V.halfAngle * Math.PI) / 180;
+  const fan = [0, 0, 0];
+  const SEG = 14;
+  for (let i = 0; i <= SEG; i++) { const a = -half + (2 * half * i) / SEG; fan.push(Math.cos(a), 0, Math.sin(a)); }
+  const fanIdx = [];
+  for (let i = 1; i <= SEG; i++) fanIdx.push(0, i + 1, i);
+  const fanGeo = new THREE.BufferGeometry();
+  fanGeo.setAttribute('position', new THREE.Float32BufferAttribute(fan, 3));
+  fanGeo.setIndex(fanIdx);
+  const coneMesh = new THREE.InstancedMesh(fanGeo, new THREE.MeshBasicMaterial({
+    transparent: true, opacity: 0.26, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  }), L.zombies);
+  coneMesh.count = 0;
+  coneMesh.frustumCulled = false;
+  coneMesh.renderOrder = 3;
+  coneMesh.setColorAt(0, color.setRGB(1, 1, 1));
+  scene.add(coneMesh);
+
+  // ── 머리 위 표시: ?(의심, 노랑)와 !(발견, 빨강). 카메라를 마주 보는 작은 판 ──
+  const markTexture = (ch, fill) => canvasTexture(64, 64, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = '900 56px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = 'rgba(10,10,12,0.9)';
+    ctx.strokeText(ch, w / 2, h / 2 + 3);
+    ctx.fillStyle = fill;
+    ctx.fillText(ch, w / 2, h / 2 + 3);
   });
-  doorMesh.frustumCulled = false;
-  lampMesh.frustumCulled = false;
-  scene.add(doorMesh, lampMesh);
-  let lampOn = null;
+  const markMesh = (ch, fill) => {
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: markTexture(ch, fill), transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false }), L.zombies);
+    m.count = 0;
+    m.frustumCulled = false;
+    m.renderOrder = 20;
+    scene.add(m);
+    return m;
+  };
+  const suspectMesh = markMesh('?', '#ffd23a');
+  const alertMesh = markMesh('!', '#ff4a3a');
+  const camQ = { x: 0, y: 0, z: 0, w: 1 }; // 카메라의 방향(판이 카메라를 마주 보게)
+
+  // ── 소리 고리: 총소리·폭발이 어디까지 들리는지 바닥에 번지는 고리로 보여 준다(동시에 6개까지) ──
+  const NOISE = 6, NOISE_TIME = 0.7;
+  const noises = Array.from({ length: NOISE }, () => ({ x: 0, z: 0, r: 0, at: -1e9 }));
+  let noiseNext = 0;
+  const noiseMesh = new THREE.InstancedMesh(
+    new THREE.RingGeometry(0.965, 1, 64).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }),
+    NOISE,
+  );
+  noiseMesh.frustumCulled = false;
+  noiseMesh.renderOrder = 5;
+  for (let i = 0; i < NOISE; i++) { hideInstance(noiseMesh.instanceMatrix.array, i); noiseMesh.setColorAt(i, color.setRGB(0, 0, 0)); }
+  scene.add(noiseMesh);
+  const HEAD = { walker: 1.0, runner: 0.88, brute: 1.55 };
 
   // 회전을 합친다: 몸을 돌리고(yaw) → 앞뒤로 기울이고(lean) → 좌우로 흔든다(sway)
   const q = { x: 0, y: 0, z: 0, w: 1 };
@@ -125,10 +155,20 @@ export function createZombiesView(config, scene, world) {
   return {
     meshes,
     stainMesh,
-    lampMesh,
+    coneMesh,
+    noiseMesh,
+    suspectMesh,
+    alertMesh,
     get stains() { return stainRing.used; },
     get drawn() { return used.walker + used.runner + used.brute; },
-    get lampOn() { return lampOn === true; },
+    // 카메라 방향을 알려 준다(맵마다 한 번): 머리 위 표시가 카메라를 마주 본다.
+    // (x,z)에서 반경 r까지 들리는 소리가 났다.
+    addNoise(x, z, r) {
+      const n = noises[noiseNext];
+      noiseNext = (noiseNext + 1) % NOISE;
+      n.x = x; n.z = z; n.r = r; n.at = world.time;
+    },
+    setCamera(camera) { camQ.x = camera.quaternion.x; camQ.y = camera.quaternion.y; camQ.z = camera.quaternion.z; camQ.w = camera.quaternion.w; },
 
     // 쓰러진 자리에 얼룩을 남긴다.
     addStain(x, z, type) {
@@ -146,18 +186,15 @@ export function createZombiesView(config, scene, world) {
     reset() {
       stainRing.reset();
       stainMesh.count = 0;
+      for (const n of noises) n.at = -1e9;
     },
 
     // 화면을 그리기 직전에. alpha = 스텝 사이 보간 비율(0~1)
     frame(alpha) {
-      // 문 위의 등: 웨이브 중에만 붉게
-      const on = world.game.mode === 'wave';
-      if (on !== lampOn) {
-        lampOn = on;
-        lampMaterial.color.setHex(on ? 0xff3b2e : 0x3a3f46);
-      }
-
       used.walker = 0; used.runner = 0; used.brute = 0;
+      let cones = 0, nSuspect = 0, nAlert = 0;
+      const target = world.stealth.target;
+      const calmView = world.game.mode === 'mission';
       const now = world.time;
       const list = zs.list;
       for (let i = 0; i < list.length; i++) {
@@ -188,13 +225,49 @@ export function createZombiesView(config, scene, world) {
             if (since >= 0 && since < 0.18) lean = -0.55 * (1 - since / 0.18); // 때리는 순간: 앞으로 덮친다
           }
           if (z.stagger > 0) lean = 0.25; // 맞고 멈칫
+          if (z.takedown >= 0) lean = 0.5; // 뒤에서 붙잡혔다
+          // 4단계: 시야 부채꼴과 머리 위 표시
+          if (calmView && z.takedown < 0) {
+            const hy = 1.95 * HEAD[z.type];
+            if (z.state === 'alert') {
+              composeInto(alertMesh.instanceMatrix.array, nAlert++, x, hy, zz, camQ.x, camQ.y, camQ.z, camQ.w, 0.75, 0.75, 0.75);
+            } else {
+              const half2 = -z.facing / 2;
+              composeInto(coneMesh.instanceMatrix.array, cones, x, 0.045, zz, 0, Math.sin(half2), 0, Math.cos(half2), V.range, 1, V.range);
+              // 들킴 게이지가 찰수록 흰색 → 노랑 → 주황
+              const g = Math.min(1, z.gauge);
+              if (z.state === 'suspect') coneMesh.setColorAt(cones, color.setRGB(1.6, 1.25 - g * 0.6, 0.2));
+              else coneMesh.setColorAt(cones, color.setRGB(1 + g * 0.6, 1 - g * 0.1, 1 - g * 0.9));
+              cones += 1;
+              if (z.state === 'suspect') composeInto(suspectMesh.instanceMatrix.array, nSuspect++, x, hy, zz, camQ.x, camQ.y, camQ.z, camQ.w, 0.75, 0.75, 0.75);
+            }
+          }
         }
         pose(-z.facing, lean, sway);
         composeInto(mesh.instanceMatrix.array, slot, x, y, zz, q.x, q.y, q.z, q.w, 1, scaleY, 1);
         // 맞은 직후에는 잠깐 밝게 번쩍인다.
         const flash = now - z.hitAt < 0.07 && !z.dying;
-        mesh.setColorAt(slot, flash ? color.setRGB(2.4, 2.4, 2.4) : color.setRGB(1, 1, 1));
+        // 은밀 제거할 수 있는 좀비는 살짝 초록빛으로 밝힌다.
+        if (flash) mesh.setColorAt(slot, color.setRGB(2.4, 2.4, 2.4));
+        else if (z.index === target && !z.dying) mesh.setColorAt(slot, color.setRGB(0.85, 1.7, 0.95));
+        else mesh.setColorAt(slot, color.setRGB(1, 1, 1));
       }
+      for (let i = 0; i < NOISE; i++) {
+        const n = noises[i];
+        const k = (now - n.at) / NOISE_TIME;
+        if (k < 0 || k >= 1) { hideInstance(noiseMesh.instanceMatrix.array, i); continue; }
+        const r = n.r * (1 - (1 - k) * (1 - k));
+        composeInto(noiseMesh.instanceMatrix.array, i, n.x, 0.05, n.z, 0, 0, 0, 1, r, 1, r);
+        const f = (1 - k) * 0.5;
+        noiseMesh.setColorAt(i, color.setRGB(f, f * 0.85, f * 0.5));
+      }
+      noiseMesh.instanceMatrix.needsUpdate = true;
+      noiseMesh.instanceColor.needsUpdate = true;
+      coneMesh.count = cones;
+      coneMesh.instanceMatrix.needsUpdate = true;
+      if (coneMesh.instanceColor) coneMesh.instanceColor.needsUpdate = true;
+      suspectMesh.count = nSuspect; suspectMesh.instanceMatrix.needsUpdate = true;
+      alertMesh.count = nAlert; alertMesh.instanceMatrix.needsUpdate = true;
       for (const type of Object.keys(meshes)) {
         const mesh = meshes[type];
         mesh.count = used[type];

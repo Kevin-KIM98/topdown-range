@@ -45,7 +45,6 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   touch-action: none;
 }
 #zone-move { left: 0; }
-#zone-aim { right: 0; }
 
 .stick {
   position: absolute;
@@ -72,13 +71,11 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   background: rgba(255, 255, 255, 0.38);
   will-change: transform;
 }
-#stick-aim { border-color: rgba(255, 120, 90, 0.4); }
-#stick-aim .knob { background: rgba(255, 120, 90, 0.5); }
 
 #btn-reload {
   position: absolute;
   right: 22px;
-  bottom: 250px;
+  bottom: 218px;
   width: 76px;
   height: 46px;
   border-radius: 23px;
@@ -92,11 +89,29 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 }
 #btn-reload:active { background: rgba(255, 255, 255, 0.25); }
 
+/* 발사 단추(4단계): 누르고 있으면 연사, 누른 채 끌면 그 방향으로 조준. 예전 조준 스틱 자리(오른쪽 아래) */
+#btn-fire {
+  position: absolute;
+  right: 44px;
+  bottom: 102px;
+  width: 96px;
+  height: 96px;
+  border-radius: 48px;
+  border: 3px solid rgba(255, 120, 90, 0.85);
+  background: rgba(90, 24, 16, 0.6);
+  color: #ffe1d8;
+  font: 800 18px/1 inherit;
+  font-family: inherit;
+  pointer-events: auto;
+  touch-action: none;
+}
+#btn-fire.active { background: rgba(255, 96, 64, 0.6); }
+
 /* 수류탄 버튼: 누른 채 끌어서 조준, 떼면 투척 */
 #btn-grenade {
   position: absolute;
   right: 22px;
-  bottom: 308px;
+  bottom: 276px;
   width: 76px;
   height: 46px;
   border-radius: 23px;
@@ -149,6 +164,18 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   pointer-events: none;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
+/* 지금 든 무기의 실사 그림(4단계 14번): 탄수 표시의 오른쪽 */
+#weapon-img {
+  position: absolute;
+  left: 150px;
+  bottom: 14px;
+  width: 128px;
+  height: 58px;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.55)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+#weapon-img.none, #weapon-img.broken, #btn-weapon-img.none, #btn-weapon-img.broken { display: none; }
 #weapon-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #9aa3ad; }
 #ammo { font-size: 30px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
 #ammo-max { font-size: 16px; font-weight: 600; color: #9aa3ad; margin-left: 2px; }
@@ -238,37 +265,133 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 }
 #hurt.flash { opacity: 1; transition: none; }
 
-#wave-bar {
+#mission-bar {
   position: fixed;
   top: calc(54px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 5px;
   white-space: nowrap;
+  pointer-events: none;
 }
-#btn-wave {
-  height: 38px;
-  padding: 0 18px;
-  border-radius: 19px;
-  border: 2px solid rgba(255, 96, 80, 0.8);
-  background: rgba(60, 14, 12, 0.75);
-  color: #ffd9d2;
-  font: 700 14px/1 inherit;
-  font-family: inherit;
-  touch-action: manipulation;
-  cursor: pointer;
-}
-#wave-status {
+#mission-status {
   padding: 8px 14px;
   border-radius: 17px;
   background: rgba(20, 22, 26, 0.7);
-  color: #ffe0d8;
+  color: #d9f5e2;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+#mission-bar.suspect #mission-status { color: #ffe08a; }
+#mission-bar.spotted #mission-status { color: #fff; background: rgba(190, 40, 30, 0.85); }
+/* 들킴 게이지: 좀비 시야 안에 있으면 차오른다 */
+#expose { width: 120px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
+#expose i { display: block; width: 0; height: 100%; background: #ffd23a; }
+#mission-bar.spotted #expose i { background: #ff4a3a; }
+
+/* 탈출 방향 화살표: 탈출 지점이 화면 밖일 때 화면 가장자리에서 그쪽을 가리킨다 */
+#exit-arrow { position: fixed; left: 0; top: 0; pointer-events: none; }
+#exit-arrow i {
+  display: block;
+  width: 0; height: 0;
+  margin: -11px 0 0 -11px;
+  border-left: 11px solid transparent;
+  border-right: 11px solid transparent;
+  border-bottom: 22px solid #53e07f;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8));
+}
+#exit-dist {
+  position: absolute;
+  left: 0; top: 0;
+  transform: translate(-50%, 16px);
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: rgba(20, 22, 26, 0.7);
+  color: #bff5cf;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 작은 지도(오른쪽 위, 설정 단추 아래) */
+#minimap {
+  position: fixed;
+  top: calc(52px + env(safe-area-inset-top, 0px));
+  right: calc(10px + env(safe-area-inset-right, 0px));
+  width: 78px;
+  height: 130px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: rgba(14, 16, 19, 0.72);
   pointer-events: none;
 }
+
+/* 은밀 제거 단추: 제거할 수 있을 때만 나타난다 */
+#btn-takedown {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(412px + env(safe-area-inset-bottom, 0px));
+  width: 92px;
+  height: 54px;
+  border-radius: 27px;
+  border: 3px solid rgba(83, 224, 127, 0.9);
+  background: rgba(14, 60, 30, 0.85);
+  color: #e6ffee;
+  font-family: inherit;
+  touch-action: none;
+  cursor: pointer;
+  animation: takedown-pulse 0.8s ease-in-out infinite;
+}
+#btn-takedown b { font-size: 18px; font-weight: 800; }
+#btn-takedown span { margin-left: 6px; font-size: 11px; font-weight: 700; color: #9fe6b5; }
+body:not(.mouse) #btn-takedown span { display: none; }
+/* 조준경 단추(저격총을 들었을 때만)와 줌 단추(조준경을 볼 때만): 발사 단추의 왼쪽 */
+#btn-scope, #btn-zoom {
+  position: fixed;
+  right: calc(154px + env(safe-area-inset-right, 0px));
+  width: 66px;
+  height: 66px;
+  border-radius: 33px;
+  border: 2.5px solid rgba(120, 190, 255, 0.8);
+  background: rgba(14, 32, 52, 0.8);
+  color: #dcefff;
+  font-family: inherit;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 4;
+}
+#btn-scope { bottom: calc(118px + env(safe-area-inset-bottom, 0px)); }
+#btn-zoom { bottom: calc(118px + env(safe-area-inset-bottom, 0px)); right: calc(232px + env(safe-area-inset-right, 0px)); }
+#btn-scope b, #btn-zoom b { display: block; font-size: 13px; font-weight: 800; }
+#btn-zoom b { font-size: 17px; }
+#btn-scope span, #btn-zoom span { display: block; margin-top: 2px; font-size: 10px; font-weight: 700; color: #8fb6d8; }
+body:not(.mouse) #btn-scope span { display: none; }
+#btn-scope.on { background: rgba(60, 130, 200, 0.75); border-color: #cfe8ff; }
+
+/* 1인칭 저격 모드: 둥근 조준경 밖은 검게 가리고, 가운데에 십자선. 화면을 끌면 시선이 돈다 */
+#scope {
+  position: fixed;
+  inset: 0;
+  display: none;
+  touch-action: none;
+  cursor: none;
+  background: radial-gradient(circle min(46vw, 38vh) at 50% 46%, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 96%, rgba(0, 0, 0, 0.55) 98%, rgba(0, 0, 0, 0.97) 100%);
+}
+body.scoped #scope { display: block; }
+#scope i { position: absolute; background: rgba(10, 12, 14, 0.85); }
+#scope .v { left: 50%; top: calc(46% - min(46vw, 38vh)); width: 1.5px; height: calc(min(46vw, 38vh) * 2); margin-left: -0.75px; }
+#scope .h { top: 46%; left: calc(50% - min(46vw, 38vh)); height: 1.5px; width: calc(min(46vw, 38vh) * 2); margin-top: -0.75px; }
+#scope .dot { left: 50%; top: 46%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #e23a2a; }
+/* 조준경을 보는 동안에는 이동 스틱·수류탄·무기·제거 단추·지도·조준점·화살표를 감춘다(쏘기·재장전·줌·조준경만) */
+body.scoped #zone-move, body.scoped #stick-move, body.scoped #btn-grenade, body.scoped #btn-weapon,
+body.scoped #btn-takedown, body.scoped #minimap, body.scoped #crosshair, body.scoped #exit-arrow { display: none !important; }
+
+@keyframes takedown-pulse { 50% { box-shadow: 0 0 0 8px rgba(83, 224, 127, 0.22); } }
 
 #result {
   position: fixed;
@@ -283,7 +406,8 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #result-title { font-size: 44px; font-weight: 900; letter-spacing: 0.04em; }
 #result.won #result-title { color: #7fe39c; }
 #result.lost #result-title { color: #ff6a4d; }
-#result-sub { margin: 8px 0 22px; font-size: 14px; color: #b9c2cc; }
+#result-sub { margin: 8px 0 10px; font-size: 14px; color: #b9c2cc; }
+#result-stats { margin: 0 0 22px; font-size: 14px; font-weight: 700; color: #e8ecf1; font-variant-numeric: tabular-nums; line-height: 1.7; }
 #btn-restart {
   height: 48px;
   padding: 0 28px;
@@ -320,10 +444,10 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #btn-weapon {
   position: absolute;
   right: 22px;
-  bottom: 366px;
+  bottom: 334px;
   width: 76px;
-  height: 46px;
-  border-radius: 23px;
+  height: 66px;
+  border-radius: 18px;
   border: 2px solid rgba(120, 190, 255, 0.55);
   background: rgba(20, 22, 26, 0.6);
   color: #d6ebff;
@@ -332,6 +456,7 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   touch-action: none;
   padding: 0;
 }
+#btn-weapon-img { display: block; width: 62px; height: 24px; margin: 0 auto 2px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.6)); }
 #btn-weapon b { display: block; font-size: 13px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
 #btn-weapon span { display: block; margin-top: 2px; font-size: 9px; font-weight: 600; line-height: 1.1; white-space: nowrap; color: #8fa9c2; }
 #btn-weapon.active { background: rgba(90, 160, 255, 0.4); }
@@ -441,7 +566,13 @@ body.menu-open #touch,
 body.menu-open #hud,
 body.menu-open #settings,
 body.menu-open #crosshair,
-body.menu-open #wave-bar,
+body.menu-open #mission-bar,
+body.menu-open #exit-arrow,
+body.menu-open #minimap,
+body.menu-open #btn-takedown,
+body.menu-open #btn-scope,
+body.menu-open #btn-zoom,
+body.menu-open #scope,
 body.menu-open #btn-menu,
 body.menu-open #wheel,
 body.menu-open #toast,
@@ -510,30 +641,7 @@ body.mouse #howto-touch { display: none; }
 
 /* ── 3-C: 시작 화면의 맵 고르기 ─────────── */
 #menu .lead { margin-bottom: 16px; }
-#menu .maps { margin-bottom: 14px; }
-#menu .maps .title { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: #8d96a0; margin-bottom: 6px; }
-#menu .maps .row { display: flex; gap: 8px; }
-#menu .map {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 9px 10px;
-  border-radius: 12px;
-  border: 2px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.04);
-  color: #aab3bd;
-  text-align: left;
-  font-family: inherit;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-#menu .map b { display: block; font-size: 15px; font-weight: 800; }
-#menu .map span { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; color: #8d96a0; }
-#menu .map.on { border-color: #78dc96; background: rgba(34, 78, 48, 0.55); color: #fff; }
-#menu .map.on span { color: #bfe8cb; }
-#menu .map.on b::before { content: "● "; color: #78dc96; }
 @media (max-height: 560px) {
-  #menu .maps { margin-bottom: 8px; }
-  #menu .map { padding: 6px 10px; }
   #menu .lead { margin-bottom: 8px; }
 }
 /* 세로가 짧은 폰(작은 폰 세로): 간격을 줄여 한 화면에 들어오게 한다 */
@@ -541,8 +649,6 @@ body.mouse #howto-touch { display: none; }
   #menu .panel { padding: 10px 0; }
   #menu h1 { font-size: 38px; margin: 4px 0 4px; }
   #menu .lead { margin-bottom: 10px; }
-  #menu .maps { margin-bottom: 10px; }
-  #menu .map { padding: 6px 10px; }
   #menu .mode { padding: 10px 14px; margin-bottom: 8px; }
   #menu .howto { margin-top: 10px; padding-top: 10px; }
   #menu .howto li { padding: 2px 0; font-size: 12px; }

@@ -97,7 +97,7 @@ export const CONFIG = {
     stickRadius: 56, // 화면 픽셀
     moveDeadZone: 0.15,
     aimDeadZone: 0.2,
-    fireThreshold: 0.9, // 오른쪽 스틱을 이만큼(0~1) 밀면 사격
+    // (4단계: 오른쪽 조준 스틱은 없앴다. 사격은 "발사" 단추 — 누르고 있으면 연사, 끌면 그 방향으로 조준)
     grenadeDragFull: 90, // 수류탄 버튼을 이만큼(픽셀) 끌면 최대 거리
     grenadeTapMax: 12, // 이보다 덜 끌고 떼면 "톡 누르기"로 본다
     wheelHold: 0.3, // 무기 버튼을 이만큼(초) 누르고 있으면 부착물 휠이 열린다
@@ -188,10 +188,11 @@ export const CONFIG = {
   // ── 3단계 (design/plan-stage3.md) ─────────────────────────────
   zombie: {
     types: {
+      // speed: 쫓아올 때, patrol: 순찰할 때, investigate: 살피러 갈 때의 빠르기(m/s)
       // pushScale: 밀리는 정도(덩치는 총알에 밀리지 않는다 → 총알 쪽은 staggers=false로 막고, 폭발에만 조금 밀린다)
-      walker: { hp: 60, speed: 1.5, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
-      runner: { hp: 40, speed: 3.5, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
-      brute: { hp: 250, speed: 1.0, damage: 25, attackInterval: 1.5, radius: 0.55, staggers: false, pushScale: 0.4 },
+      walker: { hp: 60, speed: 1.5, patrol: 0.8, investigate: 1.2, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
+      runner: { hp: 40, speed: 3.5, patrol: 1.0, investigate: 1.6, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
+      brute: { hp: 250, speed: 1.0, patrol: 0.6, investigate: 0.8, damage: 25, attackInterval: 1.5, radius: 0.55, staggers: false, pushScale: 0.4 },
     },
     attackReach: 0.25, // 몸이 맞닿고 이 거리 이내면 공격
     attackWindup: 0.35, // 때리기 전 뜸(초)
@@ -210,7 +211,8 @@ export const CONFIG = {
   },
   // 3-B: 무기 3종과 부착물. 무기 한 자루의 실제 수치 = common + types[무기] 에 단 부착물의 배율을 곱한 것.
   weapons: {
-    order: ['smg', 'rifle', 'shotgun'],
+    order: ['smg', 'rifle', 'shotgun', 'pistol', 'sniper'],
+    missionStart: 'pistol', // 잠입 임무는 이 무기를 든 채로 시작한다(연습은 첫 무기)
     switchTime: 0.4, // 교체에 걸리는 시간(초). 그동안은 쏠 수 없다
     maxAttachments: 2, // 무기 하나에 동시에 달 수 있는 부착물 수
     common: {
@@ -223,25 +225,42 @@ export const CONFIG = {
       push: 1, // 좀비를 미는 정도(zombie.bulletPush에 곱한다)
       shake: 1, // 화면 흔들림·밀림 배율
       flash: 1, // 총구 화염 크기 배율
+      sneakDamage: 1, // 들키지 않은 좀비(평소·의심)를 맞혔을 때의 피해 배율
     },
     types: {
       // 기관단총: 처음부터 레이저 조준기가 달려 있어 첫 발 퍼짐이 0.02 × 0.5 = 0.01이 된다(1·2단계와 같은 손맛).
       smg: {
-        name: '기관단총', magazine: 30, roundsPerMinute: 600, reloadTime: 1.6, range: 12, damage: 10,
+        name: '기관단총', icon: 'assets/weapons/smg.png', magazine: 30, roundsPerMinute: 600, reloadTime: 1.6, range: 12, damage: 10,
         spreadMin: 0.02, spreadMax: 0.09, spreadPerShot: 0.012, spreadRecover: 0.12, spreadRecoverDelay: 0.15,
         attachments: ['laser'],
       },
       rifle: {
-        name: '돌격소총', magazine: 25, roundsPerMinute: 420, reloadTime: 2.1, range: 18, damage: 20,
+        name: '돌격소총', icon: 'assets/weapons/rifle.png', magazine: 25, roundsPerMinute: 420, reloadTime: 2.1, range: 18, damage: 20,
         spreadMin: 0.004, spreadMax: 0.05, spreadPerShot: 0.009, spreadRecover: 0.1, spreadRecoverDelay: 0.2,
         shake: 1.4, flash: 1.25,
         attachments: [],
       },
       // 산탄총: 한 번에 8알, 알마다 ±0.11로 흩어진다. 연사해도 퍼짐은 커지지 않는다.
       shotgun: {
-        name: '산탄총', magazine: 6, roundsPerMinute: 75, reloadTime: 0.5, shellReload: true, range: 8, damage: 9, pellets: 8,
+        name: '산탄총', icon: 'assets/weapons/shotgun.png', magazine: 6, roundsPerMinute: 75, reloadTime: 0.5, shellReload: true, range: 8, damage: 9, pellets: 8,
         spreadMin: 0.11, spreadMax: 0.11, spreadPerShot: 0, spreadRecover: 0, spreadRecoverDelay: 0,
         hitSpanMin: 0.9, push: 0.5, shake: 3, flash: 2,
+        attachments: [],
+      },
+      // 소음 권총(4단계): 소리가 4m밖에 안 퍼지고, 들키지 않은 좀비에게는 피해 3배(걷는·뛰는 좀비는 한 발).
+      pistol: {
+        name: '소음 권총', magazine: 12, roundsPerMinute: 300, reloadTime: 1.3, range: 14, damage: 20,
+        spreadMin: 0.006, spreadMax: 0.05, spreadPerShot: 0.014, spreadRecover: 0.14, spreadRecoverDelay: 0.12,
+        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3,
+        attachments: [],
+      },
+      // 저격총(4단계 13번): 조준경(1인칭)으로 봐야 정확하다. 한 발 쏘고 1.5초. 소리가 크다(stealth.noise.sniper).
+      sniper: {
+        name: '저격총', icon: 'assets/weapons/sniper.png', magazine: 5, roundsPerMinute: 40, reloadTime: 2.6, range: 60, damage: 150,
+        spreadMin: 0.06, spreadMax: 0.12, spreadPerShot: 0.03, spreadRecover: 0.06, spreadRecoverDelay: 0.3,
+        shake: 3.2, flash: 1.7, push: 2, sneakDamage: 2,
+        scope: true, // 조준경을 쓸 수 있다
+        scopeSpread: 0.001, // 조준경을 볼 때의 퍼짐(라디안)
         attachments: [],
       },
     },
@@ -254,18 +273,43 @@ export const CONFIG = {
     },
     wheel: ['mag', 'grip', 'barrel', 'laser'], // 휠에 놓이는 순서
   },
-  waves: {
-    list: [
-      { walker: 8, runner: 0, brute: 0 },
-      { walker: 10, runner: 4, brute: 0 },
-      { walker: 12, runner: 6, brute: 1 },
-      { walker: 14, runner: 10, brute: 2 },
-      { walker: 16, runner: 12, brute: 4 },
-    ],
-    spawnInterval: 0.6, // 좀비가 나오는 간격(초)
-    restTime: 5, // 웨이브 사이 쉬는 시간(초)
-    // 표적 너머 벽의 출입구 3곳(좀비가 나오는 자리)
-    doors: [{ x: -3.6, z: -17.3 }, { x: 0, z: -17.3 }, { x: 3.6, z: -17.3 }],
+  // ── 4단계 13번: 1인칭 저격 모드(조준경). 저격총을 들었을 때만 쓴다 ──
+  scope: {
+    eyeHeight: 1.5, // 눈높이(m). 조준경으로 쏜 탄은 이 높이로 날아가 이보다 낮은 것 위를 지나간다
+    clearBelow: 1.45, // 이 높이보다 낮은 표적(상자·방벽·차·가스통·산울타리)은 조준경 사격을 막지 않는다
+    fov: 50, // 줌 1배일 때의 세로 화각(도)
+    zooms: [2, 4], // 줌 단계
+    pitchMax: 14, // 위아래로 볼 수 있는 각도(도)
+    keyTurn: 60, // PC에서 A·D로 돌리는 빠르기(도/초, 줌 1배 기준)
+  },
+  // ── 4단계: 잠입 규칙(design/plan-stage4.md 3번). 좀비 배치는 맵마다 maps.<맵>.mission 에 있다 ──
+  stealth: {
+    vision: {
+      range: 9, // 좀비가 보는 거리(m)
+      halfAngle: 50, // 앞쪽 부채꼴의 반쪽 각도(도)
+      nearRange: 3, // 이 거리 안에서는 가장 빨리 들킨다
+      nearTime: 0.4, // 가까이에서 들키기까지(초)
+      farTime: 1.5, // 시야 끝(9m)에서 들키기까지(초)
+      decay: 0.5, // 시야를 벗어나면 초당 줄어드는 들킴 게이지
+      suspectAt: 0.5, // 게이지가 이만큼 찼다가 놓치면 그 자리를 살피러 온다
+      interval: 0.1, // 좀비 한 마리가 시야를 확인하는 간격(초)
+      chaseRange: 14, // 쫓는 중에는 방향과 상관없이 이 거리 안에서 가려지지 않으면 "보고 있다"
+      corpseRange: 6, // 쓰러진 좀비를 알아보는 거리
+      knownRange: 16, // 사수가 좀비를 "본 적 있다"로 치는 거리(작은 지도에 표시)
+    },
+    // 소리가 들리는 반경(m)
+    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 26, explosion: 30, scream: 8 },
+    takedown: {
+      range: 1.2, // 좀비와의 거리(중심끼리)가 이 안이고 등 뒤쪽이면 제거할 수 있다
+      time: 0.6, // 제거 동작 시간(초)
+      bruteDamage: 0.5, // 덩치는 한 번에 제거되지 않고 체력의 이 비율만 깎인다
+    },
+    lookTime: 3, // 살피러 간 자리에서 둘러보는 시간(초)
+    loseTime: 8, // 쫓다가 이 시간(초) 동안 사수를 못 보면 그만둔다
+    patrolPause: 2, // 순찰 지점에서 멈춰 서는 시간(초)
+    sweepAngle: 40, // 서서 경계하는 좀비가 좌우로 둘러보는 각도(도)
+    sweepPeriod: 6, // 한 번 둘러보는 주기(초)
+    turnRate: 3.2, // 몸을 돌리는 빠르기(라디안/초)
   },
   // ── 3-E: 주인공 3D 모델(시험) ──────────────────────────────────
   hero: {
@@ -278,6 +322,13 @@ export const CONFIG = {
     walkRate: 5.0,
     walkRateMin: 2.0,
     gunLift: 0.0, // 두 손 높이에서 총을 더 올리는 정도(m)
+  },
+  // ── 4단계 14번: 무기 실사 모델(힉스필드). 주인공 모델처럼 자료(.json)와 질감 그림(.jpg)으로 나눠 둔다 ──
+  // 파일 안의 모델은 총구 끝이 원점, 총열이 +x, 위가 +y, 길이가 1이 되게 맞춰 두었다(tools/gun-model.cjs). length = 게임에서의 총 길이(m)
+  gunModels: {
+    // ahead = 규칙의 총구 위치(몸 중심에서 0.62m)보다 총구를 더 앞으로 내는 거리(m). 긴 총은 개머리판이 어깨에 오도록 앞으로 낸다.
+    // 총구 화염·궤적도 그만큼 앞에서 나온다(보이는 것만. 탄도 규칙은 그대로다).
+    sniper: { url: 'assets/models/sniper.json', texture: 'assets/models/sniper.jpg', length: 1.0, lift: 0, ahead: 0.26 },
   },
   // ── 3-D: 거리 파괴(design/plan-stage3.md 3-D, 3-F부터 네온 거리 대신 거리에 적용) ──
   // maps.<맵>.destructible 이 켜진 맵에서만 적용된다(사격장의 방벽·벽은 부서지지 않는다).
@@ -307,23 +358,24 @@ export const CONFIG = {
     vignette: 0.32, // 귀퉁이를 어둡게 하는 정도
   },
   // ── 3-C·3-F: 맵 ──────────────────────────────────────────────
-  // 'range'(사격장)는 위의 arena·targets·canister·waves 그대로다.
+  // 'range'(사격장)는 위의 arena·targets·canister 그대로다.
   // 다른 맵은 여기 적힌 배치로 그 값들을 바꿔 끼운다(js/sim/maps.js의 configForMap).
   mapId: 'range',
   maps: {
-    order: ['range', 'street'],
+    order: ['range', 'street'], // 메뉴에 나오는 맵(crossing은 점검용이라 뺀다)
     // 사격장은 위쪽 멀리에 표적이 있어 흐림을 화면 가장자리에만 살짝 준다.
     range: { name: '사격장', desc: '낮 · 표적 연습', post: { focus: 0.5, sharp: 0.38, fade: 0.16, blur: 5 } },
-    // 거리(3-F, 네온 거리를 대신함): 30m × 30m 낮 교차로. 네 모서리 블록, 가운데가 트여 있고 좀비는 거리의 네 끝에서 나온다.
-    // 좌표: 가운데가 (0,0), 화면 위쪽이 -z. 세로 차도는 x -4~4, 가로 차도는 z -4~4, 그 바깥 2m가 보도(4~6), 블록은 6~15.
-    street: {
-      name: '거리',
+    // 교차로(3-F의 30m 낮 교차로): 4단계부터 메뉴에서 빠지고 **점검·테스트용으로만** 남는다(?map=crossing).
+    // 3-D 파괴 규칙과 거리 그림을 작은 맵에서 확인하는 데 쓴다. 좌표: 가운데가 (0,0), 화면 위쪽이 -z.
+    crossing: {
+      name: '교차로(점검용)',
       desc: '낮 · 교차로',
       destructible: true, // 3-D: 차·방벽이 부서지고 건물 겉이 파인다
       arena: { halfWidth: 15, back: -15, front: 15, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
       start: { x: 0, z: 0 },
       road: 4, // 차도 반폭(m)
       sidewalk: 2, // 보도 폭(m)
+      roadsX: [0], roadsZ: [0], // 세로 길·가로 길의 가운데 좌표
       // 카메라: 사격장보다 높고 비스듬하게, 더 넓게(세로 화면 좌우 13m)
       camera: { fov: 36, tiltDeg: 40, minHalfWidth: 6.5, minHalfHeight: 9, lead: 2.2 },
       // 블록(벽으로 판정, 파괴 안 됨). 카메라 쪽(아래쪽) 두 블록은 낮게 해서 길을 가리지 않는다.
@@ -358,13 +410,6 @@ export const CONFIG = {
         { x: 0, z: -3.0 }, { x: 0, z: 3.0 },
         { x: -3.0, z: 0, rot: true }, { x: 3.0, z: 0, rot: true },
       ],
-      // 좀비가 나오는 자리: 거리의 네 끝. side = 문이 달린 벽
-      doors: [
-        { x: 0, z: -14.3, side: 'back' },
-        { x: 0, z: 14.3, side: 'front' },
-        { x: -14.3, z: 0, side: 'left' },
-        { x: 14.3, z: 0, side: 'right' },
-      ],
       // ── 여기부터는 그림만(막지 않는다) ──
       // 3-G: 재질 그림(힉스필드, 이음새 없는 1024 그림). tile = 그림 한 장이 덮는 크기(m)
       surfaces: {
@@ -390,6 +435,138 @@ export const CONFIG = {
       trees: [
         { x: -12.6, z: 8.4, r: 1.5 }, { x: -8.4, z: 12.8, r: 1.3 }, { x: -12.9, z: 13.0, r: 1.1 },
       ],
+    },
+    // 거리(4단계): 54m × 90m, 교차로 6개(세로 길 2 × 가로 길 3), 블록 12개. 잠입 임무의 무대.
+    // 좌표: 가운데가 (0,0), 화면 위쪽(북)이 -z. 세로 길 x = ±11, 가로 길 z = -25.5·0·25.5.
+    // 차도 폭 8m, 그 양옆 2m가 보도. 블록 터는 가로 10m(x -27~-17, -5~5, 17~27) × 세로 13.5m.
+    street: {
+      name: '거리',
+      desc: '낮 · 잠입',
+      destructible: true,
+      arena: { halfWidth: 27, back: -45, front: 45, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
+      start: { x: -11, z: 42 },
+      road: 4,
+      sidewalk: 2,
+      roadsX: [-11, 11], roadsZ: [-25.5, 0, 25.5],
+      pathCell: 0.5, // 맵이 넓어 길 찾기 칸을 크게 잡는다(사격장·교차로는 0.25)
+      camera: { fov: 36, tiltDeg: 40, minHalfWidth: 6.5, minHalfHeight: 9, lead: 2.2 },
+      // 블록(벽으로 판정). 북쪽 줄(A)부터 남쪽 줄(D)까지, 왼쪽에서 오른쪽으로.
+      // style: 'tall' 건물, 'shop' 낮은 가게, 'yard' 산울타리 마당. 주차장·공사장은 건물이 없는 빈 터(lots)다.
+      buildings: [
+        { x: -22, z: -38.25, w: 10, d: 13.5, height: 3.6, style: 'tall' },
+        { x: 0, z: -38.25, w: 10, d: 13.5, height: 3.0, style: 'tall' },
+        { x: 22, z: -38.25, w: 10, d: 13.5, height: 3.2, style: 'tall' },
+        { x: 0, z: -12.75, w: 10, d: 13.5, height: 2.8, style: 'tall' },
+        { x: 22, z: -12.75, w: 10, d: 13.5, height: 1.2, style: 'yard' },
+        { x: -22, z: 12.75, w: 10, d: 13.5, height: 1.5, style: 'shop' },
+        { x: 22, z: 12.75, w: 10, d: 13.5, height: 2.6, style: 'tall' },
+        { x: -22, z: 38.25, w: 10, d: 13.5, height: 1.2, style: 'yard' },
+        { x: 0, z: 38.25, w: 10, d: 13.5, height: 1.5, style: 'shop' },
+      ],
+      // 빈 터(지나다닐 수 있다): 주차장 2곳, 공사장 1곳. 바닥 그림만 다르다.
+      lots: [
+        { x: -22, z: -12.75, w: 10, d: 13.5, style: 'parking' },
+        { x: 0, z: 12.75, w: 10, d: 13.5, style: 'site' },
+        { x: 22, z: 38.25, w: 10, d: 13.5, style: 'parking' },
+      ],
+      car: { length: 4.2, width: 1.8, height: 1.4 },
+      cars: [
+        // 길가에 세워 둔 차
+        { x: -13.9, z: 34, along: 'z', color: 0x8c2c27 },
+        { x: -8.1, z: 12, along: 'z', color: 0x3c5674 },
+        { x: -13.9, z: -14, along: 'z', color: 0xc9cbc8 },
+        { x: 13.9, z: 30, along: 'z', color: 0x4d5a47 },
+        { x: 8.1, z: -10, along: 'z', color: 0x8c2c27 },
+        { x: 13.9, z: -36, along: 'z', color: 0x2f3338 },
+        { x: 0, z: 28.4, along: 'x', color: 0xb9a24a },
+        { x: -22, z: -2.9, along: 'x', color: 0x3c5674 },
+        { x: 21, z: 2.9, along: 'x', color: 0xc9cbc8 },
+        { x: 0, z: -28.4, along: 'x', color: 0x6b3a2a },
+        // 주차장
+        { x: -23.5, z: -16.5, along: 'x', color: 0x2f3338 },
+        { x: -23.5, z: -9.5, along: 'x', color: 0x8a8f96 },
+        { x: 23.5, z: 34.5, along: 'x', color: 0x3c5674 },
+        { x: 23.5, z: 41.5, along: 'x', color: 0xc9cbc8 },
+      ],
+      crates: [
+        { x: -8.0, z: 37.2 }, { x: -8.0, z: 36.3 },
+        { x: -14.2, z: 20.8 }, { x: 4.6, z: 22.4 }, { x: 5.5, z: 22.4 },
+        { x: -3.2, z: 15.5 }, { x: -2.3, z: 15.5 }, { x: 2.6, z: 9.2 },
+        { x: 14.2, z: 8.4 }, { x: 14.2, z: 9.3 },
+        { x: -6.4, z: 3.2 }, { x: 6.2, z: -3.3 },
+        { x: -19.2, z: -13 }, { x: -19.2, z: -12.1 },
+        { x: 7.9, z: -21 }, { x: -14.2, z: -30.5 },
+        { x: 14.3, z: -31.2 }, { x: 7.8, z: -39.5 },
+      ],
+      // 가스통 10개: 2개씩 다섯 무리
+      canisters: [
+        { x: 14.4, z: 21.6 }, { x: 14.4, z: 22.15 },
+        { x: 2.2, z: 16.6 }, { x: 2.75, z: 16.6 },
+        { x: -14.4, z: 3.0 }, { x: -14.4, z: 3.55 },
+        { x: 14.4, z: -22.4 }, { x: 14.4, z: -21.85 },
+        { x: -7.7, z: -33 }, { x: -7.7, z: -32.45 },
+      ],
+      barriers: [
+        // 공사장 둘레
+        { x: -2.6, z: 7.2 }, { x: 2.6, z: 7.2 }, { x: 0, z: 18.3 },
+        { x: -4.2, z: 12.5, rot: true }, { x: 4.2, z: 14.5, rot: true },
+        // 길을 반쯤 막은 것
+        { x: -12.6, z: 19.2 }, { x: 12.8, z: 5.4 }, { x: 9.2, z: -19.4 },
+        { x: -16.5, z: 2.8, rot: true }, { x: 16.4, z: -27.2, rot: true },
+        { x: -9.4, z: -22 }, { x: 12.6, z: -39.8 },
+      ],
+      // ── 잠입 임무(4단계): 탈출 지점과 좀비 배치 ──
+      // face = 바라보는 방향(도, 0 = 동쪽(+x), 90 = 남쪽(+z, 화면 아래), -90 = 북쪽, 180 = 서쪽)
+      // route = 순찰 지점들(없으면 그 자리에 서서 경계), sweep = 서서 좌우로 둘러본다
+      mission: {
+        exit: { x: 11, z: -43, radius: 1.5 },
+        zombies: [
+          // 남쪽(출발 지점 근처)
+          { type: 'walker', x: -11, z: 29, face: -90, route: [[-11, 29], [-11, 21]] },
+          { type: 'walker', x: -4, z: 25.5, face: 0, sweep: true },
+          { type: 'walker', x: 4, z: 24.4, face: 0, route: [[4, 24.4], [16, 24.4]] },
+          { type: 'runner', x: 11, z: 35, face: -90 },
+          { type: 'walker', x: 20.4, z: 38.2, face: 180, sweep: true },
+          // 남쪽 길과 가운데 길 사이
+          { type: 'walker', x: -11, z: 15, face: -90, route: [[-11, 15], [-11, 6.5]] },
+          { type: 'brute', x: 0, z: 12.5, face: 90 },
+          { type: 'walker', x: 1.5, z: 14.4, face: 180 },
+          { type: 'walker', x: 11, z: 14, face: 90, sweep: true },
+          { type: 'runner', x: 22, z: 25.5, face: 180 },
+          // 가운데 길
+          { type: 'walker', x: -20, z: 1.2, face: 0, route: [[-20, 1.2], [-3, 1.2]] },
+          { type: 'walker', x: 4, z: -1.2, face: 0, route: [[4, -1.2], [19, -1.2]] },
+          { type: 'brute', x: -11, z: 0, face: 90 },
+          { type: 'walker', x: 11, z: -2.5, face: 0, sweep: true },
+          { type: 'brute', x: 23, z: 0.4, face: 180 },
+          // 가운데 길과 북쪽 길 사이
+          { type: 'walker', x: -20.4, z: -17.5, face: 90, route: [[-20.4, -17.5], [-20.4, -8]] },
+          { type: 'walker', x: -11, z: -8, face: -90, route: [[-11, -8], [-11, -18]] },
+          { type: 'walker', x: 11, z: -6.5, face: -90, route: [[11, -6.5], [11, -17]] },
+          // 북쪽 길
+          { type: 'runner', x: -11, z: -25.5, face: 90, sweep: true },
+          { type: 'runner', x: -22.5, z: -24.4, face: 0 },
+          { type: 'walker', x: -4, z: -24.6, face: 0, route: [[-4, -24.6], [6, -24.6]] },
+          { type: 'brute', x: 11, z: -25.5, face: 90 },
+          { type: 'walker', x: 16, z: -24.4, face: 0, route: [[16, -24.4], [24, -24.4]] },
+          // 탈출 지점 앞
+          { type: 'walker', x: 11, z: -32, face: -90, route: [[11, -32], [11, -38.5]] },
+          { type: 'walker', x: 8.6, z: -35.5, face: 90, sweep: true },
+          { type: 'runner', x: -11, z: -37, face: 90 },
+        ],
+      },
+      // ── 여기부터는 그림만(막지 않는다). 가로등·표지판·나무는 교차로와 마당에 맞춰 자동으로 놓는다 ──
+      surfaces: {
+        files: {
+          asphalt: 'assets/textures/asphalt.jpg', sidewalk: 'assets/textures/sidewalk.jpg', brick: 'assets/textures/brick.jpg',
+          plaster: 'assets/textures/plaster.jpg', gravel: 'assets/textures/gravel.jpg', grass: 'assets/textures/grass.jpg',
+        },
+        tile: { asphalt: 4, sidewalk: 2, brick: 2.4, plaster: 3, gravel: 2.5, grass: 3 },
+      },
+      sun: { elevation: 38, azimuth: 30, intensity: 2.8, color: 0xfff1de, follow: 26 },
+      sky: 0xc9d0d6,
+      fog: { near: 26, far: 70 },
+      hemi: { sky: 0xd6e0ec, ground: 0x4a4740, intensity: 0.85 },
     },
   },
   limits: {

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { CONFIG } from '../js/config.js';
 import { createWorld, createInput, stepWorld, aimLine } from '../js/sim/world.js';
 import { spawnZombie, damageZombie } from '../js/sim/zombies.js';
-import { zombiesLeft } from '../js/sim/game.js';
 import { explode, blastDamage } from '../js/sim/explosions.js';
 import { createRng } from '../js/sim/rng.js';
 
@@ -18,7 +17,7 @@ function run(world, seconds, patch = {}, log = []) {
   const n = Math.round(seconds / STEP);
   for (let i = 0; i < n; i++) {
     stepWorld(world, input, STEP);
-    input.startWaves = false; // 버튼은 한 번만 눌린다
+    input.startMission = false; // 버튼은 한 번만 눌린다
     input.restart = false;
     for (let k = 0; k < world.events.count; k++) {
       const e = world.events.items[k];
@@ -27,28 +26,27 @@ function run(world, seconds, patch = {}, log = []) {
   }
   return log;
 }
-// 웨이브를 시작한 세계(좀비가 나오기 직전). 표적을 치워서 좀비 움직임만 볼 수도 있다.
+// 임무를 시작한 세계(사격장에는 배치된 좀비가 없다). 표적을 치워서 좀비 움직임만 볼 수도 있다.
+// 여기서 내보내는 좀비는 배치 없이 바로 쫓는 좀비다(쫓기·때리기·맞기 규칙을 본다. 잠입 규칙은 stealth.test.js).
 function waveWorld(seed = 3, clear = false) {
   const world = newWorld(seed);
   if (clear) for (const s of world.targets.solids) if (s.kind !== 'wall') s.active = false;
-  stepWorld(world, { ...createInput(), startWaves: true }, STEP);
+  stepWorld(world, { ...createInput(), startMission: true }, STEP);
+  // 임무는 소음 권총으로 시작한다. 여기 테스트들은 기관단총 기준이므로 다시 든다.
+  world.arsenal.current = 0; world.arsenal.switchLeft = 0; world.weapon = world.arsenal.slots[0];
   return world;
 }
 const living = (world) => world.zombies.list.filter((q) => q.live && !q.dying);
-// 웨이브 진행을 멈추고(더 안 나오게) 좀비 한 마리만 놓는다.
+// 좀비 한 마리만 놓는다.
 function lone(type, x, z, clear = true) {
   const world = waveWorld(3, clear);
-  world.game.queue = [];
-  for (const q of world.zombies.list) { q.live = false; q.dying = false; }
-  world.zombies.alive = 0;
   world.events.clear();
   const zb = spawnZombie(world, type, x, z);
-  world.game.queue = ['walker']; // 웨이브가 끝난 것으로 치지 않게 한 마리 남겨 둔다
-  world.game.spawnLeft = 1e9;
   return { world, zb };
 }
+const DOORS = [{ x: -3.6, z: -17.3 }, { x: 0, z: -17.3 }, { x: 3.6, z: -17.3 }]; // 사격장 표적 너머(예전 출입구 자리)에서 출발시켜 본다
 
-test('"웨이브 시작"을 누르기 전에는 좀비가 없고 사수는 다치지 않는다 (완료 기준)', () => {
+test('임무를 시작하기 전(연습)에는 좀비가 없고 사수는 다치지 않는다 (완료 기준)', () => {
   const world = newWorld();
   const log = run(world, 30, { fire: true });
   assert.equal(world.game.mode, 'practice');
@@ -58,25 +56,6 @@ test('"웨이브 시작"을 누르기 전에는 좀비가 없고 사수는 다�
   world.events.clear();
   explode(world, world.player.x, 0.1, world.player.z, 'grenade');
   assert.equal(world.player.hp, P.maxHp);
-});
-
-test('누르면 출입구에서 0.6초마다 한 마리씩 나와 사수 쪽으로 온다 (완료 기준)', () => {
-  const world = newWorld();
-  const log = run(world, 6, { startWaves: true });
-  assert.equal(world.game.mode, 'wave');
-  assert.equal(world.game.wave, 1);
-  const spawns = log.filter((e) => e.type === 'zombieSpawn');
-  assert.equal(spawns.length, 8, '1웨이브는 8마리');
-  assert.ok(spawns.every((e) => e.material === 'walker'));
-  for (let i = 1; i < spawns.length; i++) assert.equal(spawns[i].step - spawns[i - 1].step, 36, '0.6초(36스텝) 간격');
-  const doors = CONFIG.waves.doors;
-  assert.ok(spawns.every((e) => doors.some((d) => d.x === e.x && d.z === e.z)), '출입구 3곳에서만 나온다');
-  assert.ok(new Set(spawns.map((e) => e.x)).size >= 2, '여러 출입구를 쓴다');
-  // 사수(0,0) 쪽으로 다가온다.
-  const d0 = living(world).map((q) => Math.hypot(q.x, q.z));
-  run(world, 2);
-  const d1 = living(world).map((q) => Math.hypot(q.x, q.z));
-  assert.ok(d1.every((d, i) => d < d0[i] - 1), '2초 뒤 모두 더 가까워졌다');
 });
 
 test('걷는 속도는 종류별로 표와 같다', () => {
@@ -198,7 +177,7 @@ test('좀비는 벽·표적을 뚫지 않고 돌아서 사수에게 온다 (완�
 });
 
 test('어디서 나오든 표적 사이를 지나 사격선의 사수에게 닿는다(끼어서 멈추지 않는다)', () => {
-  for (const door of CONFIG.waves.doors) {
+  for (const door of DOORS) {
     for (const px of [-4.5, -1.6, 0, 1.6, 3.2]) {
       const { world, zb } = lone('walker', door.x, door.z, false);
       world.player.x = px; world.player.z = 1;
@@ -213,7 +192,7 @@ test('어디서 나오든 표적 사이를 지나 사격선의 사수에게 닿�
 });
 
 test('덩치 좀비도 표적 사이를 지나온다', () => {
-  for (const door of CONFIG.waves.doors) {
+  for (const door of DOORS) {
     const { world, zb } = lone('brute', door.x, door.z, false);
     world.player.x = 0; world.player.z = 1;
     let reached = false;
@@ -227,7 +206,8 @@ test('덩치 좀비도 표적 사이를 지나온다', () => {
 
 test('좀비끼리 겹치지 않는다 (완료 기준)', () => {
   const world = waveWorld(5, true);
-  run(world, 12); // 1웨이브 8마리가 사수 주위로 몰려든다
+  for (let i = 0; i < 8; i++) spawnZombie(world, 'walker', DOORS[i % 3].x + (i % 2) * 0.8, DOORS[i % 3].z + Math.floor(i / 3) * 0.9);
+  run(world, 14); // 8마리가 사수 주위로 몰려든다
   const zs = living(world);
   assert.equal(zs.length, 8);
   for (let i = 0; i < zs.length; i++) {
@@ -269,7 +249,7 @@ test('폭발 반경 안의 좀비는 거리에 따라 다치고 바깥으로 밀
   assert.equal(c.zb.hp, 60 - blastDamage(100, 3, 1.4));
 });
 
-test('웨이브 중에는 자기 폭발에도 다친다(표적이 받는 피해의 절반)', () => {
+test('임무 중에는 자기 폭발에도 다친다(표적이 받는 피해의 절반)', () => {
   const { world } = lone('walker', 0, -15);
   world.events.clear();
   explode(world, 1.75, 0.1, 0, 'grenade'); // 사수에서 1.75m → 표적이라면 60
@@ -325,79 +305,26 @@ test('체력이 0이 되면 패배하고, 조작이 멈춘다. "다시 하기"�
 test('"다시 하기"는 결과 화면에서만 듣는다', () => {
   const world = waveWorld();
   run(world, 3, { restart: true });
-  assert.equal(world.game.mode, 'wave', '웨이브 중에는 무시');
-});
-
-test('웨이브마다 표의 수만큼 나오고, 다 잡으면 5초 뒤 다음 웨이브. 5웨이브를 넘기면 승리 (완료 기준)', () => {
-  const world = newWorld(8);
-  for (const s of world.targets.solids) if (s.kind !== 'wall') s.active = false;
-  const log = [];
-  stepWorld(world, { ...createInput(), startWaves: true }, STEP);
-  for (let k = 0; k < world.events.count; k++) log.push({ step: Math.round(world.time / STEP), type: world.events.items[k].type, index: world.events.items[k].index, material: world.events.items[k].material });
-  const perWave = [];
-  let guard = 0;
-  while (world.game.mode === 'wave' && guard++ < 60 * 400) {
-    stepWorld(world, createInput(), STEP);
-    for (let k = 0; k < world.events.count; k++) {
-      const e = world.events.items[k];
-      log.push({ step: Math.round(world.time / STEP), type: e.type, index: e.index, material: e.material });
-    }
-    // 나오는 족족 잡는다(사수는 다치지 않게).
-    world.player.hp = P.maxHp;
-    for (const q of living(world)) damageZombie(world, q, 9999, 0, 1, 0, false, q.x, 1, q.z);
-    for (let k = 0; k < world.events.count; k++) {
-      const e = world.events.items[k];
-      if (e.type === 'zombieDie') log.push({ step: Math.round(world.time / STEP), type: 'zombieDie', material: e.material });
-    }
-  }
-  assert.equal(world.game.mode, 'won');
-  const starts = log.filter((e) => e.type === 'waveStart');
-  const clears = log.filter((e) => e.type === 'waveClear');
-  assert.deepEqual(starts.map((e) => e.index), [1, 2, 3, 4, 5]);
-  assert.equal(clears.length, 5);
-  for (let w = 1; w <= 5; w++) {
-    const from = starts[w - 1].step;
-    const to = w < 5 ? starts[w].step : Infinity;
-    const sp = log.filter((e) => e.type === 'zombieSpawn' && e.step >= from && e.step < to);
-    const count = (t) => sp.filter((e) => e.material === t).length;
-    perWave.push([count('walker'), count('runner'), count('brute')]);
-  }
-  assert.deepEqual(perWave, [[8, 0, 0], [10, 4, 0], [12, 6, 1], [14, 10, 2], [16, 12, 4]]);
-  for (let w = 1; w < 5; w++) {
-    const gap = starts[w].step - clears[w - 1].step;
-    assert.ok(Math.abs(gap - 300) <= 1, `${w}웨이브를 다 잡고 5초 뒤 다음 웨이브: ${(gap / 60).toFixed(2)}초`);
-  }
-  assert.ok(log.some((e) => e.type === 'gameWon'));
-  assert.equal(world.zombies.spawned, 99);
-});
-
-test('남은 좀비 수 = 아직 안 나온 것 + 살아 있는 것', () => {
-  const world = waveWorld(2, true);
-  assert.equal(zombiesLeft(world), 8);
-  run(world, 2);
-  assert.equal(zombiesLeft(world), 8);
-  const q = living(world)[0];
-  damageZombie(world, q, 9999, 0, 1, 0, false, q.x, 1, q.z);
-  assert.equal(zombiesLeft(world), 7);
+  assert.equal(world.game.mode, 'mission', '임무 중에는 무시');
 });
 
 test('동시에 살아 있는 좀비는 40마리를 넘지 않는다 (완료 기준)', () => {
   const world = waveWorld(4, true);
-  // 상한을 시험하려고 아주 긴 웨이브를 넣는다(아무도 잡지 않는다).
-  world.game.queue = Array.from({ length: 200 }, () => 'walker');
-  let most = 0;
-  for (let i = 0; i < 60 * 60; i++) {
+  let made = 0;
+  for (let i = 0; i < 60; i++) if (spawnZombie(world, 'walker', -4 + (i % 9), -16 + Math.floor(i / 9) * 0.9)) made += 1;
+  assert.equal(made, 40, '빈 칸이 없으면 더 나오지 않는다');
+  for (let i = 0; i < 60 * 5; i++) {
     world.player.hp = P.maxHp;
     stepWorld(world, createInput(), STEP);
-    most = Math.max(most, world.zombies.alive);
     assert.ok(world.zombies.list.filter((q) => q.live).length <= 40);
   }
-  assert.equal(most, 40);
+  assert.equal(world.zombies.alive, 40);
 });
 
 test('같은 씨앗값이면 한 판이 똑같이 흘러간다', () => {
   const play = () => {
     const world = waveWorld(21);
+    for (const d of DOORS) spawnZombie(world, 'walker', d.x, d.z);
     const log = run(world, 20, { fire: true, moveX: 0.2 });
     return log.map((e) => `${e.step}:${e.type}:${e.material}:${e.hp}`).join('|');
   };

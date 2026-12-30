@@ -1,5 +1,5 @@
 // 맵(3-C): 맵마다 다른 것(크기, 놓이는 것, 좀비가 나오는 자리, 사수 시작 위치)을 수치 묶음에 바꿔 끼운다.
-// 규칙 코드는 config.arena·targets·canister·waves만 보면 되므로, 맵이 달라도 같은 규칙이 그대로 돈다.
+// 규칙 코드는 config.arena·targets·canister·mission만 보면 되므로, 맵이 달라도 같은 규칙이 그대로 돈다.
 
 // base(CONFIG)에서 id 맵용 수치 묶음을 만든다. 사격장('range')은 base 그대로다.
 export function configForMap(base, id) {
@@ -24,6 +24,7 @@ export function configForMap(base, id) {
     player: { ...base.player, startX: M.start.x, startZ: M.start.z },
     targets: { ...base.targets, zones: [], destructible: !!M.destructible, layout: { crates: M.crates, boards: [], barriers: M.barriers, blocks } },
     canister: { ...base.canister, positions: M.canisters },
-    waves: { ...base.waves, doors: M.doors },
+    zombie: { ...base.zombie, pathCell: M.pathCell || base.zombie.pathCell },
+    mission: M.mission || null, // 4단계: 잠입 임무(탈출 지점·좀비 배치). 없는 맵에서는 임무를 시작해도 좀비가 없다
   };
 }

@@ -137,8 +137,9 @@ async function runHero({ browser, url, openGame, aimStick, criterion, check, nea
     C(2, '폰 세로 화면에서 주인공이 지금 도형보다 나아 보이고, 걷는 동작이 어색하지 않다');
     await g.shot('phone-hero-a-idle.png');
     const t0 = await g.page.evaluate(() => window.__t.h());
-    await g.touch('touchStart', [{ x: g.L.x, y: g.L.y, id: 1 }, { x: g.R.x, y: g.R.y, id: 2 }]);
-    await g.touch('touchMove', [{ x: g.L.x + 40, y: g.L.y - 40, id: 1 }, { x: g.R.x, y: g.R.y - 56, id: 2 }]);
+    const fb = await g.page.evaluate(() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }); // 사격은 발사 단추(4단계)
+    await g.touch('touchStart', [{ x: g.L.x, y: g.L.y, id: 1 }, { x: fb.x, y: fb.y, id: 2 }]);
+    await g.touch('touchMove', [{ x: g.L.x + 40, y: g.L.y - 40, id: 1 }, { x: fb.x, y: fb.y - 56, id: 2 }]);
     await g.run(24);
     await g.shot('phone-hero-b-walk-fire.png');
     await g.run(36);

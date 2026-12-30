@@ -6,7 +6,7 @@ import { createWorld, createInput as createSimInput, stepWorld, aimLine } from '
 import { resetWorld } from './sim/game.js';
 import { configForMap } from './sim/maps.js';
 import { createRenderer, buildScene, disposeScene } from './render/scene.js';
-import { FollowCamera } from './render/camera.js';
+import { FollowCamera, ScopeCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
 import { createTargetsView } from './render/targets.js';
 import { createEffects } from './render/effects.js';
@@ -35,13 +35,15 @@ const settings = { tracer: true, laser: true, shake: true, post: new URLSearchPa
 const input = createInput(CONFIG, {
   touch: $('touch'),
   zoneMove: $('zone-move'),
-  zoneAim: $('zone-aim'),
   stickMove: $('stick-move'),
-  stickAim: $('stick-aim'),
   reload: $('btn-reload'),
   grenade: $('btn-grenade'),
   weapon: $('btn-weapon'),
-  wave: $('btn-wave'),
+  takedown: $('btn-takedown'),
+  fire: $('btn-fire'),
+  scope: $('scope'),
+  scopeBtn: $('btn-scope'),
+  zoomBtn: $('btn-zoom'),
   restart: $('btn-restart'),
 });
 const simInput = createSimInput();
@@ -50,6 +52,8 @@ const ui = createUi(CONFIG, {
   weaponName: $('weapon-name'),
   weaponMods: $('weapon-mods'),
   weaponBtnName: $('btn-weapon-name'),
+  weaponImg: $('weapon-img'),
+  weaponBtnImg: $('btn-weapon-img'),
   wheel: $('wheel'),
   wheelSlots: document.querySelectorAll('#wheel .slot'),
   wheelCount: $('wheel-count'),
@@ -68,8 +72,17 @@ const ui = createUi(CONFIG, {
   healthBar: $('health-bar'),
   healthNum: $('health-num'),
   hurt: $('hurt'),
-  waveBtn: $('btn-wave'),
-  waveStatus: $('wave-status'),
+  missionBar: $('mission-bar'),
+  missionStatus: $('mission-status'),
+  exposeBar: $('expose-bar'),
+  exitArrow: $('exit-arrow'),
+  exitDist: $('exit-dist'),
+  minimap: $('minimap'),
+  takedown: $('btn-takedown'),
+  resultStats: $('result-stats'),
+  scopeBtn: $('btn-scope'),
+  zoomBtn: $('btn-zoom'),
+  zoomText: $('zoom-text'),
   result: $('result'),
   resultTitle: $('result-title'),
   resultSub: $('result-sub'),
@@ -78,6 +91,8 @@ const ui = createUi(CONFIG, {
   toggles: document.querySelectorAll('#settings .toggle'),
 }, settings);
 const cross = { x: 0, z: 0, dist: 1, screenX: 0, screenY: 0, useScreen: false };
+// 4단계 13번: 1인칭 저격 모드의 카메라(맵이 바뀌어도 그대로 쓴다)
+const scopeCam = new ScopeCamera(CONFIG);
 
 // 3-E(시험): 주인공 3D 모델. 주소에 ?hero=0 을 붙이면 도형 사수로 연다(완료 기준 점검은 도형 사수 기준으로 돈다).
 const useHero = new URLSearchParams(window.location.search).get('hero') !== '0';
@@ -91,6 +106,7 @@ function resize() {
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   post.resize();
+  scopeCam.resize(w, h);
   if (S) S.followCam.resize(w, h);
 }
 window.addEventListener('resize', resize);
@@ -118,6 +134,7 @@ function buildSession(mapId) {
     explosions: createExplosionsView(config, scene, world),
     zombiesView: createZombiesView(config, scene, world),
   };
+  S.zombiesView.setCamera(followCam.camera);
   post.setLook({ ...CONFIG.post, ...(CONFIG.maps[mapId].post || {}) });
   resize();
 }
@@ -136,6 +153,9 @@ function handleEvents() {
       case 'shot': {
         // 산탄총은 알마다 사건이 온다: 궤적·명중 효과는 알마다, 흔들림·밀림은 첫 알에만(무기별 세기).
         const st = world.weapon.cfg;
+        // 실사 총 모델은 총구가 조금 더 앞에 있다: 화염·궤적의 시작점을 거기에 맞춘다(조준경 화면에서는 눈앞에서 나가므로 그대로).
+        const ahead = world.player.scoped ? 0 : shooter.muzzleAhead(world.weapon.id);
+        if (ahead) { e.ox += aimX * ahead; e.oz += aimZ * ahead; }
         effects.onShot(e, aimX, aimZ, settings, st);
         if (e.hit) {
           // 3-D(거리): 건물·끝 벽은 맞은 자리가 파이고 조각이 떨어진다. 창문은 깨져 어두워진다.
@@ -204,6 +224,18 @@ function handleEvents() {
         explosions.reset();
         zombiesView.reset();
         targetsView.resetDecor();
+        // 임무 중이었으면 처음 배치로 임무를 다시 시작한다.
+        if (missionWanted && !menuOpen) input.requestMission();
+        break;
+      // 4단계: 잠입
+      case 'noise':
+        zombiesView.addNoise(e.x, e.z, e.radius);
+        break;
+      case 'zombieAlert':
+        followCam.addShake(0.25);
+        break;
+      case 'takedownFail':
+        ui.toast('덩치는 한 번에 제거되지 않습니다');
         break;
       case 'explosion': {
         // 폭풍: 바닥에 있던 파편·탄피가 먼저 밀려나고, 그 뒤에 새 흙덩이가 튄다.
@@ -222,49 +254,46 @@ function handleEvents() {
 }
 
 // ── 시작 화면(메인): 떠 있는 동안 게임은 멈춰 있다 ─────────────────────
-// 주소에 ?start=practice 또는 ?start=wave 를 붙이면 시작 화면을 건너뛰고, ?map=street 를 붙이면 거리로 연다(점검 스크립트용).
+// "연습"은 사격장, "잠입 임무"는 거리에서 한다(맵은 모드가 정한다).
+// 주소에 ?start=practice 또는 ?start=mission 을 붙이면 시작 화면을 건너뛴다.
+// ?map=street·crossing 을 붙이면 그 맵으로 연다(점검 스크립트용: 좀비 없는 거리, 점검용 작은 교차로).
 let menuOpen = false;
-const mapButtons = document.querySelectorAll('#menu .map');
-function paintMapButtons() {
-  for (const b of mapButtons) {
-    const on = b.dataset.map === S.mapId;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-pressed', String(on));
-  }
-}
+let missionWanted = false; // 잠입 임무로 들어왔는가("다시 하기"를 누르면 임무를 다시 시작한다)
 // 맵을 고른다: 다른 맵이면 한 판을 통째로 새로 만든다(처음 상태로 시작).
 function selectMap(mapId) {
-  if (!CONFIG.maps[mapId]) return;
+  if (!CONFIG.maps[mapId] || mapId === 'order') return;
   if (mapId !== S.mapId) buildSession(mapId);
   input.flush();
-  paintMapButtons();
 }
 function openMenu() {
   // 하던 판을 정리하고(처음 상태) 시작 화면을 띄운다.
+  menuOpen = true;
+  missionWanted = false;
   S.world.events.clear();
   resetWorld(S.world);
   handleEvents();
   input.flush();
-  menuOpen = true;
   document.body.classList.add('menu-open');
 }
-function startGame(mode) {
+// mode: 'practice'(연습) | 'mission'(잠입 임무). mapId를 주면 그 맵에서 한다(점검용).
+function startGame(mode, mapId) {
+  selectMap(mapId || (mode === 'mission' ? 'street' : 'range'));
   input.flush();
   menuOpen = false;
+  missionWanted = mode === 'mission';
   document.body.classList.remove('menu-open');
-  if (mode === 'wave') input.requestWave();
+  if (missionWanted) input.requestMission();
 }
-for (const b of mapButtons) b.addEventListener('click', () => selectMap(b.dataset.map));
 $('btn-play-practice').addEventListener('click', () => startGame('practice'));
-$('btn-play-wave').addEventListener('click', () => startGame('wave'));
+$('btn-play-mission').addEventListener('click', () => startGame('mission'));
 $('btn-menu').addEventListener('click', openMenu);
 $('btn-result-menu').addEventListener('click', openMenu);
 
 const params = new URLSearchParams(window.location.search);
-buildSession(CONFIG.maps[params.get('map')] ? params.get('map') : 'range');
-paintMapButtons();
+const mapParam = CONFIG.maps[params.get('map')] && params.get('map') !== 'order' ? params.get('map') : null;
 const startParam = params.get('start');
-if (startParam === 'practice' || startParam === 'wave') startGame(startParam);
+buildSession(mapParam || (startParam === 'mission' ? 'street' : 'range'));
+if (startParam === 'practice' || startParam === 'mission') startGame(startParam, mapParam || undefined);
 else openMenu();
 
 const laserEnd = { x: 0, z: 0, dist: 0, hit: false };
@@ -315,9 +344,15 @@ function frame(now) {
   impacts.frame();
   explosions.frame(simInput.grenadeAiming, simInput.grenadeX, simInput.grenadeZ, px, pz, player.aim);
   zombiesView.frame(a);
-  stage.frame(px, pz, aimX, aimZ, followCam.dist); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
+  // 조준경(1인칭 저격 모드): 사수의 눈높이에서 시선 방향을 본다. 사수 모델은 감춘다.
+  const scoped = player.scoped;
+  if (scoped) scopeCam.update(px, pz, input.scope.yaw, input.scope.pitch, input.scope.zoom);
+  const view = scoped ? scopeCam : followCam;
+  shooter.group.visible = !scoped;
+  zombiesView.setCamera(view.camera);
+  stage.frame(px, pz, aimX, aimZ, scoped ? 34 : followCam.dist, dt); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
-  damageNumbers.frame(dt, followCam);
+  damageNumbers.frame(dt, view);
 
   // 조준점 위치: PC는 마우스가 가리키는 곳, 폰은 조준선이 닿는 곳
   if (input.mode === 'mouse' && input.mouse.seen) {
@@ -333,9 +368,11 @@ function frame(now) {
     cross.dist = laserEnd.dist + CONFIG.player.muzzleForward;
     cross.useScreen = false;
   }
-  ui.frame(dt, world, followCam, cross, input.wheel);
+  ui.frame(dt, world, view, cross, input.wheel, input.scope);
   renderer.info.reset();
-  if (settings.post) post.render(S.scene, followCam.camera);
+  // 조준경 화면에서는 미니어처 흐림 필터를 쓰지 않는다(멀리 있는 것이 또렷해야 한다).
+  if (scoped) renderer.render(S.scene, scopeCam.camera);
+  else if (settings.post) post.render(S.scene, followCam.camera);
   else renderer.render(S.scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
@@ -349,6 +386,7 @@ window.__range = {
   get world() { return S.world; },
   get scene() { return S.scene; },
   get followCam() { return S.followCam; },
+  scopeCam,
   get shooter() { return S.shooter; },
   get targetsView() { return S.targetsView; },
   get effects() { return S.effects; },
@@ -356,5 +394,6 @@ window.__range = {
   get explosions() { return S.explosions; },
   get zombiesView() { return S.zombiesView; },
   get menuOpen() { return menuOpen; },
+  get missionWanted() { return missionWanted; },
   openMenu, startGame, selectMap,
 };

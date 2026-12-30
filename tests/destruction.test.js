@@ -5,12 +5,12 @@ import { CONFIG } from '../js/config.js';
 import { configForMap } from '../js/sim/maps.js';
 import { createWorld, createInput, stepWorld } from '../js/sim/world.js';
 import { blastDamage, explode } from '../js/sim/explosions.js';
-import { startWaves, resetWorld } from '../js/sim/game.js';
+import { startMission, resetWorld } from '../js/sim/game.js';
 import { spawnZombie } from '../js/sim/zombies.js';
 import { createRng } from '../js/sim/rng.js';
 
 const STEP = CONFIG.sim.step;
-const NEON = configForMap(CONFIG, 'street');
+const NEON = configForMap(CONFIG, 'crossing');
 const C = CONFIG.destruction.car;
 const B = CONFIG.destruction.barrier;
 
@@ -114,7 +114,7 @@ test('차: 내구도 200을 다 깎으면 폭발하고(20발째), 잔해는 계�
 
 test('차 폭발: 주변 상자·좀비가 거리에 따라 다치고, 웨이브 중에는 사수도 다친다', () => {
   const world = createWorld(NEON, createRng(1));
-  startWaves(world);
+  startMission(world);
   world.game.queue = [];
   const car = cars(world)[0]; // (-2.9, -9)
   put(world, 0, -9); // 2.9m
@@ -209,7 +209,7 @@ test('방벽: 폭발에도 닳고, 부서지면 좀비가 그 길로 곧장 온�
   // 방벽이 서 있을 때: 정면에서 오는 좀비는 방벽을 돌아서 온다(x가 벌어진다)
   const walk = (broken) => {
     const w = createWorld(NEON, createRng(1));
-    startWaves(w);
+    startMission(w);
     w.game.queue = [];
     if (broken) { const b = w.targets.barriers[0]; b.alive = false; b.solid.active = false; }
     const zb = spawnZombie(w, 'walker', 0, -8);

@@ -42,7 +42,8 @@ const tmpNormal = { nx: 0, nz: 0 };
 
 // solids 중 가장 먼저 닿는 것을 찾는다. active=false인 것은 건너뛴다.
 // out = { hit, t, solid, nx, nz }. 못 맞히면 hit=false, t=maxT.
-export function castRay(solids, ox, oz, dx, dz, maxT, out) {
+// minHeight를 주면 그보다 낮은 것은 건너뛴다(조준경 사격: 눈높이로 날아가 낮은 엄폐물 위를 지나간다).
+export function castRay(solids, ox, oz, dx, dz, maxT, out, minHeight = 0) {
   out.hit = false;
   out.t = maxT;
   out.solid = null;
@@ -50,7 +51,7 @@ export function castRay(solids, ox, oz, dx, dz, maxT, out) {
   out.nz = 0;
   for (let i = 0; i < solids.length; i++) {
     const s = solids[i];
-    if (!s.active) continue;
+    if (!s.active || s.height < minHeight) continue;
     const t = rayBox(ox, oz, dx, dz, s, out.t, tmpNormal);
     if (t >= 0 && t < out.t) {
       out.hit = true;

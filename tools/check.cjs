@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium, devices } = require('playwright');
 const { runStage2 } = require('./check-stage2.cjs');
-const { runStage3 } = require('./check-stage3.cjs');
+const { runStage4 } = require('./check-stage4.cjs');
 const { runStage3b } = require('./check-stage3b.cjs');
 const { runStage3c } = require('./check-stage3c.cjs');
 const { runStage3d } = require('./check-stage3d.cjs');
@@ -277,8 +277,15 @@ async function openGame(browser, url, kind, scale = 1, query = '?start=practice'
 async function aimStick(g, dx, dz, amount, extra = []) {
   const len = Math.hypot(dx, dz) || 1;
   const r = 56 * amount;
-  await g.touch('touchStart', [...extra, { x: g.R.x, y: g.R.y, id: 2 }]);
-  await g.touch('touchMove', [...extra, { x: g.R.x + (dx / len) * r, y: g.R.y + (dz / len) * r, id: 2 }]);
+  // 4단계부터 오른쪽 스틱은 조준만 한다. "끝까지 민다(= 쏜다)"는 발사 단추를 누른 채 그 방향으로 끄는 것으로 바꿔 보낸다.
+  if (amount >= 0.9) {
+    const f = await g.page.evaluate(() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+    await g.touch('touchStart', [...extra, { x: f.x, y: f.y, id: 2 }]);
+    await g.touch('touchMove', [...extra, { x: f.x + (dx / len) * r, y: f.y + (dz / len) * r, id: 2 }]);
+    return;
+  }
+  // 조준만 하는 조작(오른쪽 스틱)은 없어졌다(4단계 13번): 발사 단추를 누른 채 끌 때 조준된다. 여기서는 아무것도 하지 않는다.
+  if (extra.length) await g.touch('touchStart', extra);
 }
 
 // ── 점검 본문 ──────────────────────────────────────────────────
@@ -322,19 +329,27 @@ async function main() {
     check(s4.px === s3.px && s4.pz === s3.pz, '손을 떼면 멈춘다');
     check(s4.ammo === 30, '이동만 했을 때는 탄이 나가지 않는다', `탄수 ${s4.ammo}`);
 
-    // 오른쪽 스틱: 반만 밀면 조준만
-    await aimStick(g, 1, 0, 0.5);
-    await g.run(12);
-    let s5 = await g.state();
-    check(near(s5.aim, 0, 0.02), '오른쪽 스틱을 오른쪽으로 반만 밀면 그쪽을 조준한다', `조준각 ${(s5.aim * 180 / Math.PI).toFixed(1)}도`);
-    check(s5.ammo === 30, '반만 밀었을 때는 사격하지 않는다', `탄수 ${s5.ammo}`);
-    // 왼쪽 위 대각선으로 끝까지 → 조준 + 사격
-    await g.touch('touchMove', [{ x: g.R.x - 40, y: g.R.y - 40, id: 2 }]);
-    await g.run(30);
+    // 오른쪽 조준 스틱은 없다(4단계 13번): 예전 스틱 자리(오른쪽 아래)에는 "발사" 단추가 있다.
+    const noStick = await page.evaluate(() => ({ stick: !!document.getElementById('stick-aim') || !!document.getElementById('zone-aim'), fire: (() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; })(), vw: window.innerWidth, vh: window.innerHeight }));
+    check(!noStick.stick && noStick.fire.x > noStick.vw * 0.6 && noStick.fire.y > noStick.vh * 0.65 && noStick.fire.w >= 80, '오른쪽 조준 스틱이 없고, 오른쪽 아래에 "발사" 단추가 있다', `발사 단추 (${Math.round(noStick.fire.x)}, ${Math.round(noStick.fire.y)}), 크기 ${Math.round(noStick.fire.w)}`);
     let s6 = await g.state();
-    check(near(s6.aim, -Math.PI * 0.75, 0.03), '스틱 방향(왼쪽 위)으로 조준이 따라간다', `조준각 ${(s6.aim * 180 / Math.PI).toFixed(1)}도`);
-    check(s6.ammo === 25, '끝까지 밀면 사격한다(0.5초에 5발)', `탄수 30 → ${s6.ammo}`);
+    // "발사" 단추를 누른 채 왼쪽 위로 끈다 → 그 방향으로 조준하며 연사, 떼면 멈춘다
+    await aimStick(g, -1, -1, 1);
+    await g.run(30);
+    s6 = await g.state();
+    check(near(s6.aim, -Math.PI * 0.75, 0.03) && s6.ammo === 25, '"발사" 단추를 누른 채 끌면 그 방향으로 조준하며 연사한다(0.5초에 5발)', `조준각 ${(s6.aim * 180 / Math.PI).toFixed(1)}도, 탄수 30 → ${s6.ammo}`);
     await g.touch('touchEnd', []);
+    await g.run(30);
+    const s6b = await g.state();
+    check(s6b.ammo === 25, '단추에서 손을 떼면 사격이 멈춘다', `탄수 ${s6b.ammo}`);
+    // 끌지 않고 누르고만 있어도 지금 보는 방향으로 연사된다
+    const fb = await g.page.evaluate(() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+    await g.touch('touchStart', [{ x: fb.x, y: fb.y, id: 2 }]);
+    await g.run(30);
+    const s6c = await g.state();
+    check(s6c.ammo === 20 && near(s6c.aim, s6b.aim, 1e-6), '"발사" 단추를 누르고만 있어도 보는 방향 그대로 연사된다', `탄수 25 → ${s6c.ammo}`);
+    await g.touch('touchEnd', []);
+    await g.page.evaluate(() => { window.__range.world.weapon.ammo = 25; }); // 뒤의 확인들이 쓰는 탄수로 맞춘다
     await g.run(20);
     let s7 = await g.state();
     check(s7.ammo === s6.ammo, '오른쪽 스틱을 놓으면 사격이 멈춘다');
@@ -964,13 +979,13 @@ async function main() {
     }
   }
 
-  // ════ 3단계 ════
+  // ════ 4단계: 잠입 임무(결과 표에서는 예전 3-A 자리인 "3단계" 칸) ════
   if (ONLY === '' || ONLY === '3') {
     try {
-      await runStage3({ browser, url, openGame, aimStick, criterion, check, near, lum, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
+      await runStage4({ browser, url, openGame, aimStick, criterion, check, near, lum, perf, allLogs, addReadback: (n) => { readbackNotes += n; } });
     } catch (e) {
       criterion(0, '점검 스크립트가 중간에 멈춘 구간(아래 구간의 뒤쪽 확인은 하지 못함)', 3);
-      check(false, '3단계 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+      check(false, '4단계(잠입) 점검', String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
     }
   }
 
@@ -1038,7 +1053,10 @@ async function main() {
       const cdp = await ctx.newCDPSession(page);
       const vp = page.viewportSize();
       const t = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
-      const Lx = 92, Ly = vp.height - 150, Rx = vp.width - 92, Ry = vp.height - 150;
+      const Lx = 92, Ly = vp.height - 150;
+      // 사격은 "발사" 단추를 누른 채 끌어서 한다(4단계).
+      const fbtn = await page.evaluate(() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+      const Rx = fbtn.x, Ry = fbtn.y;
       await t('touchStart', [{ x: Lx, y: Ly, id: 1 }, { x: Rx, y: Ry, id: 2 }]);
       await t('touchMove', [{ x: Lx - 30, y: Ly - 40, id: 1 }, { x: Rx - 15, y: Ry - 56, id: 2 }]);
       await page.waitForTimeout(4500);
@@ -1076,38 +1094,25 @@ async function main() {
       await t('touchMove', [{ x: Rx, y: Ry - 56, id: 2 }]);
       await page.waitForTimeout(4000);
       await t('touchEnd', []);
-      // 3-A: 웨이브를 시작해 좀비가 나오고 다가오는 동안 쏜다.
-      // (앞에서 걸어 올라가 출입구 코앞에 서 있으면 금방 쓰러지므로, 사수를 사격선으로 되돌리고 시작한다.)
-      await page.evaluate(() => { const w = window.__range.world; w.player.x = 0; w.player.z = 0; });
-      await page.tap('#btn-wave');
-      await t('touchStart', [{ x: Rx, y: Ry, id: 2 }]);
-      await t('touchMove', [{ x: Rx, y: Ry - 56, id: 2 }]);
-      await page.waitForTimeout(8000);
-      await t('touchEnd', []);
-      // 시작 화면으로 돌아갔다가 "웨이브 도전"으로 다시 들어간다(가기 전에 그때까지의 기록을 떠 둔다).
-      liveInfo.phoneBefore = await page.evaluate(() => { const r = window.__range; return { shots: r.world.stats.shots, explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown, zombies: r.world.zombies.spawned }; });
-      const backBtn = await page.evaluate(() => (getComputedStyle(document.getElementById('result')).display !== 'none' ? '#btn-result-menu' : '#btn-menu'));
-      liveInfo.phoneBack = backBtn; // 그사이 좀비에게 쓰러졌으면 결과 화면의 "메인으로"를 누른다
-      await page.tap(backBtn, { timeout: 5000 }).catch(() => page.tap(backBtn === '#btn-menu' ? '#btn-result-menu' : '#btn-menu', { timeout: 5000 }));
+      // 시작 화면으로 돌아갔다가 "잠입 임무"로 들어간다(가기 전에 그때까지의 사격장 기록을 떠 둔다).
+      liveInfo.phoneBefore = await page.evaluate(() => { const r = window.__range; return { shots: r.world.stats.shots, explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown }; });
+      await page.tap('#btn-menu', { timeout: 5000 });
       await page.waitForTimeout(600);
-      await page.tap('#btn-play-wave');
+      await page.tap('#btn-play-mission');
+      await page.waitForFunction(() => window.__range.mapId === 'street' && window.__range.stage.surfaces.ready, null, { timeout: 60000 });
       await page.waitForTimeout(2500);
-      liveInfo.phoneWave = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen }));
-      // 3-F: 메인 → "거리" → "연습"으로 들어가 쏘고 수류탄을 던진 뒤, 웨이브도 시작해 본다.
-      await page.tap('#btn-menu', { timeout: 5000 }).catch(() => page.tap('#btn-result-menu', { timeout: 5000 }));
-      await page.waitForTimeout(600);
-      await page.tap('.map[data-map=street]');
+      liveInfo.phoneMission = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen, weapon: window.__range.world.weapon.id }));
+      // 4단계: 걸어 올라가며 소음 권총을 쏘고, 수류탄을 던져 터뜨린다(좀비들이 듣고 몰려온다).
+      await t('touchStart', [{ x: Lx, y: Ly, id: 1 }]);
+      await t('touchMove', [{ x: Lx, y: Ly - 50, id: 1 }]);
       await page.waitForTimeout(1500);
-      await page.tap('#btn-play-practice');
-      await t('touchStart', [{ x: Rx, y: Ry, id: 2 }]);
-      await t('touchMove', [{ x: Rx + 40, y: Ry - 40, id: 2 }]);
-      await page.waitForTimeout(3500);
+      await t('touchStart', [{ x: Lx, y: Ly - 50, id: 1 }, { x: Rx, y: Ry, id: 2 }]);
+      await t('touchMove', [{ x: Lx, y: Ly - 50, id: 1 }, { x: Rx, y: Ry - 50, id: 2 }]);
+      await page.waitForTimeout(2500);
       await t('touchEnd', []);
       await page.tap('#btn-grenade');
-      await page.waitForTimeout(3500);
-      await page.tap('#btn-wave');
-      await page.waitForTimeout(5000);
-      liveInfo.phoneStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode }; });
+      await page.waitForTimeout(4500);
+      liveInfo.phoneStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode, noticed: r.world.stealth.suspects + r.world.stealth.alerts }; });
     } else {
       await page.mouse.move(400, 150);
       await page.keyboard.down('KeyW');
@@ -1159,39 +1164,27 @@ async function main() {
       await page.mouse.up();
       await page.mouse.wheel(0, 100);
       await page.waitForTimeout(1000);
-      // 3-A: 웨이브를 시작해 좀비가 나오고 다가오는 동안 쏜다.
-      await page.evaluate(() => { const w = window.__range.world; w.player.x = 0; w.player.z = 0; });
-      await page.click('#btn-wave');
-      await page.mouse.move(640, 200);
-      await page.mouse.down();
-      await page.waitForTimeout(8000);
-      await page.mouse.up();
-      // 시작 화면으로 돌아갔다가 "웨이브 도전"으로 다시 들어간다(가기 전에 그때까지의 기록을 떠 둔다).
-      liveInfo.desktopBefore = await page.evaluate(() => { const r = window.__range; return { shots: r.world.stats.shots, explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown, zombies: r.world.zombies.spawned }; });
-      const backBtn = await page.evaluate(() => (getComputedStyle(document.getElementById('result')).display !== 'none' ? '#btn-result-menu' : '#btn-menu'));
-      liveInfo.desktopBack = backBtn;
-      await page.click(backBtn, { timeout: 5000 }).catch(() => page.click(backBtn === '#btn-menu' ? '#btn-result-menu' : '#btn-menu', { timeout: 5000 }));
+      // 시작 화면으로 돌아갔다가 "잠입 임무"로 들어간다(가기 전에 그때까지의 사격장 기록을 떠 둔다).
+      liveInfo.desktopBefore = await page.evaluate(() => { const r = window.__range; return { shots: r.world.stats.shots, explosions: r.world.stats.explosions, thrown: r.world.grenades.thrown }; });
+      await page.click('#btn-menu', { timeout: 5000 });
       await page.waitForTimeout(600);
-      await page.click('#btn-play-wave');
+      await page.click('#btn-play-mission');
+      await page.waitForFunction(() => window.__range.mapId === 'street' && window.__range.stage.surfaces.ready, null, { timeout: 60000 });
       await page.waitForTimeout(2500);
-      liveInfo.desktopWave = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen }));
-      // 3-F: 메인 → "거리" → "연습"으로 들어가 쏘고 수류탄을 던진 뒤, 웨이브도 시작해 본다.
-      await page.click('#btn-menu', { timeout: 5000 }).catch(() => page.click('#btn-result-menu', { timeout: 5000 }));
-      await page.waitForTimeout(600);
-      await page.click('.map[data-map=street]');
+      liveInfo.desktopMission = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen, weapon: window.__range.world.weapon.id }));
+      // 4단계: 걸어 올라가며 소음 권총을 쏘고, G로 수류탄을 던져 터뜨린다.
+      await page.mouse.move(640, 200);
+      await page.keyboard.down('KeyW');
       await page.waitForTimeout(1500);
-      await page.click('#btn-play-practice');
-      await page.mouse.move(760, 230);
       await page.mouse.down();
-      await page.waitForTimeout(3500);
+      await page.waitForTimeout(2500);
       await page.mouse.up();
+      await page.keyboard.up('KeyW');
       await page.keyboard.down('KeyG');
       await page.waitForTimeout(600);
       await page.keyboard.up('KeyG');
-      await page.waitForTimeout(3500);
-      await page.click('#btn-wave');
-      await page.waitForTimeout(5000);
-      liveInfo.desktopStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode }; });
+      await page.waitForTimeout(4500);
+      liveInfo.desktopStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode, noticed: r.world.stealth.suspects + r.world.stealth.alerts }; });
     }
     liveInfo[kind] = await page.evaluate(() => {
       const r = window.__range;
@@ -1224,51 +1217,49 @@ async function main() {
     check(allLogs.length === 0, '2단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
-  // 3-A의 10번: 앞 단계가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  // 4단계(잠입)의 12번: 사격장 기준(1·2단계)이 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
   if (ONLY === '' || ONLY === '3') {
     const earlier = results.filter((r) => r.stage === 1 || r.stage === 2);
-    criterion(10, '1·2단계 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 3);
+    criterion(12, '1·2단계(사격장) 완료 기준이 그대로 통과하고 콘솔 오류 0건', 3);
     check(ONLY === '' && earlier.length === 25 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 기준이 모두 통과',
-      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3단계만 돌려서 판정하지 않음');
-    check(cleanLogs.length === 0, '실제 속도 실행(웨이브 시작·좀비 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
-    // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 간다. 3-F부터 필터·주인공 모델을 켠 채 돌아 더 느려졌으므로, 마릿수는 "실제로 나왔는가"만 본다.)
-    check(liveInfo.phone.zombies >= 1 && liveInfo.desktop.zombies >= 1, '그 실행에서 실제로 좀비가 나왔다', `폰 ${liveInfo.phone.zombies}마리, PC ${liveInfo.desktop.zombies}마리`);
-    check(allLogs.length === 0, '3단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
+      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 4단계만 돌려서 판정하지 않음');
+    check(cleanLogs.length === 0, '실제 속도 실행(주인공 모델·필터를 켠 채 사격장 → 잠입 임무까지)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
+    const pm = liveInfo.phoneMission || {}, dm = liveInfo.desktopMission || {};
+    check(pm.mode === 'mission' && pm.menu === false && pm.weapon === 'pistol' && dm.mode === 'mission' && dm.menu === false && dm.weapon === 'pistol', '그 실행에서 "메인" → "잠입 임무"로 들어갔다(소음 권총으로 시작)', `폰 ${JSON.stringify(pm)}, PC ${JSON.stringify(dm)}`);
+    const pn = liveInfo.phoneStreet || {}, dn = liveInfo.desktopStreet || {};
+    // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 가므로, 횟수는 "실제로 일어났는가"만 본다.)
+    check(pn.map === 'street' && pn.shots >= 2 && pn.explosions >= 1 && pn.zombies === 26 && dn.map === 'street' && dn.shots >= 2 && dn.explosions >= 1 && dn.zombies === 26,
+      '그 실행에서 실제로 거리에서 쏘고 수류탄을 터뜨렸다(좀비 26마리 배치)', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
+    check(allLogs.length === 0, '4단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
-  // 3-B의 7번: 앞 단계(1·2단계, 3-A)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  // 3-B의 7번: 앞 단계(1·2단계, 4단계 잠입)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
   if (ONLY === '' || ONLY === '4' || ONLY === '3b') {
     const earlier = results.filter((r) => r.stage === 1 || r.stage === 2 || r.stage === 3);
-    criterion(7, '1·2단계와 3-A 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 4);
-    check(ONLY === '' && earlier.length === 35 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 3-A 10개 기준이 모두 통과',
+    criterion(7, '1·2단계와 4단계(잠입) 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 4);
+    check(ONLY === '' && earlier.length === 42 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 17개 기준이 모두 통과',
       ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3-B만 돌려서 판정하지 않음');
     check(cleanLogs.length === 0, '실제 속도 실행(시작 화면 → 무기 교체·부착물 휠·산탄총 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
     check(liveInfo.phoneRifle && liveInfo.phoneRifle.id === 'rifle' && liveInfo.phoneRifle.n === 1 && liveInfo.desktopRifle && liveInfo.desktopRifle.id === 'rifle' && liveInfo.desktopRifle.n === 1,
       '그 실행에서 실제로 무기를 바꾸고 휠로 부착물을 달았다', `폰 ${JSON.stringify(liveInfo.phoneRifle)}, PC ${JSON.stringify(liveInfo.desktopRifle)}`);
-    const pw = liveInfo.phoneWave || {}, dw = liveInfo.desktopWave || {};
-    check(pw.mode === 'wave' && pw.menu === false && dw.mode === 'wave' && dw.menu === false, '그 실행에서 "메인" → "웨이브 도전"으로 다시 들어갔다', `폰 ${pw.mode}, PC ${dw.mode}`);
     check(allLogs.length === 0, '3-B 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
-  // 거리(3-F)의 7번: 앞 단계(1·2단계, 3-A, 3-B)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  // 거리 그림(3-F, 점검용 교차로)의 7번: 앞 단계가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
   if (ONLY === '' || ONLY === '5' || ONLY === '3c') {
     const earlier = results.filter((r) => r.stage >= 1 && r.stage <= 4);
-    criterion(7, '1·2단계와 3-A·3-B 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 5);
-    check(ONLY === '' && earlier.length === 47 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 3-A 10개 + 3-B 12개 기준이 모두 통과',
-      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 거리(3-F)만 돌려서 판정하지 않음');
-    check(cleanLogs.length === 0, '실제 속도 실행(주인공 모델·필터를 켠 채 사격장 → 거리로 맵을 바꿔 사격·수류탄·웨이브까지)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
-    const pn = liveInfo.phoneStreet || {}, dn = liveInfo.desktopStreet || {};
-    // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 가므로, 횟수는 "실제로 일어났는가"만 본다.)
-    check(pn.map === 'street' && pn.shots >= 3 && pn.explosions >= 1 && pn.zombies >= 1 && dn.map === 'street' && dn.shots >= 3 && dn.explosions >= 1 && dn.zombies >= 1,
-      '그 실행에서 실제로 거리에 들어가 쏘고, 수류탄을 터뜨리고, 웨이브를 시작했다', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
-    check(allLogs.length === 0, '거리(3-F) 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
+    criterion(7, '1·2단계와 4단계·3-B 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 5);
+    check(ONLY === '' && earlier.length === 54 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 17개 + 3-B 12개 기준이 모두 통과',
+      ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 거리 그림(3-F)만 돌려서 판정하지 않음');
+    check(cleanLogs.length === 0, '실제 속도 실행(주인공 모델·필터를 켠 채 사격장 → 거리)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
+    check(allLogs.length === 0, '거리 그림(3-F) 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
-  // 3-D의 7번(뒷부분): 앞 단계(1·2단계, 3-A·3-B·거리)가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
+  // 3-D의 7번(뒷부분): 앞 단계가 그대로 통과하는지와 콘솔 오류를 모아서 판정한다.
   if (ONLY === '' || ONLY === '6' || ONLY === '3d') {
     const earlier = results.filter((r) => r.stage >= 1 && r.stage <= 5);
-    criterion(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 3-A·3-B·거리(3-F) 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 6);
-    check(ONLY === '' && earlier.length === 54 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 3-A 10개 + 3-B 12개 + 거리(3-F) 7개 기준이 모두 통과',
+    criterion(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 4단계·3-B·거리 그림(3-F) 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 6);
+    check(ONLY === '' && earlier.length === 59 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 17개 + 3-B 12개 + 거리 그림(3-F) 5개 기준이 모두 통과',
       ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3-D만 돌려서 판정하지 않음');
     check(cleanLogs.length === 0, '실제 속도 실행(거리에서 쏘고 수류탄을 터뜨리는 장면 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
     check(allLogs.length === 0, '3-D 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
@@ -1330,9 +1321,9 @@ async function main() {
   ];
 
   let failed = 0;
-  const HEAD = { 1: '\n══ 1단계 완료 기준 (design/plan.md 6번) ══', 2: '\n\n══ 2단계 완료 기준 (design/plan-stage2.md 6번) ══', 3: '\n\n══ 3단계 3-A 완료 기준 (design/plan-stage3.md A6) ══',
+  const HEAD = { 1: '\n══ 1단계 완료 기준 (design/plan.md 6번) ══', 2: '\n\n══ 2단계 완료 기준 (design/plan-stage2.md 6번) ══', 3: '\n\n══ 4단계 잠입 임무 완료 기준 (design/plan-stage4.md 6번, 예전 3-A 자리) ══',
     4: '\n\n══ 3단계 3-B 완료 기준 (design/plan-stage3.md B4의 1~7, 시작 화면 M3의 8~12) ══',
-    5: '\n\n══ 3-F 거리 완료 기준 (design/plan-stage3.md F6, 네온 거리를 대신함) ══',
+    5: '\n\n══ 3-F 거리 그림 완료 기준 (design/plan-stage3.md F6, 점검용 교차로에서) ══',
     6: '\n\n══ 3단계 3-D 완료 기준 (design/plan-stage3.md D5) ══',
     7: '\n\n══ 3-E 주인공 3D 모델 시험 1단계 (design/plan-stage3.md E2) ══' };
   for (const stage of [1, 2, 3, 4, 5, 6, 7]) {
@@ -1354,8 +1345,8 @@ async function main() {
     if (!ok) failed += 1;
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
   }
-  console.log('\n══ 3단계 성능 상한 (design/plan-stage3.md) ══');
-  for (const [name, value, limit, ok] of perf.stage3Rows || []) {
+  console.log('\n══ 4단계 성능 상한 (design/plan-stage4.md 7번) ══');
+  for (const [name, value, limit, ok] of perf.stage4Rows || []) {
     if (!ok) failed += 1;
     console.log(`   ${ok ? '✓' : '✗'} ${name}: ${value} / 상한 ${limit}`);
   }
@@ -1381,14 +1372,15 @@ async function main() {
   }
   if (perf.heroNote) console.log(`   · ${perf.heroNote}`);
   if (perf.stage3cPathMs !== undefined) console.log(`   · 길 찾기 계산 한 번(거리, 0.2초마다): ${perf.stage3cPathMs.toFixed(2)}ms — 이 서버 기준, 참고용`);
-  console.log(`   · 삼각형 수(최악 장면): 1단계 ${perf.triangles}, 3단계 ${perf.stage3Triangles}`);
+  if (perf.stage4StepMs !== undefined) console.log(`   · 규칙 한 스텝(26마리가 모두 쫓을 때): ${perf.stage4StepMs.toFixed(3)}ms — 이 서버 기준, 참고용`);
+  console.log(`   · 삼각형 수(최악 장면): 1단계 ${perf.triangles}`);
   console.log(`   · 이 서버(그래픽 카드 없이 CPU로 그림)에서의 프레임: 폰 크기 ${liveInfo.phone.fps} FPS, PC 크기 ${liveInfo.desktop.fps} FPS — 실제 폰 성능과 무관, 참고용`);
   console.log(`   · 점검 도구가 화면을 읽을 때 그래픽 드라이버가 낸 안내 ${readbackNotes}건(게임과 무관, 오류 집계에서 제외)`);
   const total = results.reduce((a, r) => a + r.checks.length, 0);
   const passed = results.reduce((a, r) => a + r.checks.filter((k) => k.ok).length, 0);
   const okCount = (stage) => results.filter((r) => r.stage === stage && r.checks.every((k) => k.ok)).length;
   const allCount = (stage) => results.filter((r) => r.stage === stage).length;
-  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 3단계(3-A) ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-F 거리 ${okCount(5)}/${allCount(5)}, 3-D ${okCount(6)}/${allCount(6)}, 3-E ${okCount(7)}/${allCount(7)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
+  console.log(`\n합계: 1단계 ${okCount(1)}/${allCount(1)}, 2단계 ${okCount(2)}/${allCount(2)}, 4단계 잠입 ${okCount(3)}/${allCount(3)}, 3-B ${okCount(4)}/${allCount(4)}, 3-F 거리 그림 ${okCount(5)}/${allCount(5)}, 3-D ${okCount(6)}/${allCount(6)}, 3-E ${okCount(7)}/${allCount(7)} 통과 · 세부 확인 ${passed}/${total}개 통과`);
 
   fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ results, perf, perfRows, liveInfo, readbackNotes, cleanLogs, allLogs }, null, 2));
   process.exit(failed ? 1 : 0);

@@ -54,7 +54,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
         },
         toast: shown('toast') ? text('toast') : '',
         laser: r.effects.laserVisible, tracers: r.effects.tracersLive, flashScale: r.effects.flashScale, trauma: r.followCam.trauma,
-        shots: w.stats.shots, time: w.time, px: w.player.x, pz: w.player.z, hp: w.player.hp, mode: w.game.mode, wave: w.game.wave, alive: w.zombies.alive,
+        shots: w.stats.shots, time: w.time, px: w.player.x, pz: w.player.z, hp: w.player.hp, mode: w.game.mode, map: r.mapId, alive: w.zombies.alive,
         menu: r.menuOpen, menuShown: shown('menu'), hudShown: shown('hud'), resultShown: shown('result'), touchShown: shown('touch'),
         howTouch: shown('howto-touch'), howMouse: shown('howto-mouse'),
         calls: r.renderer.info.render.calls, decals: r.impacts.decalCount, casings: r.effects.casings.used, debris: r.impacts.debris.used,
@@ -290,7 +290,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     const a5 = await B();
     check(a1.ammo === 23 && a2.ammo === 21 && a3.ammo === 5, '기관단총 7발, 돌격소총 4발, 산탄총 1번을 쏘았다', `${a1.ammo}/30, ${a2.ammo}/25, ${a3.ammo}/6`);
     check(a4.id === 'smg' && a4.ammo === 23 && a4.hudAmmo === '23/30', '기관단총으로 돌아오면 23발이 남아 있다(화면 표시도)', a4.hudAmmo);
-    check(a5.id === 'rifle' && a5.ammo === 21 && a5.hudAmmo === '21/25' && a5.ammos.join() === '23,21,5', '돌격소총은 21발, 산탄총은 5발 그대로', `${a5.hudAmmo} · 세 무기 ${a5.ammos.join('/')}`);
+    check(a5.id === 'rifle' && a5.ammo === 21 && a5.hudAmmo === '21/25' && a5.ammos.join() === '23,21,5,12,5', '돌격소총은 21발, 산탄총은 5발 그대로', `${a5.hudAmmo} · 세 무기 ${a5.ammos.join('/')}`);
 
     // ── 4. 부착물 휠 ──
     C(4, '휠을 열어 칸을 고르면 부착물이 달리고, 다시 고르면 떼어진다. 2개를 넘겨 달 수 없다');
@@ -337,7 +337,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await page.keyboard.press('Digit1');
     await g.run(30);
     s = await B();
-    check(s.id === 'smg' && s.has.join() === 'laser' && s.counts.join() === '1,2,0', '부착물은 무기마다 따로 기억한다', `기관단총 ${s.mods} · 무기별 개수 ${s.counts.join('/')}`);
+    check(s.id === 'smg' && s.has.join() === 'laser' && s.counts.join() === '1,2,0,0,0', '부착물은 무기마다 따로 기억한다', `기관단총 ${s.mods} · 무기별 개수 ${s.counts.join('/')}`);
 
     // ── 5. 부착물 효과 ──
     C(5, '부착물 효과가 표와 같다(확장 탄창·손잡이·긴 총열·레이저 조준기)');
@@ -494,8 +494,12 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await tap();
     const third = (await B()).id;
     await tap();
+    const fourth = (await B()).id;
+    await tap();
+    const fifth = (await B()).id;
+    await tap();
     const back = (await B()).id;
-    check(third === 'shotgun' && back === 'smg', '폰: 계속 누르면 산탄총 → 기관단총 순서로 돈다', `${third} → ${back}`);
+    check(third === 'shotgun' && fourth === 'pistol' && fifth === 'sniper' && back === 'smg', '폰: 계속 누르면 산탄총 → 소음 권총 → 저격총 → 기관단총 순서로 돈다', `${third} → ${fourth} → ${fifth} → ${back}`);
 
     C(4, '휠을 열어 칸을 고르면 부착물이 달리고, 다시 고르면 떼어진다. 2개를 넘겨 달 수 없다');
     await tap(); // 돌격소총(부착물 없음)
@@ -551,8 +555,11 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await tap();
     await g.place(0, 0);
     await g.run(30);
-    await g.touch('touchStart', [{ x: g.R.x, y: g.R.y, id: 2 }]);
-    await g.touch('touchMove', [{ x: g.R.x, y: g.R.y - 56, id: 2 }]);
+    { // 사격은 "발사" 단추를 누른 채 위로 끌어서 한다(4단계)
+      const fb = await page.evaluate(() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+      await g.touch('touchStart', [{ x: fb.x, y: fb.y, id: 2 }]);
+      await g.touch('touchMove', [{ x: fb.x, y: fb.y - 56, id: 2 }]);
+    }
     await g.run(3);
     await g.shot('phone-s3b-e-shotgun.png');
     await g.touch('touchEnd', []);
@@ -581,7 +588,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     C(10, '폰에서는 터치 조작법, PC에서는 키보드·마우스 조작법이 보인다');
     check(s.howMouse && !s.howTouch, 'PC: 키보드·마우스 조작법이 보인다', `키보드·마우스 ${s.howMouse}, 터치 ${s.howTouch}`);
 
-    C(9, '"연습 사격장"을 누르면 좀비 없는 사격장이, "웨이브 도전"을 누르면 웨이브 1이 바로 시작된다');
+    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"를 누르면 거리에서 임무가 바로 시작된다');
     await page.click('#btn-play-practice');
     await g.run(180);
     s = await B();
@@ -605,16 +612,17 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     s = await B();
     check(messy.decals > 0 && messy.casings > 0 && messy.id === 'shotgun' && messy.gren === 3, '(준비) 탄흔·탄피가 남고 산탄총을 든 상태에서 "메인"을 누른다', `탄흔 ${messy.decals}, 탄피 ${messy.casings}, ${messy.id}, 수류탄 ${messy.gren}`);
     check(s.menu && s.menuShown && s.shots === messy.shots, '"메인" 버튼을 누르면 시작 화면이 뜬다(버튼을 눌러도 총은 나가지 않는다)', `시작 화면 ${s.menuShown}, 발사 수 ${messy.shots} → ${s.shots}`);
-    check(s.mode === 'practice' && s.id === 'smg' && s.ammos.join() === '30,25,6' && s.counts.join() === '1,0,0' && s.decals === 0 && s.casings === 0 && s.gren === 4 && s.craters === 0,
+    check(s.mode === 'practice' && s.id === 'smg' && s.ammos.join() === '30,25,6,12,5' && s.counts.join() === '1,0,0,0,0' && s.decals === 0 && s.casings === 0 && s.gren === 4 && s.craters === 0,
       '하던 판이 정리된다(무기·탄·부착물·수류탄·바닥 흔적 모두 처음대로)', `${s.id} ${s.ammos.join('/')}, 탄흔 ${s.decals}, 탄피 ${s.casings}, 수류탄 ${s.gren}`);
 
-    C(9, '"연습 사격장"을 누르면 좀비 없는 사격장이, "웨이브 도전"을 누르면 웨이브 1이 바로 시작된다');
-    await page.click('#btn-play-wave');
+    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"를 누르면 거리에서 임무가 바로 시작된다');
+    await page.click('#btn-play-mission');
+    await install(page); // 맵이 거리로 바뀌어 세계가 새로 만들어졌다: 도우미가 새 세계를 보게 다시 건다
     await g.run(3);
     const w0 = await B();
     await g.run(150);
     const w1 = await B();
-    check(!w0.menu && w0.mode === 'wave' && w0.wave === 1 && w1.alive >= 3, 'PC: "웨이브 도전" → 바로 웨이브 1이 시작되고 좀비가 나온다', `상태 ${w0.mode}, 웨이브 ${w0.wave}, 2.5초 뒤 좀비 ${w1.alive}마리`);
+    check(!w0.menu && w0.mode === 'mission' && w0.map === 'street' && w1.alive === 26, 'PC: "잠입 임무" → 거리에서 임무가 바로 시작되고 좀비 26마리가 배치되어 있다', `상태 ${w0.mode}, 맵 ${w0.map}, 좀비 ${w1.alive}마리`);
     await g.shot('pc-s3b-wave.png');
 
     C(11, '게임 중 "메인" 버튼과 결과 화면의 "메인으로" 버튼으로 시작 화면에 돌아오고, 다시 들어가면 처음 상태다');
@@ -622,13 +630,14 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await g.run(5);
     const lost = await B();
     const both = await page.evaluate(() => ['btn-restart', 'btn-result-menu'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return q.width > 60 && q.height > 30; }));
-    check(lost.mode === 'lost' && lost.resultShown && both[0] && both[1], '패배 화면에 "다시 하기"와 "메인으로" 버튼이 함께 보인다', `결과 화면 ${lost.resultShown}`);
+    check(lost.mode === 'lost' && lost.resultShown && both[0] && both[1], '실패 화면에 "다시 하기"와 "메인으로" 버튼이 함께 보인다', `결과 화면 ${lost.resultShown}`);
     await g.shot('pc-s3b-lost.png');
     await page.click('#btn-result-menu');
     await g.run(5);
     s = await B();
     check(s.menu && s.menuShown && !s.resultShown && s.mode === 'practice' && s.alive === 0 && s.hp === 100, '"메인으로"를 누르면 결과 화면이 닫히고 시작 화면이 뜬다(좀비도 사라진다)', `시작 화면 ${s.menuShown}, 좀비 ${s.alive}, 체력 ${s.hp}`);
     await page.click('#btn-play-practice');
+    await install(page); // 맵이 사격장으로 돌아왔다
     await g.run(120);
     s = await B();
     check(!s.menu && s.mode === 'practice' && s.alive === 0 && s.ammo === 30 && s.hp === 100, '다시 "연습 사격장"에 들어가면 처음 상태다', `상태 ${s.mode}, 좀비 ${s.alive}, 탄 ${s.ammo}`);
@@ -660,14 +669,15 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     const fit = await page.evaluate(() => window.__t.menuFit());
     check(fit.minX >= 0 && fit.minY >= 0 && fit.maxX <= fit.w && fit.maxY <= fit.h && fit.clipped === 0, '폰 세로 화면: 제목·버튼·조작법이 모두 화면 안에 있고 글자가 잘리지 않는다',
       `내용 ${Math.round(fit.minX)}~${Math.round(fit.maxX)} × ${Math.round(fit.minY)}~${Math.round(fit.maxY)} / 화면 ${fit.w}×${fit.h}`);
-    const sizes = await page.evaluate(() => ['btn-play-practice', 'btn-play-wave'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { w: q.width, h: q.height }; }));
+    const sizes = await page.evaluate(() => ['btn-play-practice', 'btn-play-mission'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { w: q.width, h: q.height }; }));
     check(sizes.every((q) => q.h >= 56 && q.w >= 260), '모드 버튼이 손가락으로 누르기에 충분히 크다', sizes.map((q) => `${Math.round(q.w)}×${Math.round(q.h)}`).join(', '));
 
-    C(9, '"연습 사격장"을 누르면 좀비 없는 사격장이, "웨이브 도전"을 누르면 웨이브 1이 바로 시작된다');
-    await page.tap('#btn-play-wave');
+    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"를 누르면 거리에서 임무가 바로 시작된다');
+    await page.tap('#btn-play-mission');
+    await install(page); // 맵이 거리로 바뀌었다
     await g.run(150);
     s = await B();
-    check(!s.menu && s.touchShown && s.mode === 'wave' && s.wave === 1 && s.alive >= 3, '폰: "웨이브 도전"을 누르면 웨이브 1이 시작되고 좀비가 나온다', `상태 ${s.mode}, 좀비 ${s.alive}마리`);
+    check(!s.menu && s.touchShown && s.mode === 'mission' && s.map === 'street' && s.alive === 26, '폰: "잠입 임무"를 누르면 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${s.mode}, 맵 ${s.map}, 좀비 ${s.alive}마리`);
     await g.shot('phone-s3b-f-wave.png');
 
     C(11, '게임 중 "메인" 버튼과 결과 화면의 "메인으로" 버튼으로 시작 화면에 돌아오고, 다시 들어가면 처음 상태다');
@@ -676,19 +686,20 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await page.tap('#btn-menu');
     await g.run(5);
     s = await B();
-    check(s.menu && s.menuShown && s.mode === 'practice' && s.alive === 0, '폰: "메인"을 누르면 웨이브가 정리되고 시작 화면이 뜬다', `상태 ${s.mode}, 좀비 ${s.alive}`);
+    check(s.menu && s.menuShown && s.mode === 'practice' && s.alive === 0, '폰: "메인"을 누르면 임무가 정리되고 시작 화면이 뜬다', `상태 ${s.mode}, 좀비 ${s.alive}`);
     await page.tap('#btn-play-practice');
+    await install(page); // 맵이 사격장으로 돌아왔다
     await g.run(120);
     s = await B();
-    check(!s.menu && s.mode === 'practice' && s.alive === 0, '폰: "연습 사격장"을 누르면 좀비 없는 사격장이 열린다', `상태 ${s.mode}, 좀비 ${s.alive}`);
-    // 패배 → "메인으로"
-    await page.tap('#btn-wave');
+    check(!s.menu && s.mode === 'practice' && s.map === 'range' && s.alive === 0, '폰: "연습"을 누르면 좀비 없는 사격장이 열린다', `상태 ${s.mode}, 맵 ${s.map}, 좀비 ${s.alive}`);
+    // 실패 → "메인으로"
+    await page.evaluate(() => window.__range.input.requestMission());
     await g.run(3);
     await page.evaluate(() => window.__t.lose());
     await g.run(5);
     await g.shot('phone-s3b-g-lost.png');
     const rb = await page.evaluate(() => ['btn-restart', 'btn-result-menu'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; }));
-    check(rb.every((q) => q.l >= 0 && q.r <= g.vp.width) && (rb[0].r <= rb[1].l || rb[0].b <= rb[1].t), '폰: 패배 화면의 두 버튼이 화면 안에 겹치지 않고 놓인다', rb.map((q) => `${Math.round(q.l)}~${Math.round(q.r)}`).join(', '));
+    check(rb.every((q) => q.l >= 0 && q.r <= g.vp.width) && (rb[0].r <= rb[1].l || rb[0].b <= rb[1].t), '폰: 실패 화면의 두 버튼이 화면 안에 겹치지 않고 놓인다', rb.map((q) => `${Math.round(q.l)}~${Math.round(q.r)}`).join(', '));
     await page.tap('#btn-result-menu');
     await g.run(5);
     s = await B();

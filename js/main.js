@@ -134,7 +134,7 @@ function buildSession(mapId) {
     effects: createEffects(config, scene),
     impacts: createImpacts(config, scene, world.targets.solids),
     explosions: createExplosionsView(config, scene, world),
-    zombiesView: createZombiesView(config, scene, world),
+    zombiesView: createZombiesView(config, scene, world, { model: useHero }),
   };
   S.zombiesView.setCamera(followCam.camera);
   post.setLook({ ...CONFIG.post, ...(CONFIG.maps[mapId].post || {}) });

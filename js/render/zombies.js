@@ -5,6 +5,37 @@ import * as THREE from 'three';
 import { Ring } from '../sim/pool.js';
 import { composeInto, hideInstance, mergeColored, canvasTexture, barMatrix } from './util.js';
 
+// 실사 좀비 모델(4단계 16번): 걷는 동작을 자세 여러 장으로 미리 구운 자료(tools/zombie-model.cjs)를 읽는다.
+// 자세마다 도형 하나 — 그림 좌표와 삼각형은 함께 쓰고, 위치·법선만 자세마다 다르다. 모델은 +x를 보고 발이 y = 0, 키가 1이다.
+async function loadZombieModel(G) {
+  const res = await fetch(G.url);
+  if (!res.ok) throw new Error(`모델 자료를 받지 못함(${res.status})`);
+  const d = await res.json();
+  const bytes = (s) => { const t = atob(s); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
+  const qp = new Uint16Array(bytes(d.pos).buffer);
+  const qn = new Int8Array(bytes(d.nor).buffer);
+  const uv = new THREE.BufferAttribute(new Float32Array(bytes(d.uv).buffer), 2);
+  const ib = bytes(d.idx).buffer;
+  const index = new THREE.BufferAttribute(d.verts < 65536 ? new Uint16Array(ib) : new Uint32Array(ib), 1);
+  const n = d.verts * 3;
+  const size = [d.max[0] - d.min[0], d.max[1] - d.min[1], d.max[2] - d.min[2]];
+  const geometries = [];
+  for (let f = 0; f < d.frames; f++) {
+    const pos = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const c = i % 3; pos[i] = d.min[c] + (qp[f * n + i] / 65535) * size[c]; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(qn.slice(f * n, (f + 1) * n), 3, true));
+    g.setAttribute('uv', uv);
+    g.setIndex(index);
+    geometries.push(g);
+  }
+  const texture = await new THREE.TextureLoader().loadAsync(G.texture);
+  texture.flipY = false; // 자료의 그림 좌표는 glTF 방식
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return { geometries, texture, stride: d.stride || 0.4, frames: d.frames };
+}
+
 // 몸집(k)에 맞춘 좀비 도형. 모델은 +x 방향을 본다.
 function zombieGeometry(k, shirt, skin) {
   const up = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -12,8 +43,8 @@ function zombieGeometry(k, shirt, skin) {
     { geometry: new THREE.CapsuleGeometry(0.25 * k, 0.6 * k, 4, 12), color: shirt, matrix: up(0, 0.6 * k, 0) },
     { geometry: new THREE.SphereGeometry(0.17 * k, 12, 9), color: skin, matrix: up(0.03 * k, 1.3 * k, 0) },
     // 앞으로 뻗은 두 팔
-    { geometry: new THREE.BoxGeometry(1, 1, 1), color: skin, matrix: barMatrix(0.05 * k, 1.0 * k, 0.26 * k, 0.55 * k, 0.95 * k, 0.2 * k, 0.1 * k, 0.1 * k) },
-    { geometry: new THREE.BoxGeometry(1, 1, 1), color: skin, matrix: barMatrix(0.05 * k, 1.0 * k, -0.26 * k, 0.55 * k, 0.95 * k, -0.2 * k, 0.1 * k, 0.1 * k) },
+    { geometry: new THREE.BoxGeometry(1, 1, 1), color: skin, matrix: barMatrix(0.0 * k, 1.1 * k, 0.2 * k, 0.45 * k, 1.05 * k, 0.24 * k, 0.1 * k, 0.1 * k) },
+    { geometry: new THREE.BoxGeometry(1, 1, 1), color: skin, matrix: barMatrix(0.0 * k, 1.1 * k, -0.2 * k, 0.45 * k, 1.05 * k, -0.24 * k, 0.1 * k, 0.1 * k) },
   ]);
 }
 
@@ -34,7 +65,8 @@ function stainTexture() {
   });
 }
 
-export function createZombiesView(config, scene, world) {
+// opts.model = 실사 좀비 모델을 쓸 것인가. 불러오는 동안, 그리고 못 불러왔을 때는 도형 좀비가 그대로 보인다.
+export function createZombiesView(config, scene, world, opts = {}) {
   const Z = config.zombie;
   const L = config.limits;
   const A = config.arena;
@@ -60,6 +92,33 @@ export function createZombiesView(config, scene, world) {
     scene.add(mesh);
     meshes[type] = mesh;
     used[type] = 0;
+  }
+
+  // ── 실사 모델(16번): 자세마다 InstancedMesh 하나. 좀비는 걸음에 맞는 자세 한 장을 골라 쓴다 ──
+  const G = config.zombieModel;
+  let real = null; // { meshes: [자세별], used: [자세별 개수], frames, stride }
+  let failed = false;
+  const phase = new Float32Array(L.zombies); // 걸음 동작의 어디쯤인가(0~1)
+  const lastX = new Float32Array(L.zombies), lastZ = new Float32Array(L.zombies);
+  let lastNow = -1;
+  if (opts.model && G) {
+    loadZombieModel(G).then((m) => {
+      const mat = new THREE.MeshStandardMaterial({ map: m.texture, roughness: 0.9, metalness: 0, emissive: 0xffffff, emissiveMap: m.texture, emissiveIntensity: G.glow || 0 });
+      const list = m.geometries.map((geo) => {
+        const mesh = new THREE.InstancedMesh(geo, mat, L.zombies);
+        mesh.frustumCulled = false;
+        mesh.castShadow = true;
+        mesh.count = 0;
+        mesh.setColorAt(0, color.setRGB(1, 1, 1));
+        scene.add(mesh);
+        return mesh;
+      });
+      for (let i = 0; i < L.zombies; i++) phase[i] = (i * 0.377) % 1;
+      real = { meshes: list, used: list.map(() => 0), frames: m.frames, stride: m.stride };
+    }).catch((err) => {
+      failed = true;
+      console.warn(`좀비 모델을 불러오지 못해 도형 좀비로 대신합니다: ${err && err.message ? err.message : err}`);
+    });
   }
 
   // ── 쓰러진 자리의 얼룩(최대 60, 오래된 것부터 덮어쓴다) ──────────────
@@ -160,7 +219,11 @@ export function createZombiesView(config, scene, world) {
     suspectMesh,
     alertMesh,
     get stains() { return stainRing.used; },
-    get drawn() { return used.walker + used.runner + used.brute; },
+    get drawn() { return real ? real.used.reduce((a, b) => a + b, 0) : used.walker + used.runner + used.brute; },
+    // 실사 모델의 상태(점검용): ready = 다 불러왔다, failed = 못 불러와 도형으로 대신한다, poses = 지금 쓰이는 자세 수
+    get model() { return { ready: !!real, failed, frames: real ? real.frames : 0, poses: real ? real.used.filter((n) => n > 0).length : 0 }; },
+    // i번 좀비가 지금 쓰는 자세 번호(점검용). 실사 모델이 없으면 -1.
+    poseOf(i) { return real && i >= 0 ? Math.min(real.frames - 1, Math.floor(phase[i] * real.frames)) : -1; },
     // 카메라 방향을 알려 준다(맵마다 한 번): 머리 위 표시가 카메라를 마주 본다.
     // (x,z)에서 반경 r까지 들리는 소리가 났다.
     addNoise(x, z, r) {
@@ -197,13 +260,29 @@ export function createZombiesView(config, scene, world) {
       const calmView = world.game.mode === 'mission';
       const now = world.time;
       const list = zs.list;
+      if (real) real.used.fill(0);
+      const dtNow = lastNow < 0 ? 0 : Math.max(0, Math.min(0.1, now - lastNow));
+      lastNow = now;
       for (let i = 0; i < list.length; i++) {
         const z = list[i];
         if (!z.live) continue;
-        const mesh = meshes[z.type];
-        const slot = used[z.type]++;
         const x = z.prevX + (z.x - z.prevX) * alpha;
         const zz = z.prevZ + (z.z - z.prevZ) * alpha;
+        const tall = Z.types[z.type].tall || 1;
+        let mesh, slot, size = 1;
+        if (real) {
+          // 걸은 거리만큼 걸음 동작을 돌린다(서 있으면 그 자세로 멈춘다). 너무 빨리 돌지 않게 1초에 maxRate바퀴까지만.
+          const moved = Math.hypot(x - lastX[i], zz - lastZ[i]);
+          if (moved < 1 && !z.dying) phase[i] = (phase[i] + Math.min(moved / (real.stride * Z.height * tall * (G.stretch[z.type] || 1)), G.maxRate * dtNow)) % 1;
+          lastX[i] = x; lastZ[i] = zz;
+          const f = Math.min(real.frames - 1, Math.floor(phase[i] * real.frames));
+          mesh = real.meshes[f];
+          slot = real.used[f]++;
+          size = Z.height * tall;
+        } else {
+          mesh = meshes[z.type];
+          slot = used[z.type]++;
+        }
         let lean = 0, sway = 0, y = 0, scaleY = 1;
         if (z.dying) {
           // 뒤로 넘어간 뒤, 사라지기 직전에 바닥으로 가라앉는다.
@@ -214,10 +293,14 @@ export function createZombiesView(config, scene, world) {
           if (left < 0.5) scaleY = Math.max(0.02, left / 0.5);
         } else {
           // 걷는 흔들림: 걸음마다 좌우로 기우뚱, 살짝 앞으로 숙인 자세
-          const phase = (x * 1.9 + zz * 2.3 + i) * 2.2;
-          sway = Math.sin(phase) * (z.type === 'runner' ? 0.16 : 0.1);
-          y = Math.abs(Math.sin(phase)) * 0.04;
-          lean = z.type === 'runner' ? -0.3 : -0.1;
+          const step = (x * 1.9 + zz * 2.3 + i) * 2.2;
+          if (real) {
+            lean = z.type === 'runner' ? -0.22 : 0; // 실사 모델은 걷는 동작이 흔들림을 대신한다(뛰는 좀비만 앞으로 숙인다)
+          } else {
+            sway = Math.sin(step) * (z.type === 'runner' ? 0.16 : 0.1);
+            y = Math.abs(Math.sin(step)) * 0.04;
+            lean = z.type === 'runner' ? -0.3 : -0.1;
+          }
           if (z.windup >= 0) {
             lean = 0.3 * (1 - z.windup / Z.attackWindup); // 때리기 전: 뒤로 젖힌다
           } else {
@@ -229,7 +312,7 @@ export function createZombiesView(config, scene, world) {
           // 15번: 다리를 맞으면 몸을 숙이고 크게 절뚝거린다. 팔을 맞으면 그쪽 어깨가 처진다.
           if (z.limp) {
             lean = z.stagger > 0 ? -1.0 : -0.5; // 고꾸라졌다가 숙인 채로 온다
-            sway = Math.sin(phase) * 0.3 + 0.12;
+            sway = Math.sin(step) * 0.3 + 0.12;
             y = 0;
             scaleY = 0.86;
           }
@@ -253,13 +336,15 @@ export function createZombiesView(config, scene, world) {
           }
         }
         pose(-(z.facing + (z.spin || 0)), lean, sway);
-        composeInto(mesh.instanceMatrix.array, slot, x, y, zz, q.x, q.y, q.z, q.w, 1, scaleY, 1);
+        composeInto(mesh.instanceMatrix.array, slot, x, y, zz, q.x, q.y, q.z, q.w, size, size * scaleY, size);
         // 맞은 직후에는 잠깐 밝게 번쩍인다.
         const flash = now - z.hitAt < 0.07 && !z.dying;
         // 은밀 제거할 수 있는 좀비는 살짝 초록빛으로 밝힌다.
-        if (flash) mesh.setColorAt(slot, color.setRGB(2.4, 2.4, 2.4));
-        else if (z.index === target && !z.dying) mesh.setColorAt(slot, color.setRGB(0.85, 1.7, 0.95));
-        else mesh.setColorAt(slot, color.setRGB(1, 1, 1));
+        if (flash) color.setRGB(2.4, 2.4, 2.4);
+        else if (z.index === target && !z.dying) color.setRGB(0.85, 1.7, 0.95);
+        else color.setRGB(1, 1, 1);
+        if (real) { const t = G.tint[z.type]; color.r *= t[0]; color.g *= t[1]; color.b *= t[2]; } // 실사 모델은 종류를 색으로도 구분한다
+        mesh.setColorAt(slot, color);
       }
       for (let i = 0; i < NOISE; i++) {
         const n = noises[i];
@@ -282,6 +367,15 @@ export function createZombiesView(config, scene, world) {
         mesh.count = used[type];
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+      if (real) {
+        for (let f = 0; f < real.frames; f++) {
+          const mesh = real.meshes[f];
+          mesh.count = real.used[f];
+          if (!mesh.count) continue; // 쓰이지 않는 자세는 그리지 않는다(그리기 호출도 없다)
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }
       }
     },
   };

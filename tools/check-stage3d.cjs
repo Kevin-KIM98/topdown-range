@@ -131,7 +131,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
       }
     };
     const fresh = async () => { // 실제 "메인 → 연습" 경로로 처음 상태를 만든다
-      await page.evaluate(() => { window.__range.openMenu(); window.__range.startGame('practice'); });
+      await page.evaluate(() => { window.__range.openMenu(); window.__range.startGame('practice', window.__range.mapId); }); // 4단계부터 맵을 안 주면 사격장으로 간다
       await g.run(2);
     };
     const refill = () => page.evaluate(() => { const w = window.__range.world.weapon; w.ammo = w.cfg.magazine; });
@@ -333,7 +333,8 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     check(s.cars[0].wrecked && !s.bars[1].alive && s.panes.some((p) => p.broken), '(준비) 차 1대를 잔해로, 방벽 1개를 부수고, 창문을 깼다');
     await page.click('#btn-menu');
     await g.run(3);
-    await page.click('#btn-play-practice');
+    // 시작 화면의 "연습" 단추는 4단계부터 사격장으로 간다. 점검용 교차로로 다시 들어간다(같은 startGame 경로).
+    await page.evaluate(() => window.__range.startGame('practice', 'crossing'));
     await g.run(10);
     s = await S();
     check(s.cars.every((c) => !c.wrecked && !c.burning && c.hp === 200) && s.bars.every((b) => b.alive && b.hp === 150) && s.panes.every((p) => !p.broken) && s.flames === 0 && s.debris === 0 && s.decals.length === 0,
@@ -440,7 +441,7 @@ async function runStage3d({ browser, url, openGame, aimStick, criterion, check, 
     await aimStick(g, -1, 0, 1);
     let out = await g.run(60);
     let s = await S();
-    check(out.events.filter((e) => e.type === 'carHit').length >= 8 && s.cars[0].hp < 200, '폰: 오른쪽 스틱으로 차를 쏘면 내구도가 준다', `맞은 횟수 ${out.events.filter((e) => e.type === 'carHit').length}, 내구도 ${s.cars[0].hp}`);
+    check(out.events.filter((e) => e.type === 'carHit').length >= 8 && s.cars[0].hp < 200, '폰: "발사" 단추로 차를 쏘면 내구도가 준다', `맞은 횟수 ${out.events.filter((e) => e.type === 'carHit').length}, 내구도 ${s.cars[0].hp}`);
     await page.evaluate(() => { window.__range.world.weapon.ammo = 30; });
     out = await g.run(50);
     await g.touch('touchEnd', []);

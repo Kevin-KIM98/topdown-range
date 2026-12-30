@@ -242,7 +242,13 @@ async function openGame(browser, url, kind, scale = 1, query = '?start=practice'
     kind, ctx, page, logs, readbackNotes, vp,
     L: { x: 92, y: vp.height - 150 }, // 왼쪽 스틱 기본 자리
     R: { x: vp.width - 92, y: vp.height - 150 }, // 오른쪽 스틱 기본 자리
-    touch: (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts }),
+    // 손가락이 닿아 있지 않을 때의 touchMove·touchEnd는 보내지 않는다(조준만 하던 조작이 없어져, 닿지 않은 채 "뗀다"가 남은 곳이 있다).
+    touch: (type, pts) => {
+      if (type === 'touchStart') api.touching = true;
+      else if (!api.touching) return Promise.resolve();
+      if (type === 'touchEnd' || type === 'touchCancel') api.touching = false;
+      return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+    },
     freeze: () => page.evaluate(() => window.__t.freeze()),
     state: () => page.evaluate(() => window.__t.state()),
     place: (x, z, ammo) => page.evaluate(([x, z, ammo]) => window.__t.place(x, z, ammo), [x, z, ammo]),
@@ -291,7 +297,7 @@ async function aimStick(g, dx, dz, amount, extra = []) {
 // ── 점검 본문 ──────────────────────────────────────────────────
 // CHECK_ONLY=2 (또는 3)로 실행하면 그 단계 구간만 돈다(고치는 중에 빨리 보려고). 납품 판정은 전체 실행으로 한다.
 const ONLY = process.env.CHECK_ONLY || '';
-const ONLY2 = ONLY !== ''; // 한 단계만 돌릴 때는 1단계 구간을 건너뛴다
+const ONLY2 = ONLY !== '' && ONLY !== '1'; // 한 단계만 돌릴 때는 1단계 구간을 건너뛴다(CHECK_ONLY=1이면 1단계만 돈다)
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
@@ -691,6 +697,14 @@ async function main() {
 
     // ── 7·8: 탄흔과 재질별 효과
     criterion(7, '방벽·벽에 탄흔이 맞은 위치에 남는다');
+    // (준비) 앞 단계의 연사에서 퍼진 탄이 옆 구역 가스통에 맞으면 가스가 계속 새어, 그 입자가 아래 재질별 입자 색 확인에 섞인다
+    // (탄 퍼짐은 무작위라 실행마다 다르다). 새는 가스통을 새것으로 돌려놓고 시작한다.
+    const sealed = await page.evaluate(() => {
+      const w = window.__range.world; let n = 0;
+      for (const c of w.targets.canisters) { if (c.leakCount > 0) n += 1; c.hp = w.targets.canisterCfg.hp; c.leakCount = 0; }
+      return n;
+    });
+    if (sealed) console.log(`   · (준비) 앞 단계에서 빗나간 탄에 맞아 가스가 새던 가스통 ${sealed}개를 새것으로 돌려놓았다`);
     await g.run(120);
     const dec0 = (await g.state()).decals;
     // 방벽(플라스틱) 5m
@@ -775,11 +789,12 @@ async function main() {
     const isOrange = (c) => c[0] > 0.7 && c[1] / c[0] > 0.4 && c[1] / c[0] < 0.6 && c[2] / c[0] < 0.2;
     const isBrown = (c) => c[0] <= 1.0 && c[0] > c[1] && c[1] > c[2] && c[2] / c[0] > 0.3 && c[2] / c[0] < 0.75;
     const share = (list, f) => (list.length ? list.filter(f).length / list.length : NaN);
+    const others = (list, f) => { const m = {}; for (const c of list) if (!f(c)) { const k = c.map((v) => v.toFixed(2)).join(' '); m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k}×${n}`).join(', '); };
     check(woodColors.length >= 40 && plasticColors.length >= 60 && concreteColors.length >= 96, '재질마다 명중 입자를 충분히 모았다', `나무 ${woodColors.length}, 플라스틱 ${plasticColors.length}, 콘크리트 ${concreteColors.length}개`);
     check(woodHits.length >= 4 && share(woodColors, isBrown) === 1 && sW.debris - debris4 === woodHits.length * 2 && sW.decals === dec4,
-      '나무: 갈색 나무 조각·먼지 + 판자 파편, 탄흔 없음', `갈색 입자 ${(share(woodColors, isBrown) * 100).toFixed(0)}%, 판자 +${sW.debris - debris4}, 탄흔 +${sW.decals - dec4}`);
+      '나무: 갈색 나무 조각·먼지 + 판자 파편, 탄흔 없음', `갈색 입자 ${(share(woodColors, isBrown) * 100).toFixed(0)}%, 판자 +${sW.debris - debris4}, 탄흔 +${sW.decals - dec4}${share(woodColors, isBrown) < 1 ? ' · 다른 색: ' + others(woodColors, isBrown) : ''}`);
     check(share(plasticColors, isOrange) === 1 && decals.every((d) => d.r < 0.05 && d.g < 0.05 && d.b < 0.05),
-      '플라스틱: 주황색 작은 파편 + 검은 탄흔', `주황 입자 ${(share(plasticColors, isOrange) * 100).toFixed(0)}%, 탄흔 색 ${decals[0].r.toFixed(2)}`);
+      '플라스틱: 주황색 작은 파편 + 검은 탄흔', `주황 입자 ${(share(plasticColors, isOrange) * 100).toFixed(0)}%, 탄흔 색 ${decals[0].r.toFixed(2)}${share(plasticColors, isOrange) < 1 ? ' · 다른 색: ' + others(plasticColors, isOrange) : ''}`);
     check(share(concreteColors, isSpark) > 0.4 && share(concreteColors, isGray) > 0.3 && share(concreteColors, (c) => isSpark(c) || isGray(c)) === 1 && wallDecals.every((d) => isGray([d.r, d.g, d.b]) && d.r > 0.1),
       '콘크리트: 불꽃 + 회색 먼지 + 회색 탄흔', `불꽃 ${(share(concreteColors, isSpark) * 100).toFixed(0)}%, 회색 먼지 ${(share(concreteColors, isGray) * 100).toFixed(0)}%, 탄흔 색 ${wallDecals[0].r.toFixed(2)}`);
     check(share(woodColors, isOrange) === 0 && share(woodColors, isSpark) === 0 && share(plasticColors, isBrown) === 0 && share(plasticColors, isSpark) === 0 && share(concreteColors, isOrange) === 0 && share(concreteColors, isBrown) === 0,

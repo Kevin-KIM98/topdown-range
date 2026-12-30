@@ -506,7 +506,8 @@ test('저격총: 조준경으로 쏘면 40m 밖의 좀비도 한 발에 맞고, 
   const crate = world.targets.crates[0].solid;
   const half = (crate.maxX - crate.minX) / 2;
   crate.minX = -9.4 - half; crate.maxX = -9.4 + half; crate.minZ = 20 - half; crate.maxZ = 20 + half;
-  const log = run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
+  const chest = Math.atan2(1.0 - CITY.scope.eyeHeight, 44); // 44m 앞 좀비의 가슴을 겨눈다(20m 앞 상자 위 1.27m를 지난다)
+  const log = run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1, aimPitch: chest });
   const shot = log.filter((e) => e.type === 'shot');
   assert.equal(shot.length, 1);
   assert.equal(far.dying, true, '44m 앞의 좀비가 한 발에 쓰러진다(상자 위로 지나간다)');
@@ -535,6 +536,182 @@ test('저격총: 조준경으로 쏘면 40m 밖의 좀비도 한 발에 맞고, 
   const l3 = run(w3, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
   assert.equal(q3.hp, 60, '조준경 없이 쏜 탄은 3m 앞의 상자에 막힌다');
   assert.ok(l3.some((e) => e.type === 'crateBreak' || e.type === 'crateHit'), '상자가 대신 맞는다');
+});
+
+test('저격총: 조준경 사격은 조준점이 가리키는 곳에 맞는다(머리 위로 넘기면 빗나가고, 내려다보면 바닥·엄폐물에 맞는다)', () => {
+  const eye = CITY.scope.eyeHeight;
+  const setup = () => {
+    const world = emptyMission(); // 표적을 치운 빈 거리
+    place(world, -9.4, 40);
+    const q = guard(world, 'walker', -9.4, 20, -90); // 20m 앞(등지고 있다)
+    run(world, 0.6, { weaponSelect: 4 });
+    run(world, 0.1, { scopeToggle: true });
+    return { world, q };
+  };
+  const shoot = (world, pitch) => {
+    const out = [];
+    const input = { ...createInput(), fire: true, aiming: true, aimX: 0, aimZ: -1, aimPitch: pitch };
+    stepWorld(world, input, STEP);
+    for (let k = 0; k < world.events.count; k++) { const e = world.events.items[k]; if (e.type === 'shot') out.push({ hit: e.hit, material: e.material, x: e.x, y: e.y, z: e.z, ny: e.ny }); }
+    return out[0];
+  };
+  // 가슴(1.1m)을 겨누면 그 높이에 맞는다.
+  let { world, q } = setup();
+  let shot = shoot(world, Math.atan2(1.1 - eye, 20));
+  assert.equal(shot.material, 'flesh');
+  assert.ok(Math.abs(shot.y - 1.1) < 0.06, `맞은 높이 ${shot.y}`);
+  assert.equal(q.dying, true);
+  // 머리 위(2.4m)를 겨누면 넘어간다(걷는 좀비의 키 1.47m).
+  ({ world, q } = setup());
+  shot = shoot(world, Math.atan2(2.4 - eye, 20));
+  assert.equal(shot.hit, false);
+  assert.equal(q.hp, 60);
+  // 좀비보다 앞의 바닥(10m 앞)을 겨누면 바닥에 맞고 좀비는 멀쩡하다. 명중 수에는 넣지 않는다.
+  ({ world, q } = setup());
+  shot = shoot(world, Math.atan2(-eye, 10));
+  assert.equal(shot.material, 'ground');
+  assert.equal(shot.ny, 1);
+  assert.ok(Math.abs(shot.z - 30) < 0.05 && shot.y === 0, `바닥에 닿은 곳 z ${shot.z}`);
+  assert.equal(q.hp, 60);
+  assert.equal(world.stats.hits, 0);
+  // 덩치(키 2.28m)는 2.0m를 겨눠도 맞는다. 뛰는 좀비(키 1.29m)는 1.7m를 겨누면 넘어간다.
+  ({ world, q } = setup());
+  q.live = false; world.zombies.alive -= 1;
+  const brute = guard(world, 'brute', -9.4, 20, -90);
+  shot = shoot(world, Math.atan2(2.0 - eye, 20));
+  assert.equal(shot.material, 'flesh');
+  assert.ok(brute.hp < 250);
+  ({ world, q } = setup());
+  q.live = false; world.zombies.alive -= 1;
+  const runner = guard(world, 'runner', -9.4, 20, -90);
+  shot = shoot(world, Math.atan2(1.7 - eye, 20));
+  assert.equal(shot.hit, false);
+  assert.equal(runner.hp, 40);
+  // 낮은 엄폐물(상자 0.9m): 수평으로 쏘면 넘기고, 상자를 겨누면 상자가 맞는다(옆면), 상자 위를 내려다보면 윗면에 맞는다.
+  const withCrate = () => {
+    const w = emptyMission(false);
+    place(w, -9.4, 40);
+    const c = w.targets.crates[0].solid;
+    const half = (c.maxX - c.minX) / 2;
+    c.minX = -9.4 - half; c.maxX = -9.4 + half; c.minZ = 30 - half; c.maxZ = 30 + half; // 가운데가 10m 앞
+    run(w, 0.6, { weaponSelect: 4 });
+    run(w, 0.1, { scopeToggle: true });
+    return { w, c, near: 10 - half };
+  };
+  let k = withCrate();
+  shot = shoot(k.w, Math.atan2(0.5 - eye, k.near)); // 앞면의 0.5m 높이
+  assert.equal(shot.material, 'wood');
+  assert.equal(shot.ny, 0);
+  assert.ok(Math.abs(shot.y - 0.5) < 0.05);
+  k = withCrate();
+  shot = shoot(k.w, Math.atan2(k.c.height - eye, 10)); // 윗면 한가운데
+  assert.equal(shot.material, 'wood');
+  assert.equal(shot.ny, 1);
+  assert.ok(Math.abs(shot.y - k.c.height) < 1e-9 && Math.abs(shot.z - 30) < 0.25, `윗면에 닿은 곳 z ${shot.z}`); // 조준경 퍼짐(0.001)만큼은 흔들린다
+  k = withCrate();
+  shot = shoot(k.w, 0); // 수평: 넘긴다
+  assert.notEqual(shot.material, 'wood');
+});
+
+test('저격 부위별 피해: 머리는 3배(덩치도 한 발), 몸통 1배, 팔·다리 0.25배. 다리를 맞으면 느려지고 팔을 맞으면 약하게 때린다', () => {
+  const eye = CITY.scope.eyeHeight;
+  const HZ = CITY.hitZones;
+  // 사수는 (-9.4, 40)에서 북쪽(-z)을 본다. 좀비는 dist m 앞에서 사수를 마주 본다.
+  const setup = (type, dist, alert = true) => {
+    const world = emptyMission();
+    place(world, -9.4, 40);
+    const q = guard(world, type, -9.4, 40 - dist, 90);
+    if (alert) { q.state = 'alert'; q.task = 'chase'; }
+    run(world, 0.6, { weaponSelect: 4 });
+    run(world, 0.1, { scopeToggle: true });
+    q.x = -9.4; q.z = 40 - dist; q.prevX = q.x; q.prevZ = q.z; // 그사이 걸어온 만큼 되돌린다
+    return { world, q };
+  };
+  // (옆으로 side m, 높이 y)를 겨눠 한 발 쏜다.
+  const shoot = (world, q, y, side = 0) => {
+    const p = world.player;
+    const dx = q.x + side - p.x, dz = q.z - p.z;
+    const out = { hit: null, die: null };
+    stepWorld(world, { ...createInput(), fire: true, aiming: true, aimX: dx, aimZ: dz, aimPitch: Math.atan2(y - eye, Math.hypot(dx, dz)) }, STEP);
+    for (let k = 0; k < world.events.count; k++) {
+      const e = world.events.items[k];
+      if (e.type === 'zombieHit') out.hit = { zone: e.zone, damage: e.damage };
+      if (e.type === 'zombieDie') out.die = { zone: e.zone };
+    }
+    return out;
+  };
+  // 머리: 덩치(250)도 한 발. 맞은 힘에 뒤로 날아간다(쓰러지면서도 밀린다).
+  let { world, q } = setup('brute', 20);
+  let r = shoot(world, q, 2.0);
+  assert.deepEqual(r.hit, { zone: 'head', damage: 450 });
+  assert.equal(q.dying, true);
+  assert.equal(r.die.zone, 'head');
+  const z0 = q.z;
+  run(world, 0.3);
+  assert.ok(q.z < z0 - 0.1, `쓰러지며 뒤로 밀린다: ${z0} → ${q.z}`);
+  // 몸통: 덩치는 150만 닳고 뒤로 밀리며 멈칫한다.
+  ({ world, q } = setup('brute', 20));
+  r = shoot(world, q, 1.0);
+  assert.deepEqual(r.hit, { zone: 'torso', damage: 150 });
+  assert.equal(q.hp, 100);
+  assert.ok(q.stagger >= HZ.torso.stagger - 2 * STEP && q.kz < 0, `멈칫 ${q.stagger}, 밀림 ${q.kz}`);
+  // 들키지 않은 좀비: 몸통은 기습 2배(덩치도 한 발), 다리는 배율이 붙지 않는다.
+  ({ world, q } = setup('brute', 20, false));
+  r = shoot(world, q, 1.0);
+  assert.equal(r.hit.damage, 300);
+  assert.equal(q.dying, true);
+  ({ world, q } = setup('walker', 20, false));
+  r = shoot(world, q, 0.3);
+  assert.deepEqual(r.hit, { zone: 'leg', damage: 37.5 });
+  assert.equal(q.hp, 22.5);
+  assert.equal(q.limp, true);
+  assert.equal(q.state, 'alert', '맞고 살아남으면 쫓아온다');
+  assert.ok(q.stagger >= HZ.leg.stagger - 2 * STEP, '고꾸라져 멈춘다');
+  // 다리를 맞은 좀비는 0.4배로 느리다(걷는 좀비 1.5 → 0.6m/s).
+  run(world, 1.0); // 멈칫이 끝나길 기다린다
+  const d0 = Math.hypot(q.x - world.player.x, q.z - world.player.z);
+  run(world, 2.0);
+  const moved = d0 - Math.hypot(q.x - world.player.x, q.z - world.player.z);
+  assert.ok(Math.abs(moved - 1.5 * HZ.leg.slow * 2) < 0.15, `2초 동안 ${moved}m`);
+  // 뛰는 좀비도 다리를 맞으면 살아남아(40 → 2.5) 절뚝거린다.
+  ({ world, q } = setup('runner', 20));
+  r = shoot(world, q, 0.25);
+  assert.equal(r.hit.zone, 'leg');
+  assert.equal(q.hp, 2.5);
+  assert.equal(q.limp, true);
+  // 팔: 마주 보는 좀비의 앞으로 뻗은 팔(옆 0.24m, 높이 0.95m). 그 팔을 못 쓴다 → 때리는 피해 절반.
+  ({ world, q } = setup('walker', 8));
+  r = shoot(world, q, 0.95, 0.24);
+  assert.deepEqual(r.hit, { zone: 'arm', damage: 37.5 });
+  assert.equal(q.hp, 22.5);
+  assert.equal((q.armL ? 1 : 0) + (q.armR ? 1 : 0), 1);
+  assert.ok(Math.abs(q.spin) > 1, '맞은 쪽으로 몸이 돌아간다');
+  run(world, 0.1, { scopeToggle: true }); // 조준경에서 나와 기다린다: 걸어와서 때린다
+  let hurt = -1;
+  for (let i = 0; i < 600 && hurt < 0; i++) {
+    const before = world.player.hp;
+    stepWorld(world, createInput(), STEP);
+    for (let k = 0; k < world.events.count; k++) if (world.events.items[k].type === 'playerHit') hurt = before - world.player.hp;
+  }
+  assert.equal(hurt, 5, '걷는 좀비의 피해 10이 절반(5)으로 줄었다');
+  assert.equal(q.spin, 0, '돌아간 몸은 제자리로 온다');
+  // 같은 높이라도 몸 한가운데를 겨누면 몸통이다(팔은 옆에 있다). 머리 옆을 스치면 맞지 않는다.
+  ({ world, q } = setup('walker', 8));
+  assert.equal(shoot(world, q, 0.95, 0).hit.zone, 'torso');
+  ({ world, q } = setup('walker', 8));
+  assert.equal(shoot(world, q, 1.3, 0.3).hit, null);
+  assert.equal(q.hp, 60);
+  // 조준경 없이 쏘면 부위를 따지지 않는다(위에서 보는 화면의 규칙 그대로).
+  const w2 = emptyMission();
+  place(w2, -9.4, 40);
+  const q2 = guard(w2, 'brute', -9.4, 34, 90);
+  q2.state = 'alert'; q2.task = 'chase';
+  run(w2, 0.6, { weaponSelect: 4 });
+  w2.weapon.spread = 0;
+  const log = run(w2, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
+  assert.equal(q2.hp, 100);
+  assert.equal(q2.zone, '');
+  assert.equal(log.some((e) => e.type === 'zombieHit'), true);
 });
 
 test('저격총: 소리(26m)에 주변 좀비가 쏜 자리로 온다. 좀비에게 맞으면 조준경에서 나온다', () => {

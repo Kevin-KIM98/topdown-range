@@ -114,6 +114,16 @@ export class ScopeCamera {
     this.width = 1;
     this.height = 1;
     this.zoom = 0;
+    this.kick = 0; // 쏠 때 화면이 위로 튄 각도(라디안). 보이는 것만 흔들린다
+  }
+
+  // 쏠 때: 화면이 위로 튀었다가 돌아온다(k = 무기별 세기). 줌이 클수록 각도는 작게(화면에서는 비슷하게 보인다).
+  addKick(k = 1) {
+    this.kick = Math.min(0.05, this.kick + ((this.cfg.kick * Math.PI) / 180 / (this.zoom || 1)) * k);
+  }
+
+  step(dt) {
+    if (this.kick > 0) this.kick = Math.max(0, this.kick - this.kick * Math.min(1, this.cfg.kickRecover * dt) - 0.0002);
   }
 
   resize(w, h) {
@@ -132,8 +142,9 @@ export class ScopeCamera {
     }
     const y = this.cfg.eyeHeight;
     cam.position.set(px, y, pz);
-    const c = Math.cos(pitch);
-    cam.lookAt(px + Math.cos(yaw) * c, y + Math.sin(pitch), pz + Math.sin(yaw) * c);
+    const p = pitch + this.kick;
+    const c = Math.cos(p);
+    cam.lookAt(px + Math.cos(yaw) * c, y + Math.sin(p), pz + Math.sin(yaw) * c);
     cam.updateMatrixWorld();
   }
 

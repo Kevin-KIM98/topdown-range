@@ -209,6 +209,7 @@ export function createZombiesView(config, scene, world) {
           // 뒤로 넘어간 뒤, 사라지기 직전에 바닥으로 가라앉는다.
           const fall = Math.min(1, z.deadFor / Z.fallTime);
           lean = (1 - (1 - fall) * (1 - fall)) * 1.45;
+          if (z.zone === 'head') sway = Math.sin(z.index * 2.4) * 0.5 * fall; // 머리를 맞으면 비틀리며 넘어간다
           const left = Z.fallTime + Z.corpseTime - z.deadFor;
           if (left < 0.5) scaleY = Math.max(0.02, left / 0.5);
         } else {
@@ -225,6 +226,14 @@ export function createZombiesView(config, scene, world) {
             if (since >= 0 && since < 0.18) lean = -0.55 * (1 - since / 0.18); // 때리는 순간: 앞으로 덮친다
           }
           if (z.stagger > 0) lean = 0.25; // 맞고 멈칫
+          // 15번: 다리를 맞으면 몸을 숙이고 크게 절뚝거린다. 팔을 맞으면 그쪽 어깨가 처진다.
+          if (z.limp) {
+            lean = z.stagger > 0 ? -1.0 : -0.5; // 고꾸라졌다가 숙인 채로 온다
+            sway = Math.sin(phase) * 0.3 + 0.12;
+            y = 0;
+            scaleY = 0.86;
+          }
+          if (z.armL || z.armR) sway += ((z.armR ? 1 : 0) - (z.armL ? 1 : 0)) * 0.16;
           if (z.takedown >= 0) lean = 0.5; // 뒤에서 붙잡혔다
           // 4단계: 시야 부채꼴과 머리 위 표시
           if (calmView && z.takedown < 0) {
@@ -243,7 +252,7 @@ export function createZombiesView(config, scene, world) {
             }
           }
         }
-        pose(-z.facing, lean, sway);
+        pose(-(z.facing + (z.spin || 0)), lean, sway);
         composeInto(mesh.instanceMatrix.array, slot, x, y, zz, q.x, q.y, q.z, q.w, 1, scaleY, 1);
         // 맞은 직후에는 잠깐 밝게 번쩍인다.
         const flash = now - z.hitAt < 0.07 && !z.dying;

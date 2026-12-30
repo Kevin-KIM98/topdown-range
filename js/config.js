@@ -191,8 +191,8 @@ export const CONFIG = {
       // speed: 쫓아올 때, patrol: 순찰할 때, investigate: 살피러 갈 때의 빠르기(m/s)
       // pushScale: 밀리는 정도(덩치는 총알에 밀리지 않는다 → 총알 쪽은 staggers=false로 막고, 폭발에만 조금 밀린다)
       walker: { hp: 60, speed: 1.5, patrol: 0.8, investigate: 1.2, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
-      runner: { hp: 40, speed: 3.5, patrol: 1.0, investigate: 1.6, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
-      brute: { hp: 250, speed: 1.0, patrol: 0.6, investigate: 0.8, damage: 25, attackInterval: 1.5, radius: 0.55, staggers: false, pushScale: 0.4 },
+      runner: { tall: 0.88, hp: 40, speed: 3.5, patrol: 1.0, investigate: 1.6, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
+      brute: { tall: 1.55, hp: 250, speed: 1.0, patrol: 0.6, investigate: 0.8, damage: 25, attackInterval: 1.5, radius: 0.55, staggers: false, pushScale: 0.4 },
     },
     attackReach: 0.25, // 몸이 맞닿고 이 거리 이내면 공격
     attackWindup: 0.35, // 때리기 전 뜸(초)
@@ -202,7 +202,7 @@ export const CONFIG = {
     blastPush: 9, // 폭발 중심에서 밀리는 속도(m/s)
     fallTime: 0.4, // 쓰러지는 시간
     corpseTime: 2.0, // 쓰러진 뒤 사라지기까지
-    height: 1.7, // 명중 높이 계산용
+    height: 1.47, // 걷는 좀비의 키(m, 그려진 모양 그대로). 명중 높이·부위 판정에 쓴다. 종류별 키 = 이 값 × tall
     stainSize: 1.1, // 쓰러진 자리에 남는 얼룩 크기(m)
     // 길 찾기: 사격장을 이 크기의 칸으로 나눠 사수까지의 길을 계산한다
     pathCell: 0.25,
@@ -273,10 +273,29 @@ export const CONFIG = {
     },
     wheel: ['mag', 'grip', 'barrel', 'laser'], // 휠에 놓이는 순서
   },
+  // ── 4단계 15번: 저격 부위별 피해와 효과(조준경 사격에만 쓴다) ──
+  // 범위는 좀비 키에 대한 비율, 팔의 자리는 걷는 좀비 기준 m(종류별 tall을 곱한다). 그려진 좀비 모양과 같다.
+  hitZones: {
+    headFrom: 0.77, // 이 위는 머리
+    headHalf: 0.22, // 머리의 좌우 반폭(m). 이보다 옆은 머리 옆을 스친 것으로 본다(안 맞음)
+    legsBelow: 0.34, // 이 아래는 다리
+    armFrom: 0.56, armTo: 0.77, // 팔이 있는 높이
+    armNear: [0.05, 0.26], armFar: [0.55, 0.2], // 앞으로 뻗은 팔: 어깨와 손의 자리(앞쪽 m, 옆쪽 m)
+    armThick: 0.11, // 팔의 굵기(판정 반폭 m)
+    // damage: 피해 배율, push: 밀리는 세기(zombie.bulletPush에 곱한다), stagger: 멈칫하는 시간(초)
+    head: { name: '머리', damage: 3, push: 3.5, stagger: 0 },
+    torso: { name: '몸통', damage: 1, push: 2.2, stagger: 0.3 },
+    // spin: 맞은 쪽으로 몸이 돌아가는 각도(라디안), attack: 못 쓰게 된 팔 수(0·1·2)에 따른 때리는 피해 배율
+    arm: { name: '팔', damage: 0.25, push: 0.6, stagger: 0.4, spin: 1.2, attack: [1, 0.5, 0.2] },
+    // slow: 다리를 맞은 뒤의 빠르기 배율
+    leg: { name: '다리', damage: 0.25, push: 0.4, stagger: 0.8, slow: 0.4 },
+  },
   // ── 4단계 13번: 1인칭 저격 모드(조준경). 저격총을 들었을 때만 쓴다 ──
   scope: {
-    eyeHeight: 1.5, // 눈높이(m). 조준경으로 쏜 탄은 이 높이로 날아가 이보다 낮은 것 위를 지나간다
-    clearBelow: 1.45, // 이 높이보다 낮은 표적(상자·방벽·차·가스통·산울타리)은 조준경 사격을 막지 않는다
+    eyeHeight: 1.5, // 눈높이(m). 조준경으로 쏜 탄은 이 높이에서 조준점이 가리키는 곳으로 날아간다(낮은 것은 위로 넘기고, 내려다보고 쏘면 그 윗면·바닥에 맞는다)
+    startPitch: -2, // 조준경을 켰을 때 보는 위아래 각도(도): 15m 앞 좀비의 가슴 높이
+    kick: 1.1, // 쏠 때 조준경 화면이 위로 튀는 각도(도, 줌 1배 기준. 줌이 클수록 작아진다). 보이는 것만 흔들리고 조준은 그대로다
+    kickRecover: 9, // 튄 화면이 돌아오는 빠르기(1/초)
     fov: 50, // 줌 1배일 때의 세로 화각(도)
     zooms: [2, 4], // 줌 단계
     pitchMax: 14, // 위아래로 볼 수 있는 각도(도)

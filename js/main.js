@@ -141,7 +141,7 @@ function buildSession(mapId) {
 
 // 규칙 쪽에서 일어난 일을 효과로 바꾼다.
 function handleEvents() {
-  const { world, effects, impacts, targetsView, explosions, zombiesView, followCam, shooter } = S;
+  const { world } = S;
   const player = world.player;
   const ev = world.events;
   const aimX = Math.cos(player.aim);
@@ -149,6 +149,14 @@ function handleEvents() {
   const breakable = !!world.targets.destruction; // 3-D: 파괴가 켜진 맵인가
   for (let i = 0; i < ev.count; i++) {
     const e = ev.items[i];
+    // 효과 하나가 잘못돼도 나머지 사건과 이번 화면은 그대로 처리한다(오류는 콘솔에 남긴다).
+    try { handleEvent(e, world, aimX, aimZ, breakable); } catch (err) { console.error(`사건 처리 오류(${e.type}):`, err); }
+  }
+}
+
+function handleEvent(e, world, aimX, aimZ, breakable) {
+  const { effects, impacts, targetsView, explosions, zombiesView, followCam, shooter } = S;
+  {
     switch (e.type) {
       case 'shot': {
         // 산탄총은 알마다 사건이 온다: 궤적·명중 효과는 알마다, 흔들림·밀림은 첫 알에만(무기별 세기).
@@ -168,6 +176,7 @@ function handleEvents() {
           const k = st.shake ?? 1;
           followCam.addShake(CONFIG.camera.shakePerShot * k);
           followCam.addKick(aimX, aimZ, CONFIG.camera.kickPerShot * k);
+          if (world.player.scoped) scopeCam.addKick(k / 3.2); // 조준경 화면이 위로 튄다(저격총 세기 3.2를 1로)
         }
         break;
       }
@@ -208,6 +217,9 @@ function handleEvents() {
       // 3-A: 좀비·체력
       case 'zombieHit':
         impacts.onFleshHit(e);
+        if (world.player.scoped) ui.scopeHit(e.hp <= 0 || e.zone === 'head'); // 조준경: 맞았다는 표시(쓰러뜨리면 붉게)
+        // 15번: 맞은 부위와 피해를 그 자리에 띄운다.
+        if (e.zone) damageNumbers.spawn(e.x, e.y, e.z, `${CONFIG.hitZones[e.zone].name} ${Math.round(e.damage)}`, e.hp <= 0 || e.zone === 'head');
         break;
       case 'zombieDie':
         impacts.onZombieDie(e);
@@ -319,6 +331,7 @@ function frame(now) {
     impacts.stepCars(world.targets, STEP);
     impacts.step(STEP);
     explosions.step(STEP);
+    scopeCam.step(STEP);
     acc -= STEP;
     steps += 1;
   }

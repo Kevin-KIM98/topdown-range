@@ -93,6 +93,24 @@ export function createImpacts(config, scene, solids) {
     const sr = Math.sin(roll / 2), cr = Math.cos(roll / 2);
     const i = decalRing.next();
     decalSolid[i] = e.index;
+    if (e.ny) {
+      // 위를 보는 면(물체의 윗면·바닥, 조준경으로 내려다보고 쏜 것): 판을 눕혀서 놓는다.
+      x = e.x; z = e.z;
+      if (s) {
+        x = Math.max(s.minX + half, Math.min(s.maxX - half, x));
+        z = Math.max(s.minZ + half, Math.min(s.maxZ - half, z));
+      }
+      const q = Math.SQRT1_2;
+      composeInto(decalMesh.instanceMatrix.array, i,
+        x, (s ? s.height : 0) + 0.03, z,
+        -q * cr, q * sr, q * sr, q * cr,
+        size, size, 1);
+      decalMesh.setColorAt(i, color.setRGB(r, g, b));
+      decalMesh.count = decalRing.used;
+      decalMesh.instanceMatrix.needsUpdate = true;
+      decalMesh.instanceColor.needsUpdate = true;
+      return;
+    }
     composeInto(decalMesh.instanceMatrix.array, i,
       x + e.nx * 0.012, y, z + e.nz * 0.012,
       sy * sr, sy * cr, cy * sr, cy * cr,
@@ -271,10 +289,17 @@ export function createImpacts(config, scene, solids) {
     // 탄이 무언가에 맞았을 때(재질별 효과). e는 발사 사건.
     // chunky = 콘크리트가 파이는 맵(3-D 거리): 조각이 떨어지고 깨진 자국이 크게 남는다.
     onHit(e, chunky = false) {
-      const { x, y, z, nx, nz } = e;
+      const { x, nx, nz } = e;
+      const z = e.z;
       const px = x + nx * 0.03;
       const pz = z + nz * 0.03;
-      if (e.material === 'wood') {
+      const y = e.y + (e.ny ? 0.03 : 0);
+      if (e.material === 'ground') {
+        // 바닥(조준경으로 내려다보고 쏜 것): 흙먼지가 위로 피어오르고 작은 자국이 남는다.
+        emit(6, px, y, pz, 0, 1.4, 0, 0.7, 0.8, 2.6, 0.45, 0.9, 0.09, 0.3, -0.3, 3, 0.5, 0.48, 0.44, false);
+        emit(4, px, y, pz, 0, 2.2, 0, 0.9, 2, 5, 0.25, 0.5, 0.045, 0.03, 10, 1, 0.34, 0.32, 0.3, false);
+        addDecal(e, 0.1, 0.095, 0.09, 1.3);
+      } else if (e.material === 'wood') {
         // 나무 조각 + 먼지 (판자 파편은 onCrateHit에서)
         emit(7, px, y, pz, nx, 0.5, nz, 0.8, 2, 5, 0.35, 0.7, 0.055, 0.04, 12, 1, 0.74, 0.54, 0.31, false);
         emit(3, px, y, pz, nx, 0.4, nz, 0.6, 0.5, 1.5, 0.4, 0.7, 0.08, 0.24, -0.5, 3, 0.55, 0.46, 0.35, false);
@@ -399,6 +424,17 @@ export function createImpacts(config, scene, solids) {
     onFleshHit(e) {
       emit(5, e.x, e.y, e.z, e.nx, 0.4, e.nz, 0.8, 1.5, 4.5, 0.3, 0.6, 0.06, 0.04, 11, 1, 0.36, 0.62, 0.22, false);
       emit(2, e.x, e.y, e.z, e.dx, 0.3, e.dz, 0.6, 1.5, 3.5, 0.3, 0.5, 0.05, 0.035, 11, 1, 0.2, 0.36, 0.14, false);
+      // 15번: 저격 부위별 — 머리는 뒤로 크게 튀고, 몸통은 뒤로 뿜고, 팔은 옆으로, 다리는 발밑에 흙먼지.
+      if (e.zone === 'head') {
+        emit(12, e.x, e.y, e.z, e.dx * 1.6, 0.9, e.dz * 1.6, 1.0, 2.5, 7, 0.35, 0.8, 0.07, 0.04, 11, 1, 0.34, 0.6, 0.2, false);
+        emit(5, e.x, e.y, e.z, e.dx, 0.6, e.dz, 0.5, 0.5, 1.6, 0.5, 0.9, 0.12, 0.34, -0.3, 3, 0.3, 0.48, 0.2, false);
+      } else if (e.zone === 'torso') {
+        emit(8, e.x, e.y, e.z, e.dx * 1.4, 0.3, e.dz * 1.4, 0.7, 2, 6, 0.3, 0.6, 0.06, 0.04, 11, 1, 0.3, 0.55, 0.19, false);
+      } else if (e.zone === 'arm') {
+        emit(6, e.x, e.y, e.z, e.nx, 0.2, e.nz, 1.2, 2, 5, 0.3, 0.6, 0.055, 0.04, 12, 1, 0.5, 0.62, 0.36, false);
+      } else if (e.zone === 'leg') {
+        emit(5, e.x, 0.08, e.z, 0, 0.8, 0, 0.8, 0.6, 2, 0.4, 0.8, 0.09, 0.3, -0.3, 3, 0.5, 0.48, 0.44, false);
+      }
     },
 
     // 좀비가 쓰러질 때: 파편이 한 번 크게 튄다.

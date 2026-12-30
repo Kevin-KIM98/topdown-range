@@ -329,11 +329,12 @@ export function stepCalm(world, q, dt) {
   const S = world.config.stealth;
   const T = world.zombies.cfg.types[q.type];
   const turn = S.turnRate * dt;
+  const slow = q.limp ? world.config.hitZones.leg.slow : 1; // 다리를 맞으면 절뚝거린다(15번)
   q.taskTime += dt;
   if (q.takedown >= 0) return; // 붙잡혀 있다
 
   if (q.task === 'goto') {
-    const arrived = followPath(q, T.investigate, dt, turn);
+    const arrived = followPath(q, T.investigate * slow, dt, turn);
     // 다 갔거나, 길이 끊겼거나(막힌 자리), 너무 오래 걸리면 그 자리에서 둘러본다.
     const near = Math.hypot(q.tx - q.x, q.tz - q.z) <= 0.8;
     if (arrived && !near && q.pathLen >= (q.path.length >> 1)) { pathTo(world, q, q.tx, q.tz); return; }
@@ -355,7 +356,7 @@ export function stepCalm(world, q, dt) {
     return;
   }
   if (q.task === 'return') {
-    if (followPath(q, T.patrol, dt, turn) || q.taskTime > 90) { q.task = 'patrol'; q.wait = 0; q.taskTime = 0; }
+    if (followPath(q, T.patrol * slow, dt, turn) || q.taskTime > 90) { q.task = 'patrol'; q.wait = 0; q.taskTime = 0; }
     return;
   }
   // 순찰·경계
@@ -374,7 +375,7 @@ export function stepCalm(world, q, dt) {
       q.wait = S.patrolPause;
       return;
     }
-    const step = Math.min(d, T.patrol * dt);
+    const step = Math.min(d, T.patrol * slow * dt);
     q.x += (dx / d) * step;
     q.z += (dz / d) * step;
     turnToward(q, Math.atan2(dz, dx), turn);

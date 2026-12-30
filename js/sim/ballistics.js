@@ -3,6 +3,8 @@
 
 // 직선(ox,oz)+(dx,dz)*t 가 사각형 box{minX,maxX,minZ,maxZ}에 처음 닿는 t를 구한다.
 // 닿지 않거나 maxT를 넘으면 -1. 닿으면 out.nx/out.nz에 맞은 면의 바깥 방향을 적는다.
+let boxExit = 0; // 방금 본 사각형에서 직선이 빠져나가는 거리(castRay3가 윗면 명중을 가릴 때 쓴다)
+
 export function rayBox(ox, oz, dx, dz, box, maxT, out) {
   let tEnter = -Infinity;
   let tExit = Infinity;
@@ -34,6 +36,7 @@ export function rayBox(ox, oz, dx, dz, box, maxT, out) {
   if (tEnter > tExit) return -1; // 빗나감
   if (tEnter < 0) return -1; // 출발점이 사각형 안이거나 뒤쪽
   if (tEnter > maxT) return -1; // 사거리 밖
+  boxExit = tExit;
   if (out) { out.nx = nx; out.nz = nz; }
   return tEnter;
 }
@@ -42,8 +45,7 @@ const tmpNormal = { nx: 0, nz: 0 };
 
 // solids 중 가장 먼저 닿는 것을 찾는다. active=false인 것은 건너뛴다.
 // out = { hit, t, solid, nx, nz }. 못 맞히면 hit=false, t=maxT.
-// minHeight를 주면 그보다 낮은 것은 건너뛴다(조준경 사격: 눈높이로 날아가 낮은 엄폐물 위를 지나간다).
-export function castRay(solids, ox, oz, dx, dz, maxT, out, minHeight = 0) {
+export function castRay(solids, ox, oz, dx, dz, maxT, out) {
   out.hit = false;
   out.t = maxT;
   out.solid = null;
@@ -51,7 +53,7 @@ export function castRay(solids, ox, oz, dx, dz, maxT, out, minHeight = 0) {
   out.nz = 0;
   for (let i = 0; i < solids.length; i++) {
     const s = solids[i];
-    if (!s.active || s.height < minHeight) continue;
+    if (!s.active) continue;
     const t = rayBox(ox, oz, dx, dz, s, out.t, tmpNormal);
     if (t >= 0 && t < out.t) {
       out.hit = true;
@@ -59,6 +61,44 @@ export function castRay(solids, ox, oz, dx, dz, maxT, out, minHeight = 0) {
       out.solid = s;
       out.nx = tmpNormal.nx;
       out.nz = tmpNormal.nz;
+    }
+  }
+  return out.hit;
+}
+
+// 조준경 사격: 높이까지 본다. 눈높이 oy에서 나가 1m 갈 때마다 slope만큼 오르내리는 직선이 처음 닿는 것을 찾는다.
+// 그래서 조준점이 가리키는 바로 그곳에 맞는다: 낮은 엄폐물은 위로 넘기고, 내려다보고 쏘면 그 윗면이나 바닥에 맞는다.
+// out = { hit, t, solid, nx, nz, top, ground }. top = 물체의 윗면, ground = 바닥(solid 없음). 못 맞히면 hit=false, t=maxT.
+export function castRay3(solids, ox, oy, oz, dx, dz, slope, maxT, out) {
+  out.hit = false;
+  out.t = maxT;
+  out.solid = null;
+  out.nx = 0;
+  out.nz = 0;
+  out.top = false;
+  out.ground = false;
+  if (slope < 0) {
+    const tg = -oy / slope; // 바닥에 닿는 거리
+    if (tg < out.t) { out.hit = true; out.t = tg; out.ground = true; }
+  }
+  for (let i = 0; i < solids.length; i++) {
+    const s = solids[i];
+    if (!s.active) continue;
+    const t = rayBox(ox, oz, dx, dz, s, out.t, tmpNormal);
+    if (t < 0) continue;
+    if (oy + slope * t <= s.height) {
+      // 옆면
+      out.hit = true; out.t = t; out.solid = s;
+      out.nx = tmpNormal.nx; out.nz = tmpNormal.nz;
+      out.top = false; out.ground = false;
+    } else if (slope < 0) {
+      // 옆면 위로 들어왔다: 물체 위를 지나는 동안 윗면 높이까지 내려오면 윗면에 맞는다.
+      const tTop = (s.height - oy) / slope;
+      if (tTop <= boxExit && tTop < out.t) {
+        out.hit = true; out.t = tTop; out.solid = s;
+        out.nx = 0; out.nz = 0;
+        out.top = true; out.ground = false;
+      }
     }
   }
   return out.hit;

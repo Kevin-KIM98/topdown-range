@@ -27,6 +27,11 @@ export function createZombies(config) {
       nextAttackAt: 0, // 다음 공격을 시작할 수 있는 시각
       deadFor: 0, // 쓰러진 뒤 지난 시간
       hitAt: -1, // 마지막으로 맞은 시각(화면에서 번쩍임 표시용)
+      // 저격 부위별 효과(15번)
+      armL: false, armR: false, // 못 쓰게 된 팔(왼쪽·오른쪽)
+      limp: false, // 다리를 맞아 절뚝거린다
+      spin: 0, // 팔을 맞아 몸이 돌아간 각도(금방 돌아온다. 화면용)
+      zone: '', // 마지막으로 맞은 부위
     })),
     alive: 0, // 살아서 움직이는 수(쓰러진 것 제외)
     spawned: 0,
@@ -69,6 +74,7 @@ export function spawnZombie(world, type, x, z, post = null) {
   slot.nextAttackAt = 0;
   slot.deadFor = 0;
   slot.hitAt = -1;
+  slot.armL = false; slot.armR = false; slot.limp = false; slot.spin = 0; slot.zone = '';
   clearStealth(slot, world.time);
   if (post) initPost(slot, post);
   zs.alive += 1;
@@ -80,7 +86,8 @@ export function spawnZombie(world, type, x, z, post = null) {
 
 // 좀비에게 피해를 준다. (dirX,dirZ)=밀리는 방향(단위 벡터), push=밀리는 속도(m/s), stagger=멈칫 여부.
 // (x,y,z)=맞은 자리(효과용). 죽으면 true.
-export function damageZombie(world, zb, damage, dirX, dirZ, push, stagger, x, y, z) {
+// zone·side = 조준경 사격의 맞은 부위(head|torso|arm|leg)와 팔의 좌우(-1 왼쪽, 1 오른쪽): 부위별 효과를 준다.
+export function damageZombie(world, zb, damage, dirX, dirZ, push, stagger, x, y, z, zone = '', side = 0) {
   if (!zb.live || zb.dying) return false;
   const zs = world.zombies;
   const T = zs.cfg.types[zb.type];
@@ -89,9 +96,21 @@ export function damageZombie(world, zb, damage, dirX, dirZ, push, stagger, x, y,
   zb.kx += dirX * push * T.pushScale;
   zb.kz += dirZ * push * T.pushScale;
   if (stagger && T.staggers) zb.stagger = zs.cfg.staggerTime;
+  zb.zone = zone;
+  if (zone) {
+    // 부위별 효과: 저격탄은 덩치도 멈칫하게 한다.
+    const HZ = world.config.hitZones;
+    zb.stagger = Math.max(zb.stagger, HZ[zone].stagger);
+    if (zone === 'arm') {
+      if (side < 0) zb.armL = true; else zb.armR = true;
+      zb.spin = HZ.arm.spin * (side < 0 ? -1 : 1); // 맞은 팔 쪽으로 몸이 돌아간다
+    } else if (zone === 'leg') {
+      zb.limp = true;
+    }
+  }
 
   const e = world.events.push('zombieHit');
-  e.index = zb.index; e.material = zb.type; e.damage = damage; e.hp = zb.hp;
+  e.index = zb.index; e.material = zb.type; e.damage = damage; e.hp = zb.hp; e.zone = zone;
   e.x = x; e.y = y; e.z = z; e.nx = -dirX; e.nz = -dirZ; e.dx = dirX; e.dz = dirZ;
 
   if (zb.hp <= 0) {
@@ -101,7 +120,7 @@ export function damageZombie(world, zb, damage, dirX, dirZ, push, stagger, x, y,
     zs.alive -= 1;
     zs.killed += 1;
     const d = world.events.push('zombieDie');
-    d.index = zb.index; d.material = zb.type; d.x = zb.x; d.z = zb.z; d.dx = dirX; d.dz = dirZ;
+    d.index = zb.index; d.material = zb.type; d.x = zb.x; d.z = zb.z; d.dx = dirX; d.dz = dirZ; d.zone = zone;
     return true;
   }
   // 4단계: 맞고도 살아 있으면 바로 발견 상태가 되어 쫓아온다(소리쳐 가까운 좀비도 부른다).
@@ -109,10 +128,18 @@ export function damageZombie(world, zb, damage, dirX, dirZ, push, stagger, x, y,
   return false;
 }
 
+// 좀비의 키(m): 종류마다 다르다(뛰는 좀비는 작고 덩치는 크다. 그리는 크기와 같다).
+export function zombieHeight(cfg, q) {
+  return cfg.height * (cfg.types[q.type].tall || 1);
+}
+
 // 직선 (ox,oz)+(dx,dz)*t 가 처음 닿는 좀비를 찾는다(쓰러진 것은 통과). out = { zombie, t }
-export function rayZombies(zs, ox, oz, dx, dz, maxT, out) {
+// oy·slope를 주면 높이까지 본다(조준경 사격): 그 거리에서 탄의 높이가 좀비 키 안에 있어야 맞는다.
+// 높이까지 볼 때는 맞은 부위도 적는다: out.zone(head|torso|arm|leg), out.side(팔의 좌우: -1 왼쪽, 1 오른쪽). hz = config.hitZones
+export function rayZombies(zs, ox, oz, dx, dz, maxT, out, oy = 0, slope = null, hz = null) {
   out.zombie = null;
   out.t = maxT;
+  out.zone = ''; out.side = 0;
   if (zs.alive === 0) return false;
   for (let i = 0; i < zs.list.length; i++) {
     const q = zs.list[i];
@@ -126,7 +153,34 @@ export function rayZombies(zs, ox, oz, dx, dz, maxT, out) {
     const r2 = q.radius * q.radius;
     if (d2 > r2) continue;
     const t = along - Math.sqrt(r2 - d2);
-    if (t >= 0 && t < out.t) { out.t = t; out.zombie = q; }
+    if (t < 0 || t >= out.t) continue;
+    let zone = '', side = 0;
+    if (slope !== null) {
+      const y = oy + slope * along; // 몸 한가운데를 지날 때의 높이
+      const H = zombieHeight(zs.cfg, q);
+      if (y < 0 || y > H + 0.03) continue; // 머리 위로 넘어가거나 발밑 바닥에 박힌다
+      if (hz) {
+        const k = zs.cfg.types[q.type].tall || 1;
+        const f = y / H;
+        const lateral = fx * dz - fz * dx; // 직선에서 몸 한가운데까지의 옆 거리(부호 있음)
+        zone = f >= hz.headFrom ? 'head' : f < hz.legsBelow ? 'leg' : 'torso';
+        if (zone === 'head' && Math.abs(lateral) > hz.headHalf * k) continue; // 머리 옆을 스쳤다
+        if (f >= hz.armFrom && f < hz.armTo) {
+          // 앞으로 뻗은 두 팔(선분)과 직선의 거리로 팔에 맞았는지 본다. 몸에 가려진 팔(몸 뒤쪽)은 몸통으로 친다.
+          const cf = Math.cos(q.facing), sf = Math.sin(q.facing);
+          let best = hz.armThick * k;
+          for (let s = -1; s <= 1; s += 2) {
+            const ax = fx + (cf * hz.armNear[0] - sf * s * hz.armNear[1]) * k, az = fz + (sf * hz.armNear[0] + cf * s * hz.armNear[1]) * k;
+            const bx = fx + (cf * hz.armFar[0] - sf * s * hz.armFar[1]) * k, bz = fz + (sf * hz.armFar[0] + cf * s * hz.armFar[1]) * k;
+            const ca = ax * dz - az * dx, cb = bx * dz - bz * dx;
+            const dist = ca * cb <= 0 ? 0 : Math.min(Math.abs(ca), Math.abs(cb));
+            const armAlong = ((ax + bx) * dx + (az + bz) * dz) / 2;
+            if (dist <= best && (armAlong < along || Math.abs(lateral) > 0.2 * k)) { best = dist - 1e-6; zone = 'arm'; side = s; }
+          }
+        }
+      }
+    }
+    out.t = t; out.zombie = q; out.zone = zone; out.side = side;
   }
   return out.zombie !== null;
 }
@@ -165,11 +219,24 @@ export function stepZombies(world, dt) {
     if (!q.live) continue;
     q.prevX = q.x;
     q.prevZ = q.z;
+    if (q.spin !== 0) { q.spin *= Math.exp(-5 * dt); if (Math.abs(q.spin) < 0.01) q.spin = 0; } // 돌아간 몸이 제자리로
 
     if (q.dying) {
       // 쓰러졌다가 정해진 시간이 지나면 사라진다.
       q.deadFor += dt;
       if (q.deadFor >= Z.fallTime + Z.corpseTime) q.live = false;
+      // 쓰러지면서도 맞은 힘에 밀려 미끄러진다(저격탄에 머리를 맞으면 멀리 날아간다). 벽은 뚫지 않는다.
+      if (q.kx !== 0 || q.kz !== 0) {
+        q.x += q.kx * dt;
+        q.z += q.kz * dt;
+        q.kx *= decay;
+        q.kz *= decay;
+        if (Math.abs(q.kx) + Math.abs(q.kz) < 0.02) { q.kx = 0; q.kz = 0; }
+        for (let k = 0; k < solids.length; k++) {
+          const s = solids[k];
+          if (s.active) pushOutCircle(q, q.radius, s, push);
+        }
+      }
       continue;
     }
 
@@ -202,7 +269,8 @@ export function stepZombies(world, dt) {
       q.windup -= dt;
       if (q.windup <= 1e-9) {
         q.windup = -1;
-        if (dist <= reach + Z.attackSlack) hurtPlayer(world, T.damage, q.x, q.z);
+        // 팔을 맞은 좀비는 약하게 때린다(15번).
+        if (dist <= reach + Z.attackSlack) hurtPlayer(world, T.damage * config.hitZones.arm.attack[(q.armL ? 1 : 0) + (q.armR ? 1 : 0)], q.x, q.z);
       }
     } else if (inReach && q.stagger <= 0 && world.time >= q.nextAttackAt - 1e-9) {
       q.windup = Z.attackWindup;
@@ -221,8 +289,9 @@ export function stepZombies(world, dt) {
         const field = q.radius > zs.fields.small.radius ? zs.fields.large : zs.fields.small;
         if (fieldDirection(field, q.x, q.z, way)) { mx = way.x; mz = way.z; }
       }
-      q.x += mx * T.speed * dt;
-      q.z += mz * T.speed * dt;
+      const speed = T.speed * (q.limp ? config.hitZones.leg.slow : 1); // 다리를 맞으면 절뚝거린다
+      q.x += mx * speed * dt;
+      q.z += mz * speed * dt;
     }
     // 밀려남(총알·폭발)
     q.x += q.kx * dt;

@@ -433,7 +433,7 @@ export function createInput(config, dom) {
         scope.on = !!player.scoped;
         lookId = -1;
         if (scope.on) {
-          scope.yaw = player.aim; scope.pitch = 0;
+          scope.yaw = player.aim; scope.pitch = ((SC.startPitch || 0) * Math.PI) / 180;
           if (mode === 'mouse') { try { const pr = dom.scope.requestPointerLock && dom.scope.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* 잠금이 안 돼도 A·D로 돌릴 수 있다 */ } }
         } else if (document.pointerLockElement) { try { document.exitPointerLock(); } catch { /* 무시 */ } }
       }
@@ -450,6 +450,7 @@ export function createInput(config, dom) {
       scopeLatch = false;
 
       out.aiming = false;
+      out.aimPitch = 0;
       out.fire = false;
       if (mode === 'touch') {
         // 조준 스틱은 없앴다(4단계 13번). 사격은 "발사" 단추: 누른 채 끌면 그 방향으로 조준한다.
@@ -486,6 +487,7 @@ export function createInput(config, dom) {
       if (scope.on) { // 조준경을 볼 때는 시선이 곧 조준 방향이다
         out.aiming = true;
         out.aimX = Math.cos(scope.yaw);
+        out.aimPitch = scope.pitch;
         out.aimZ = Math.sin(scope.yaw);
       }
 

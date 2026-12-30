@@ -249,7 +249,7 @@ export const CONFIG = {
       },
       // 소음 권총(4단계): 소리가 4m밖에 안 퍼지고, 들키지 않은 좀비에게는 피해 3배(걷는·뛰는 좀비는 한 발).
       pistol: {
-        name: '소음 권총', magazine: 12, roundsPerMinute: 300, reloadTime: 1.3, range: 14, damage: 20,
+        name: '소음 권총', icon: 'assets/weapons/pistol.png', magazine: 12, roundsPerMinute: 300, reloadTime: 1.3, range: 14, damage: 20,
         spreadMin: 0.006, spreadMax: 0.05, spreadPerShot: 0.014, spreadRecover: 0.14, spreadRecoverDelay: 0.12,
         shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3,
         attachments: [],

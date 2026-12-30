@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { composeInto, hideInstance, canvasTexture, mergeColored } from './util.js';
 import { createBuildingMesh } from './buildings.js';
+import { createPlaceMeshes, BUILDING_STYLES } from './places.js';
 
 function crateTexture() {
   return canvasTexture(128, 128, (ctx, w, h) => {
@@ -94,7 +95,9 @@ export function createTargetsView(config, targets, scene) {
   canisterMesh.count = targets.canisters.length;
 
   // 3-C·3-F: 건물(블록)과 세워 둔 차. 맵에 없으면 만들지 않는다.
-  const buildings = targets.blocks.filter((b) => b.kind === 'building');
+  // 건물 그림이 그리는 모양(건물·가게·마당)과, 장소 부품(컨테이너·담·가판대…)을 나눈다.
+  const buildings = targets.blocks.filter((b) => b.kind === 'building' && BUILDING_STYLES.includes(b.style));
+  const placeBlocks = targets.blocks.filter((b) => b.kind === 'building' && !BUILDING_STYLES.includes(b.style));
   const cars = targets.blocks.filter((b) => b.kind === 'car');
   const extra = [];
   const panes = []; // 창문 하나하나: { x, y, z, w, h, color, broken }
@@ -126,6 +129,11 @@ export function createTargetsView(config, targets, scene) {
       windowMesh.setColorAt(i, dummyColor.set(pane.color));
     });
     scene.add(windowMesh);
+  }
+  let places = null;
+  if (placeBlocks.length) {
+    places = createPlaceMeshes(placeBlocks, config.maps[config.mapId].surfaces || null);
+    extra.push(...places.meshes);
   }
   if (cars.length) {
     const L = config.maps[config.mapId].car;
@@ -300,7 +308,7 @@ export function createTargetsView(config, targets, scene) {
         if (carPunch[i] > 0) { carPunch[i] = Math.max(0, carPunch[i] - dt * 1.4); carDirty = true; }
         if (carShown[i] !== state) carDirty = true;
       });
-      if (carDirty) {
+      if (carDirty && carMesh) {
         cars.forEach((c, i) => {
           carShown[i] = c.wrecked ? -1 : c.hp;
           const worn = 1 - c.hp / D.car.hp; // 0=새 차, 1=내구도 0
@@ -326,6 +334,7 @@ export function createTargetsView(config, targets, scene) {
     wallMesh,
     canisterMesh,
     buildingMesh,
+    places, // 5단계: 장소 부품(컨테이너·담·가판대…). 없으면 null
     carMesh,
     windowMesh,
     panes,
@@ -347,7 +356,7 @@ export function createTargetsView(config, targets, scene) {
     },
     // 깨진 창문을 처음대로("다시 하기")
     resetDecor() {
-      if (!windowMesh) return;
+      if (!windowMesh || !panes.length) return;
       panes.forEach((pane, i) => {
         pane.broken = false;
         windowMesh.setColorAt(i, dummyColor.set(pane.color));

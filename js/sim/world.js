@@ -27,6 +27,7 @@ export function createInput() {
     grenadeX: 0, grenadeZ: 0, // 던질 목표 지점
     startMission: false, // 잠입 임무 시작(시작 화면의 "잠입 임무")
     takedown: false, // 이번 스텝에 "제거"를 눌렀다(은밀 제거)
+    scopeToggle: false, // 이번 스텝에 "조준경"을 눌렀다(저격총: 1인칭 저격 모드 켜기/끄기)
     restart: false, // 결과 화면의 "다시 하기" 버튼
     weaponSelect: -1, // 3-B: 이 번호의 무기로 바꾼다(-1 = 안 바꿈)
     weaponNext: 0, // 1 = 다음 무기, -1 = 이전 무기
@@ -70,12 +71,15 @@ function fireShot(world) {
   const muzzleZ = player.z + az * P.muzzleForward;
 
   // 산탄총은 한 번에 여러 알: 알마다 따로 흩어지고 따로 맞는다.
-  const spread = consumeSpread(weapon);
+  // 조준경을 보고 쏘면 퍼짐이 거의 없고, 눈높이로 날아가 낮은 엄폐물 위를 지나간다.
+  const scoped = player.scoped && W.scope;
+  const bloom = consumeSpread(weapon);
+  const spread = scoped ? W.scopeSpread : bloom;
   const pellets = W.pellets || 1;
-  for (let k = 0; k < pellets; k++) firePellet(world, W, spread, k, muzzleX, muzzleZ);
+  for (let k = 0; k < pellets; k++) firePellet(world, W, spread, k, muzzleX, muzzleZ, scoped ? config.scope.clearBelow : 0);
 }
 
-function firePellet(world, W, spread, pellet, muzzleX, muzzleZ) {
+function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, minHeight) {
   const { config, player, targets, events } = world;
   const P = config.player;
   applySpread(player.aim, spread, W.pitchSpreadRatio, world.rng, spreadOut);
@@ -85,7 +89,7 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ) {
   // 판정은 몸 중심에서 시작한다(총구가 벽 속에 들어가도 벽 너머를 맞히지 않게).
   // 사거리는 총구부터 잰다.
   const maxT = P.muzzleForward + W.range;
-  castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
+  castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray, minHeight);
 
   // 좀비: 표적보다 앞에 있으면 총알은 처음 닿은 좀비에서 멈춘다.
   const hitZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
@@ -94,7 +98,7 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ) {
   const e = events.push('shot');
   e.pellet = pellet;
   e.dx = dx; e.dz = dz;
-  e.ox = muzzleX; e.oy = P.muzzleHeight; e.oz = muzzleZ;
+  e.ox = muzzleX; e.oy = minHeight > 0 ? config.scope.eyeHeight - 0.12 : P.muzzleHeight; e.oz = muzzleZ;
   e.x = player.x + dx * hitT;
   e.z = player.z + dz * hitT;
   const rise = Math.tan(spreadOut.pitch) * hitT;
@@ -132,6 +136,15 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ) {
 
 // input은 createInput() 모양. dt는 고정 타임스텝.
 const frozenInput = createInput(); // 결과 화면에서는 조작을 받지 않는다
+const scopedInput = createInput(); // 조준경을 보는 동안: 이동만 뺀 입력
+
+// 조준경을 켜고 끈다(화면 쪽이 'scope' 사건을 보고 1인칭 화면으로 바꾼다).
+export function setScoped(world, on) {
+  if (world.player.scoped === on) return;
+  world.player.scoped = on;
+  const e = world.events.push('scope');
+  e.hit = on;
+}
 
 export function stepWorld(world, input, dt) {
   const { config, player, targets, events, game } = world;
@@ -144,12 +157,24 @@ export function stepWorld(world, input, dt) {
   const over = game.mode === 'won' || game.mode === 'lost';
   const inp = over ? frozenInput : input;
 
-  stepPlayer(player, inp, dt, config.player, config.arena, targets.solids, world.zombies.alive > 0 ? world.zombies.list : null);
+  // 4단계 13번: 조준경(1인칭 저격 모드). 저격총을 들었을 때만 켤 수 있고, 보는 동안에는 이동하지 못한다.
+  if (inp.scopeToggle && !over) {
+    if (player.scoped) setScoped(world, false);
+    else if (world.weapon.cfg.scope && world.arsenal.switchLeft <= 0) setScoped(world, true);
+  }
+  let pin = inp;
+  if (player.scoped) {
+    Object.assign(scopedInput, inp);
+    scopedInput.moveX = 0; scopedInput.moveZ = 0;
+    pin = scopedInput;
+  }
+  stepPlayer(player, pin, dt, config.player, config.arena, targets.solids, world.zombies.alive > 0 ? world.zombies.list : null);
   stepTargets(targets, dt, events);
 
   // 3-B: 무기 교체·부착물. 교체하는 동안은 쏘거나 재장전할 수 없다.
   const ready = stepArsenal(world, inp, dt);
   const weapon = world.weapon;
+  if (player.scoped && !weapon.cfg.scope) setScoped(world, false); // 무기를 바꾸면 조준경에서 나온다
   const shots = stepWeapon(weapon, dt, ready && inp.fire, ready && inp.reload);
   if (weapon.reloadStarted) events.push('reloadStart');
   if (weapon.reloadDone) events.push('reloadDone');
@@ -171,6 +196,12 @@ export function stepWorld(world, input, dt) {
   // 좀비(실패한 뒤에는 멈춘다) → 임무 진행(탈출 판정)·체력 회복
   if (game.mode !== 'lost') stepZombies(world, dt);
   stepGame(world, dt);
+  // 좀비에게 맞거나 판이 끝나면 조준경에서 나온다.
+  if (player.scoped) {
+    let out = game.mode === 'won' || game.mode === 'lost';
+    for (let i = 0; i < events.count && !out; i++) if (events.items[i].type === 'playerHit') out = true;
+    if (out) setScoped(world, false);
+  }
 }
 
 // 레이저 조준선·조준점용: 퍼짐 없는 조준선이 어디까지 가는지 구한다.
@@ -181,7 +212,7 @@ export function aimLine(world, out) {
   const dx = Math.cos(player.aim);
   const dz = Math.sin(player.aim);
   const maxT = P.muzzleForward + world.weapon.cfg.range;
-  castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
+  castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray, player.scoped && world.weapon.cfg.scope ? config.scope.clearBelow : 0);
   const onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
   const t = Math.max(onZombie ? zray.t : ray.t, P.muzzleForward);
   out.x = player.x + dx * t;

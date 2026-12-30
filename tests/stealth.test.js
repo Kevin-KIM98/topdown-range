@@ -32,7 +32,7 @@ function run(world, seconds, patch = {}, log = []) {
   const n = Math.round(seconds / STEP);
   for (let i = 0; i < n; i++) {
     stepWorld(world, input, STEP);
-    input.takedown = false; input.grenadeThrow = false; input.restart = false;
+    input.takedown = false; input.grenadeThrow = false; input.restart = false; input.scopeToggle = false;
     for (let k = 0; k < world.events.count; k++) {
       const e = world.events.items[k];
       log.push({ t: world.time, type: e.type, index: e.index, material: e.material, x: e.x, z: e.z, radius: e.radius });
@@ -406,7 +406,7 @@ test('성능: 26마리 임무 한 스텝과 넓은 맵의 길 찾기가 충분�
 });
 
 test('소음 권총: 네 번째 무기, 잠입 임무는 소음 권총으로 시작한다. 소리는 4m까지만 퍼진다', () => {
-  assert.deepEqual(CONFIG.weapons.order, ['smg', 'rifle', 'shotgun', 'pistol']);
+  assert.deepEqual(CONFIG.weapons.order.slice(0, 4), ['smg', 'rifle', 'shotgun', 'pistol']);
   const P = CONFIG.weapons.types.pistol;
   assert.deepEqual([P.magazine, P.roundsPerMinute, P.damage, P.range, P.reloadTime, P.sneakDamage, S.noise.pistol], [12, 300, 20, 14, 1.3, 3, 4]);
   const world = emptyMission();
@@ -463,4 +463,94 @@ test('소음 권총: 들키지 않은 걷는·뛰는 좀비는 한 발에 쓰러
   run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
   assert.equal(q2.hp, 50);
   assert.equal(q2.state, 'alert');
+});
+
+test('저격총: 다섯 번째 무기. 조준경은 저격총을 들었을 때만 켜지고, 보는 동안에는 이동하지 못한다', () => {
+  assert.equal(CONFIG.weapons.order[4], 'sniper');
+  const W = CONFIG.weapons.types.sniper;
+  assert.deepEqual([W.magazine, W.roundsPerMinute, W.damage, W.range, W.reloadTime, W.scopeSpread, S.noise.sniper], [5, 40, 150, 60, 2.6, 0.001, 26]);
+  const world = emptyMission();
+  place(world, 0, 30);
+  // 소음 권총으로는 켜지지 않는다.
+  run(world, 0.1, { scopeToggle: true });
+  assert.equal(world.player.scoped, false);
+  run(world, 0.6, { weaponSelect: 4 });
+  assert.equal(world.weapon.id, 'sniper');
+  const log = run(world, 0.1, { scopeToggle: true });
+  assert.equal(world.player.scoped, true);
+  assert.ok(log.some((e) => e.type === 'scope'));
+  // 이동 입력을 줘도 제자리. 조준 방향은 바뀐다.
+  run(world, 1, { moveX: 1, moveZ: -1, aiming: true, aimX: 1, aimZ: 0 });
+  assert.deepEqual([world.player.x, world.player.z], [0, 30]);
+  assert.ok(Math.abs(world.player.aim) < 1e-9);
+  // 다시 누르면 나온다 → 움직인다.
+  run(world, 0.1, { scopeToggle: true });
+  assert.equal(world.player.scoped, false);
+  run(world, 0.5, { moveX: 1 });
+  assert.ok(world.player.x > 1.5);
+  // 무기를 바꾸면 조준경에서 나온다.
+  run(world, 0.1, { scopeToggle: true });
+  assert.equal(world.player.scoped, true);
+  run(world, 0.1, { weaponSelect: 0 });
+  assert.equal(world.player.scoped, false);
+});
+
+test('저격총: 조준경으로 쏘면 40m 밖의 좀비도 한 발에 맞고, 낮은 엄폐물 위로 지나가며 건물은 막는다. 한 발 쏘고 1.5초', () => {
+  const world = emptyMission(false); // 표적을 그대로 둔다
+  // 왼쪽 세로 길(x = -11)을 따라 남쪽 끝에서 북쪽을 본다. 길 위에 방벽·상자 등 낮은 것이 있어도 지나간다.
+  place(world, -9.4, 40);
+  const far = guard(world, 'walker', -9.4, -4, -90); // 44m 앞(등지고 있다). 사이에 방벽(-9.4, -22보다 앞은 아님)…
+  run(world, 0.6, { weaponSelect: 4 });
+  run(world, 0.1, { scopeToggle: true });
+  // 사이에 낮은 엄폐물을 하나 세워 둔다(상자를 길 위로 옮긴다).
+  const crate = world.targets.crates[0].solid;
+  const half = (crate.maxX - crate.minX) / 2;
+  crate.minX = -9.4 - half; crate.maxX = -9.4 + half; crate.minZ = 20 - half; crate.maxZ = 20 + half;
+  const log = run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
+  const shot = log.filter((e) => e.type === 'shot');
+  assert.equal(shot.length, 1);
+  assert.equal(far.dying, true, '44m 앞의 좀비가 한 발에 쓰러진다(상자 위로 지나간다)');
+  // 연사 간격: 1.5초 안에는 다시 나가지 않는다.
+  const more = run(world, 1.4, { fire: true, aiming: true, aimX: 0, aimZ: -1 }).filter((e) => e.type === 'shot').length;
+  assert.equal(more, 0);
+  assert.equal(run(world, 0.2, { fire: true, aiming: true, aimX: 0, aimZ: -1 }).filter((e) => e.type === 'shot').length, 1);
+  // 건물은 막는다: 건물(가운데 블록 x -5~5) 너머의 좀비는 맞지 않는다.
+  const w2 = emptyMission(false);
+  place(w2, -8, -12.75);
+  const hidden = guard(w2, 'walker', 8, -12.75, 0); // 건물(0, -12.75) 너머
+  run(w2, 0.6, { weaponSelect: 4 });
+  run(w2, 0.1, { scopeToggle: true });
+  const l2 = [];
+  for (let i = 0; i < 3; i++) stepWorld(w2, { ...createInput(), fire: true, aiming: true, aimX: 1, aimZ: 0 }, STEP), l2.push(...Array.from({ length: w2.events.count }, (_, k) => ({ type: w2.events.items[k].type, material: w2.events.items[k].material })));
+  assert.equal(hidden.dying, false);
+  assert.ok(l2.some((e) => e.type === 'shot' && e.material === 'concrete'), '건물 벽에 맞는다');
+  // 조준경 없이 쏘면 낮은 엄폐물에 막힌다.
+  const w3 = emptyMission(false);
+  place(w3, -9.4, 40);
+  const c3 = w3.targets.crates[0].solid;
+  c3.minX = -9.4 - half; c3.maxX = -9.4 + half; c3.minZ = 37 - half; c3.maxZ = 37 + half;
+  const q3 = guard(w3, 'walker', -9.4, 30, -90);
+  run(w3, 0.6, { weaponSelect: 4 });
+  w3.weapon.spread = 0; // 퍼짐 없이 정면으로 한 발만 본다(조준경 없이는 원래 잘 안 맞는다)
+  const l3 = run(w3, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
+  assert.equal(q3.hp, 60, '조준경 없이 쏜 탄은 3m 앞의 상자에 막힌다');
+  assert.ok(l3.some((e) => e.type === 'crateBreak' || e.type === 'crateHit'), '상자가 대신 맞는다');
+});
+
+test('저격총: 소리(26m)에 주변 좀비가 쏜 자리로 온다. 좀비에게 맞으면 조준경에서 나온다', () => {
+  const world = emptyMission();
+  place(world, 0, 30);
+  const near = guard(world, 'walker', 0, 6, -90); // 24m
+  const far = guard(world, 'walker', 0, 2, -90); // 28m
+  run(world, 0.6, { weaponSelect: 4 });
+  run(world, 0.1, { scopeToggle: true });
+  const log = run(world, 0.1, { fire: true, aiming: true, aimX: 1, aimZ: 0 });
+  assert.equal(log.find((e) => e.type === 'noise').radius, 26);
+  assert.equal(near.state, 'suspect');
+  assert.equal(far.state, 'idle');
+  // 맞으면 나온다.
+  spawnZombie(world, 'walker', 0.2, 30.9);
+  run(world, 2);
+  assert.ok(world.player.hp < 100);
+  assert.equal(world.player.scoped, false);
 });

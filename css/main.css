@@ -45,7 +45,6 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   touch-action: none;
 }
 #zone-move { left: 0; }
-#zone-aim { right: 0; }
 
 .stick {
   position: absolute;
@@ -72,13 +71,11 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   background: rgba(255, 255, 255, 0.38);
   will-change: transform;
 }
-#stick-aim { border-color: rgba(255, 120, 90, 0.4); }
-#stick-aim .knob { background: rgba(255, 120, 90, 0.5); }
 
 #btn-reload {
   position: absolute;
   right: 22px;
-  bottom: 250px;
+  bottom: 218px;
   width: 76px;
   height: 46px;
   border-radius: 23px;
@@ -92,18 +89,18 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 }
 #btn-reload:active { background: rgba(255, 255, 255, 0.25); }
 
-/* 발사 단추(4단계): 누르고 있으면 연사, 누른 채 끌면 그 방향으로 조준. 조준 스틱의 왼쪽 위 */
+/* 발사 단추(4단계): 누르고 있으면 연사, 누른 채 끌면 그 방향으로 조준. 예전 조준 스틱 자리(오른쪽 아래) */
 #btn-fire {
   position: absolute;
-  right: 116px;
-  bottom: 226px;
-  width: 80px;
-  height: 80px;
-  border-radius: 40px;
+  right: 44px;
+  bottom: 102px;
+  width: 96px;
+  height: 96px;
+  border-radius: 48px;
   border: 3px solid rgba(255, 120, 90, 0.85);
   background: rgba(90, 24, 16, 0.6);
   color: #ffe1d8;
-  font: 800 16px/1 inherit;
+  font: 800 18px/1 inherit;
   font-family: inherit;
   pointer-events: auto;
   touch-action: none;
@@ -114,7 +111,7 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #btn-grenade {
   position: absolute;
   right: 22px;
-  bottom: 308px;
+  bottom: 276px;
   width: 76px;
   height: 46px;
   border-radius: 23px;
@@ -326,7 +323,7 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #btn-takedown {
   position: fixed;
   right: calc(16px + env(safe-area-inset-right, 0px));
-  bottom: calc(420px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(392px + env(safe-area-inset-bottom, 0px));
   width: 92px;
   height: 54px;
   border-radius: 27px;
@@ -341,6 +338,47 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #btn-takedown b { font-size: 18px; font-weight: 800; }
 #btn-takedown span { margin-left: 6px; font-size: 11px; font-weight: 700; color: #9fe6b5; }
 body:not(.mouse) #btn-takedown span { display: none; }
+/* 조준경 단추(저격총을 들었을 때만)와 줌 단추(조준경을 볼 때만): 발사 단추의 왼쪽 */
+#btn-scope, #btn-zoom {
+  position: fixed;
+  right: calc(154px + env(safe-area-inset-right, 0px));
+  width: 66px;
+  height: 66px;
+  border-radius: 33px;
+  border: 2.5px solid rgba(120, 190, 255, 0.8);
+  background: rgba(14, 32, 52, 0.8);
+  color: #dcefff;
+  font-family: inherit;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 4;
+}
+#btn-scope { bottom: calc(118px + env(safe-area-inset-bottom, 0px)); }
+#btn-zoom { bottom: calc(118px + env(safe-area-inset-bottom, 0px)); right: calc(232px + env(safe-area-inset-right, 0px)); }
+#btn-scope b, #btn-zoom b { display: block; font-size: 13px; font-weight: 800; }
+#btn-zoom b { font-size: 17px; }
+#btn-scope span, #btn-zoom span { display: block; margin-top: 2px; font-size: 10px; font-weight: 700; color: #8fb6d8; }
+body:not(.mouse) #btn-scope span { display: none; }
+#btn-scope.on { background: rgba(60, 130, 200, 0.75); border-color: #cfe8ff; }
+
+/* 1인칭 저격 모드: 둥근 조준경 밖은 검게 가리고, 가운데에 십자선. 화면을 끌면 시선이 돈다 */
+#scope {
+  position: fixed;
+  inset: 0;
+  display: none;
+  touch-action: none;
+  cursor: none;
+  background: radial-gradient(circle min(46vw, 38vh) at 50% 46%, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 96%, rgba(0, 0, 0, 0.55) 98%, rgba(0, 0, 0, 0.97) 100%);
+}
+body.scoped #scope { display: block; }
+#scope i { position: absolute; background: rgba(10, 12, 14, 0.85); }
+#scope .v { left: 50%; top: calc(46% - min(46vw, 38vh)); width: 1.5px; height: calc(min(46vw, 38vh) * 2); margin-left: -0.75px; }
+#scope .h { top: 46%; left: calc(50% - min(46vw, 38vh)); height: 1.5px; width: calc(min(46vw, 38vh) * 2); margin-top: -0.75px; }
+#scope .dot { left: 50%; top: 46%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #e23a2a; }
+/* 조준경을 보는 동안에는 이동 스틱·수류탄·무기·제거 단추·지도·조준점·화살표를 감춘다(쏘기·재장전·줌·조준경만) */
+body.scoped #zone-move, body.scoped #stick-move, body.scoped #btn-grenade, body.scoped #btn-weapon,
+body.scoped #btn-takedown, body.scoped #minimap, body.scoped #crosshair, body.scoped #exit-arrow { display: none !important; }
+
 @keyframes takedown-pulse { 50% { box-shadow: 0 0 0 8px rgba(83, 224, 127, 0.22); } }
 
 #result {
@@ -394,7 +432,7 @@ body:not(.mouse) #btn-takedown span { display: none; }
 #btn-weapon {
   position: absolute;
   right: 22px;
-  bottom: 366px;
+  bottom: 334px;
   width: 76px;
   height: 46px;
   border-radius: 23px;
@@ -519,6 +557,9 @@ body.menu-open #mission-bar,
 body.menu-open #exit-arrow,
 body.menu-open #minimap,
 body.menu-open #btn-takedown,
+body.menu-open #btn-scope,
+body.menu-open #btn-zoom,
+body.menu-open #scope,
 body.menu-open #btn-menu,
 body.menu-open #wheel,
 body.menu-open #toast,

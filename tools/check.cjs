@@ -284,8 +284,8 @@ async function aimStick(g, dx, dz, amount, extra = []) {
     await g.touch('touchMove', [...extra, { x: f.x + (dx / len) * r, y: f.y + (dz / len) * r, id: 2 }]);
     return;
   }
-  await g.touch('touchStart', [...extra, { x: g.R.x, y: g.R.y, id: 2 }]);
-  await g.touch('touchMove', [...extra, { x: g.R.x + (dx / len) * r, y: g.R.y + (dz / len) * r, id: 2 }]);
+  // 조준만 하는 조작(오른쪽 스틱)은 없어졌다(4단계 13번): 발사 단추를 누른 채 끌 때 조준된다. 여기서는 아무것도 하지 않는다.
+  if (extra.length) await g.touch('touchStart', extra);
 }
 
 // ── 점검 본문 ──────────────────────────────────────────────────
@@ -329,20 +329,10 @@ async function main() {
     check(s4.px === s3.px && s4.pz === s3.pz, '손을 떼면 멈춘다');
     check(s4.ammo === 30, '이동만 했을 때는 탄이 나가지 않는다', `탄수 ${s4.ammo}`);
 
-    // 오른쪽 스틱: 반만 밀면 조준만
-    await aimStick(g, 1, 0, 0.5);
-    await g.run(12);
-    let s5 = await g.state();
-    check(near(s5.aim, 0, 0.02), '오른쪽 스틱을 오른쪽으로 반만 밀면 그쪽을 조준한다', `조준각 ${(s5.aim * 180 / Math.PI).toFixed(1)}도`);
-    check(s5.ammo === 30, '반만 밀었을 때는 사격하지 않는다', `탄수 ${s5.ammo}`);
-    // 왼쪽 위 대각선으로 끝까지 → 조준만(4단계부터 스틱으로는 쏘지 않는다)
-    await g.touch('touchMove', [{ x: g.R.x - 40, y: g.R.y - 40, id: 2 }]);
-    await g.run(30);
+    // 오른쪽 조준 스틱은 없다(4단계 13번): 예전 스틱 자리(오른쪽 아래)에는 "발사" 단추가 있다.
+    const noStick = await page.evaluate(() => ({ stick: !!document.getElementById('stick-aim') || !!document.getElementById('zone-aim'), fire: (() => { const q = document.getElementById('btn-fire').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; })(), vw: window.innerWidth, vh: window.innerHeight }));
+    check(!noStick.stick && noStick.fire.x > noStick.vw * 0.6 && noStick.fire.y > noStick.vh * 0.65 && noStick.fire.w >= 80, '오른쪽 조준 스틱이 없고, 오른쪽 아래에 "발사" 단추가 있다', `발사 단추 (${Math.round(noStick.fire.x)}, ${Math.round(noStick.fire.y)}), 크기 ${Math.round(noStick.fire.w)}`);
     let s6 = await g.state();
-    check(near(s6.aim, -Math.PI * 0.75, 0.03), '스틱 방향(왼쪽 위)으로 조준이 따라간다', `조준각 ${(s6.aim * 180 / Math.PI).toFixed(1)}도`);
-    check(s6.ammo === 30, '오른쪽 스틱은 끝까지 밀어도 사격하지 않는다(조준만)', `탄수 ${s6.ammo}`);
-    await g.touch('touchEnd', []);
-    await g.run(5);
     // "발사" 단추를 누른 채 왼쪽 위로 끈다 → 그 방향으로 조준하며 연사, 떼면 멈춘다
     await aimStick(g, -1, -1, 1);
     await g.run(30);
@@ -1247,7 +1237,7 @@ async function main() {
   if (ONLY === '' || ONLY === '4' || ONLY === '3b') {
     const earlier = results.filter((r) => r.stage === 1 || r.stage === 2 || r.stage === 3);
     criterion(7, '1·2단계와 4단계(잠입) 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 4);
-    check(ONLY === '' && earlier.length === 37 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 12개 기준이 모두 통과',
+    check(ONLY === '' && earlier.length === 42 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 17개 기준이 모두 통과',
       ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3-B만 돌려서 판정하지 않음');
     check(cleanLogs.length === 0, '실제 속도 실행(시작 화면 → 무기 교체·부착물 휠·산탄총 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
     check(liveInfo.phoneRifle && liveInfo.phoneRifle.id === 'rifle' && liveInfo.phoneRifle.n === 1 && liveInfo.desktopRifle && liveInfo.desktopRifle.id === 'rifle' && liveInfo.desktopRifle.n === 1,
@@ -1259,7 +1249,7 @@ async function main() {
   if (ONLY === '' || ONLY === '5' || ONLY === '3c') {
     const earlier = results.filter((r) => r.stage >= 1 && r.stage <= 4);
     criterion(7, '1·2단계와 4단계·3-B 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 5);
-    check(ONLY === '' && earlier.length === 49 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 12개 + 3-B 12개 기준이 모두 통과',
+    check(ONLY === '' && earlier.length === 54 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 17개 + 3-B 12개 기준이 모두 통과',
       ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 거리 그림(3-F)만 돌려서 판정하지 않음');
     check(cleanLogs.length === 0, '실제 속도 실행(주인공 모델·필터를 켠 채 사격장 → 거리)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
     check(allLogs.length === 0, '거리 그림(3-F) 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
@@ -1269,7 +1259,7 @@ async function main() {
   if (ONLY === '' || ONLY === '6' || ONLY === '3d') {
     const earlier = results.filter((r) => r.stage >= 1 && r.stage <= 5);
     criterion(7, '사격장은 그대로다(방벽·벽 파괴 안 됨). 1·2단계와 4단계·3-B·거리 그림(3-F) 완료 기준이 그대로 통과하고, 콘솔 오류 0건', 6);
-    check(ONLY === '' && earlier.length === 54 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 12개 + 3-B 12개 + 거리 그림(3-F) 5개 기준이 모두 통과',
+    check(ONLY === '' && earlier.length === 59 && earlier.every((r) => r.checks.every((k) => k.ok)), '1단계 11개 + 2단계 14개 + 4단계 17개 + 3-B 12개 + 거리 그림(3-F) 5개 기준이 모두 통과',
       ONLY === '' ? `${earlier.filter((r) => r.checks.every((k) => k.ok)).length}/${earlier.length}` : '이번 실행은 3-D만 돌려서 판정하지 않음');
     check(cleanLogs.length === 0, '실제 속도 실행(거리에서 쏘고 수류탄을 터뜨리는 장면 포함)에서 콘솔 오류·경고 0건', cleanLogs.length ? cleanLogs.join(' / ') : '0건');
     check(allLogs.length === 0, '3-D 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');

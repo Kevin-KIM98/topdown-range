@@ -20,7 +20,22 @@ export function createInput(config, dom) {
   const keys = Object.create(null);
   const mouse = { x: 0, y: 0, down: false, seen: false };
   const move = makeStick(dom.stickMove);
-  const aim = makeStick(dom.stickAim);
+  // 4단계 13번: 조준경(1인칭 저격 모드)의 시선. 규칙 쪽의 조준 방향은 여기 yaw를 따라간다.
+  const SC = config.scope;
+  const scope = { on: false, yaw: 0, pitch: 0, zoomIndex: 0, zoom: SC.zooms[0] };
+  let scopeLatch = false; // "조준경" 단추·V·마우스 가운데 단추
+  let lookId = -1, lookX = 0, lookY = 0; // 폰: 조준경 화면을 끄는 손가락
+  const radPerPixel = () => (2 * Math.atan(Math.tan((SC.fov * Math.PI) / 360) / scope.zoom)) / window.innerHeight;
+  const look = (dx, dy) => {
+    const k = radPerPixel();
+    scope.yaw += dx * k;
+    const max = (SC.pitchMax * Math.PI) / 180;
+    scope.pitch = Math.max(-max, Math.min(max, scope.pitch - dy * k));
+  };
+  const nextZoom = (dir) => {
+    scope.zoomIndex = (scope.zoomIndex + dir + SC.zooms.length) % SC.zooms.length;
+    scope.zoom = SC.zooms[scope.zoomIndex];
+  };
   const ground = { x: 0, z: 0 };
   let mode = 'mouse'; // 마지막으로 쓴 조작 방식: 'touch' | 'mouse'
   let reloadHeld = false;
@@ -105,6 +120,7 @@ export function createInput(config, dom) {
   window.addEventListener('wheel', (e) => {
     if (e.timeStamp - lastWheelAt < 120 || e.deltaY === 0) return; // 한 번 굴릴 때 여러 번 오는 신호는 한 번으로 친다
     lastWheelAt = e.timeStamp;
+    if (scope.on) { nextZoom(e.deltaY < 0 ? 1 : -1); return; } // 조준경을 볼 때는 휠이 줌이다
     nextLatch = e.deltaY > 0 ? 1 : -1;
   }, { passive: true });
 
@@ -129,8 +145,7 @@ export function createInput(config, dom) {
     const h = window.innerHeight;
     const y = h - 150;
     move.homeX = 92; move.homeY = y;
-    aim.homeX = w - 92; aim.homeY = y;
-    for (const s of [move, aim]) {
+    for (const s of [move]) {
       if (s.id === -1) { s.baseX = s.homeX; s.baseY = s.homeY; }
       place(s);
     }
@@ -181,7 +196,25 @@ export function createInput(config, dom) {
     zone.addEventListener('lostpointercapture', end);
   }
   bindZone(dom.zoneMove, move);
-  bindZone(dom.zoneAim, aim);
+  // 조준경 단추·줌 단추·조준경 화면 끌기
+  dom.scopeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); scopeLatch = true; });
+  dom.zoomBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); nextZoom(1); });
+  dom.scope.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || lookId !== -1) return;
+    e.preventDefault();
+    lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY;
+    try { dom.scope.setPointerCapture(e.pointerId); } catch { /* 실패해도 동작에는 지장 없음 */ }
+  });
+  dom.scope.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lookId) return;
+    e.preventDefault();
+    look(e.clientX - lookX, e.clientY - lookY);
+    lookX = e.clientX; lookY = e.clientY;
+  });
+  const lookEnd = (e) => { if (e.pointerId === lookId) lookId = -1; };
+  dom.scope.addEventListener('pointerup', lookEnd);
+  dom.scope.addEventListener('pointercancel', lookEnd);
+  dom.scope.addEventListener('lostpointercapture', lookEnd);
 
   // 재장전 버튼
   dom.reload.addEventListener('pointerdown', (e) => {
@@ -280,6 +313,8 @@ export function createInput(config, dom) {
     }
   }
   function onMouse(e, isDown) {
+    if (scope.on && !isDown && (e.movementX || e.movementY)) look(e.movementX, e.movementY);
+    if (isDown && e.button === 1) { e.preventDefault(); scopeLatch = true; }
     mouse.x = e.clientX;
     mouse.y = e.clientY;
     mouse.seen = true;
@@ -322,6 +357,8 @@ export function createInput(config, dom) {
     if (e.code.startsWith('Key')) keys[e.code] = true;
     if (e.code === 'KeyR' && !e.repeat) reloadLatch = true;
     if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) takedownLatch = true;
+    if (e.code === 'KeyV' && !e.repeat) scopeLatch = true;
+    if (e.code === 'KeyX' && !e.repeat && scope.on) nextZoom(1);
     if (e.code === 'KeyG' && !e.repeat) pcAimKey = true;
     if (!e.repeat && /^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= C_WEAPONS) selectLatch = Number(e.code.slice(5)) - 1;
     if (e.code === 'KeyQ' && !e.repeat && !wheel.open) {
@@ -366,14 +403,14 @@ export function createInput(config, dom) {
     get mode() { return mode; },
     mouse,
     mouseGround: ground, // 마우스가 가리키는 바닥 지점(조준점 계산용)
-    aimStick: aim,
     moveStick: move,
     wheel, // 부착물 휠 상태(화면 표시용): { open, touch, x, y, selected, dirs }
-    // 시작 화면에서 "웨이브 도전"을 골랐을 때: 다음 스텝에 웨이브를 시작한다.
+    // 시작 화면에서 "잠입 임무"를 골랐을 때: 다음 스텝에 임무를 시작한다.
     requestMission() { missionLatch = true; },
+    scope, // 조준경의 시선(yaw·pitch)과 줌 — 화면 쪽이 읽는다
     // 쌓여 있는 한 번짜리 입력을 모두 버린다(시작 화면이 떠 있는 동안 누른 것들).
     flush() {
-      reloadLatch = false; fireLatch = false; fireTap = false; fireBtn.id = -1; missionLatch = false; takedownLatch = false; restartLatch = false;
+      reloadLatch = false; fireLatch = false; fireTap = false; fireBtn.id = -1; missionLatch = false; takedownLatch = false; scopeLatch = false; restartLatch = false;
       selectLatch = -1; nextLatch = 0; attachLatch = -1; throwPending = null;
       wbtn.id = -1;
       closeWheel(false);
@@ -391,19 +428,35 @@ export function createInput(config, dom) {
       out.moveX = mx;
       out.moveZ = mz;
 
+      // 조준경: 규칙 쪽 상태(player.scoped)를 따라 켜고 끈다. 켤 때 지금 보는 방향에서 시작한다.
+      if (player.scoped !== scope.on) {
+        scope.on = !!player.scoped;
+        lookId = -1;
+        if (scope.on) {
+          scope.yaw = player.aim; scope.pitch = 0;
+          if (mode === 'mouse') { try { const pr = dom.scope.requestPointerLock && dom.scope.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* 잠금이 안 돼도 A·D로 돌릴 수 있다 */ } }
+        } else if (document.pointerLockElement) { try { document.exitPointerLock(); } catch { /* 무시 */ } }
+      }
+      if (scope.on) {
+        // PC: A·D로 좌우, W·S로 위아래(마우스가 화면 끝에 닿아 더 못 돌릴 때를 위해)
+        const turn = ((SC.keyTurn * Math.PI) / 180 / scope.zoom) * STEP;
+        const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+        const ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+        scope.yaw += kx * turn;
+        const max = (SC.pitchMax * Math.PI) / 180;
+        scope.pitch = Math.max(-max, Math.min(max, scope.pitch + ky * turn));
+      }
+      out.scopeToggle = scopeLatch;
+      scopeLatch = false;
+
       out.aiming = false;
       out.fire = false;
       if (mode === 'touch') {
-        // 오른쪽 스틱은 조준만 한다(4단계). 사격은 "발사" 단추.
-        if (aim.id !== -1 && aim.mag > C.aimDeadZone) {
-          out.aiming = true;
-          out.aimX = aim.x;
-          out.aimZ = aim.y;
-        }
+        // 조준 스틱은 없앴다(4단계 13번). 사격은 "발사" 단추: 누른 채 끌면 그 방향으로 조준한다.
         if (fireBtn.id !== -1 || fireTap) {
           out.fire = true;
           // 단추를 누른 채 끌면 그 방향으로 조준한다. 끌지 않았으면 지금 조준(스틱 또는 보는 방향)대로 쏜다.
-          if (Math.hypot(fireBtn.dx, fireBtn.dy) > C.stickRadius * C.aimDeadZone && fireBtn.id !== -1) {
+          if (Math.hypot(fireBtn.dx, fireBtn.dy) > C.stickRadius * C.aimDeadZone && fireBtn.id !== -1 && !scope.on) {
             out.aiming = true;
             out.aimX = fireBtn.dx;
             out.aimZ = fireBtn.dy;
@@ -415,7 +468,7 @@ export function createInput(config, dom) {
         }
         fireTap = false;
       } else if (mouse.seen) {
-        if (followCam.screenToGround(mouse.x, mouse.y, aimHeight, ground)) {
+        if (!scope.on && followCam.screenToGround(mouse.x, mouse.y, aimHeight, ground)) {
           const dx = ground.x - player.x;
           const dz = ground.z - player.z;
           out.aiming = true; // 마우스는 항상 조준이다(이동 방향을 따라 돌지 않는다)
@@ -430,6 +483,11 @@ export function createInput(config, dom) {
         out.fire = mouse.down || fireLatch;
       }
       fireLatch = false;
+      if (scope.on) { // 조준경을 볼 때는 시선이 곧 조준 방향이다
+        out.aiming = true;
+        out.aimX = Math.cos(scope.yaw);
+        out.aimZ = Math.sin(scope.yaw);
+      }
 
       out.reload = !!keys.KeyR || reloadHeld || reloadLatch;
       reloadLatch = false;

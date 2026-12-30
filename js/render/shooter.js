@@ -132,6 +132,20 @@ export function createShooter(config, opts = {}) {
       barrel: [box(0.12, 0.062, 0.062, 0x59626d, tip + 0.02, gy + 0.01, 0)],
       laser: laserBox(tip - 0.3),
     },
+    // 저격총(4단계 13번): 긴 총열 + 위에 얹은 조준경
+    sniper: {
+      base: [
+        box(0.5, 0.1, 0.07, 0x3b3f36, tip - 0.6, gy, 0), // 몸통
+        box(0.44, 0.04, 0.04, STEEL, tip - 0.16, gy + 0.01, 0), // 긴 총열
+        box(0.26, 0.06, 0.06, 0x101215, tip - 0.56, gy + 0.09, 0), // 조준경
+        box(0.07, 0.15, 0.05, 0x15171b, tip - 0.6, gy - 0.11, 0), // 탄창
+        box(0.24, 0.09, 0.06, 0x3b3f36, tip - 0.96, gy, 0), // 개머리판
+      ],
+      mag: [box(0.09, 0.24, 0.1, 0x3d4652, tip - 0.6, gy - 0.15, 0)],
+      grip: [box(0.045, 0.13, 0.11, 0x8a6a40, tip - 0.4, gy - 0.09, 0)],
+      barrel: [box(0.2, 0.06, 0.06, 0x59626d, tip + 0.02, gy + 0.01, 0)],
+      laser: laserBox(tip - 0.34),
+    },
   };
 
   const guns = new THREE.Group(); // 총과 부착물(반동·교체 동작으로 함께 움직인다)

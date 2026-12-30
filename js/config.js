@@ -97,7 +97,7 @@ export const CONFIG = {
     stickRadius: 56, // 화면 픽셀
     moveDeadZone: 0.15,
     aimDeadZone: 0.2,
-    // (4단계부터 오른쪽 스틱은 조준만 한다. 사격은 "발사" 단추 — 누르고 있으면 연사, 끌면 그 방향으로 조준)
+    // (4단계: 오른쪽 조준 스틱은 없앴다. 사격은 "발사" 단추 — 누르고 있으면 연사, 끌면 그 방향으로 조준)
     grenadeDragFull: 90, // 수류탄 버튼을 이만큼(픽셀) 끌면 최대 거리
     grenadeTapMax: 12, // 이보다 덜 끌고 떼면 "톡 누르기"로 본다
     wheelHold: 0.3, // 무기 버튼을 이만큼(초) 누르고 있으면 부착물 휠이 열린다
@@ -211,7 +211,7 @@ export const CONFIG = {
   },
   // 3-B: 무기 3종과 부착물. 무기 한 자루의 실제 수치 = common + types[무기] 에 단 부착물의 배율을 곱한 것.
   weapons: {
-    order: ['smg', 'rifle', 'shotgun', 'pistol'],
+    order: ['smg', 'rifle', 'shotgun', 'pistol', 'sniper'],
     missionStart: 'pistol', // 잠입 임무는 이 무기를 든 채로 시작한다(연습은 첫 무기)
     switchTime: 0.4, // 교체에 걸리는 시간(초). 그동안은 쏠 수 없다
     maxAttachments: 2, // 무기 하나에 동시에 달 수 있는 부착물 수
@@ -254,6 +254,15 @@ export const CONFIG = {
         shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3,
         attachments: [],
       },
+      // 저격총(4단계 13번): 조준경(1인칭)으로 봐야 정확하다. 한 발 쏘고 1.5초. 소리가 크다(stealth.noise.sniper).
+      sniper: {
+        name: '저격총', magazine: 5, roundsPerMinute: 40, reloadTime: 2.6, range: 60, damage: 150,
+        spreadMin: 0.06, spreadMax: 0.12, spreadPerShot: 0.03, spreadRecover: 0.06, spreadRecoverDelay: 0.3,
+        shake: 3.2, flash: 1.7, push: 2, sneakDamage: 2,
+        scope: true, // 조준경을 쓸 수 있다
+        scopeSpread: 0.001, // 조준경을 볼 때의 퍼짐(라디안)
+        attachments: [],
+      },
     },
     // 부착물: 숫자는 곱하는 배율
     attachments: {
@@ -263,6 +272,15 @@ export const CONFIG = {
       laser: { name: '레이저 조준기', short: '레이저', spreadMin: 0.5 },
     },
     wheel: ['mag', 'grip', 'barrel', 'laser'], // 휠에 놓이는 순서
+  },
+  // ── 4단계 13번: 1인칭 저격 모드(조준경). 저격총을 들었을 때만 쓴다 ──
+  scope: {
+    eyeHeight: 1.5, // 눈높이(m). 조준경으로 쏜 탄은 이 높이로 날아가 이보다 낮은 것 위를 지나간다
+    clearBelow: 1.45, // 이 높이보다 낮은 표적(상자·방벽·차·가스통·산울타리)은 조준경 사격을 막지 않는다
+    fov: 50, // 줌 1배일 때의 세로 화각(도)
+    zooms: [2, 4], // 줌 단계
+    pitchMax: 14, // 위아래로 볼 수 있는 각도(도)
+    keyTurn: 60, // PC에서 A·D로 돌리는 빠르기(도/초, 줌 1배 기준)
   },
   // ── 4단계: 잠입 규칙(design/plan-stage4.md 3번). 좀비 배치는 맵마다 maps.<맵>.mission 에 있다 ──
   stealth: {
@@ -280,7 +298,7 @@ export const CONFIG = {
       knownRange: 16, // 사수가 좀비를 "본 적 있다"로 치는 거리(작은 지도에 표시)
     },
     // 소리가 들리는 반경(m)
-    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, explosion: 30, scream: 8 },
+    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 26, explosion: 30, scream: 8 },
     takedown: {
       range: 1.2, // 좀비와의 거리(중심끼리)가 이 안이고 등 뒤쪽이면 제거할 수 있다
       time: 0.6, // 제거 동작 시간(초)

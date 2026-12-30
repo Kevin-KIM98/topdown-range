@@ -1,7 +1,7 @@
 // 4단계 완료 기준(design/plan-stage4.md 6번)을 실제 브라우저에서 확인한다: 잠입 임무와 넓어진 거리.
 // tools/check.cjs가 불러서 쓴다(따로 실행하지 않는다). 결과 표에서는 "3단계" 칸(예전 3-A 자리)에 적힌다.
 // 11번(3-D 파괴가 넓은 거리에서도 동작)은 여기서 한 번 보고, 자세한 확인은 check-stage3d.cjs가 점검용 교차로에서 한다.
-// 12번(사격장 기준 통과·콘솔 0건)은 check.cjs가 모아서 판정한다.
+// 12번(사격장 기준 통과·콘솔 0건)은 check.cjs가 모아서 판정한다. 13~17번은 기획서 13번(단추 배치·저격총·1인칭 저격 모드)이다.
 
 const STAGE = 3;
 const MISSION = '?start=mission';
@@ -453,6 +453,112 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await g.run(5);
     s = await M();
     check(s.mode === 'mission' && s.alive === 26 && s.hp === 100 && s.st.takedowns === 0, '폰: "다시 하기"를 누르면 처음 배치로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}`);
+  });
+
+  // ════ 폰: 단추 배치, 저격총, 1인칭 저격 모드(기획서 13번) ════
+  await block('폰 저격', 'phone', 1, MISSION, async (g) => {
+    const { page } = g;
+    const M = () => page.evaluate(() => window.__t.m());
+    const runM = async (n, opts) => {
+      await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res()))));
+      return page.evaluate(([n, o]) => window.__t.runM(n, o), [n, opts || {}]);
+    };
+    const V = () => page.evaluate(() => {
+      const r = window.__range, w = r.world;
+      const shown = (id) => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; };
+      return { weapon: w.weapon.id, ammo: w.weapon.ammo, scoped: w.player.scoped, aim: w.player.aim, px: w.player.x, pz: w.player.z, zoom: r.input.scope.zoom, fov: r.scopeCam.camera.fov,
+        body: r.shooter.group.visible, scopeBtn: shown('btn-scope'), zoomBtn: shown('btn-zoom'), overlay: shown('scope'), stick: shown('stick-move'), minimap: shown('minimap'), zoomText: document.getElementById('zoom-text').textContent,
+        order: r.baseConfig.weapons.order.join() };
+    });
+    const tapSafe = async (sel) => { await page.evaluate(() => window.__range.renderer.getContext().finish()); await page.tap(sel, { timeout: 90000 }); };
+    await g.freeze();
+    await g.run(10);
+
+    C(13, '폰: 오른쪽 조준 스틱이 없고, 그 자리에 "발사" 단추가 있다. 단추들이 서로 겹치지 않는다');
+    const lay = await page.evaluate(() => {
+      const ids = ['btn-fire', 'btn-reload', 'btn-grenade', 'btn-weapon', 'minimap', 'btn-menu', 'mission-bar', 'stick-move'];
+      const rs = ids.map((id) => document.getElementById(id).getBoundingClientRect());
+      let overlap = '';
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+        const a = rs[i], b = rs[j];
+        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap += `${ids[i]}↔${ids[j]} `;
+      }
+      const f = rs[0];
+      return { overlap, noStick: !document.getElementById('stick-aim') && !document.getElementById('zone-aim'), fx: f.x + f.width / 2, fy: f.y + f.height / 2, fw: f.width, vw: window.innerWidth, vh: window.innerHeight, inside: rs.every((q) => q.left >= 0 && q.right <= window.innerWidth && q.bottom <= window.innerHeight) };
+    });
+    check(lay.noStick && lay.fx > lay.vw * 0.6 && lay.fy > lay.vh * 0.65 && lay.fw >= 80, '오른쪽 조준 스틱이 없고, 오른쪽 아래에 큰 "발사" 단추가 있다', `발사 단추 가운데 (${Math.round(lay.fx)}, ${Math.round(lay.fy)}), 크기 ${Math.round(lay.fw)}`);
+    check(lay.overlap === '' && lay.inside, '발사·재장전·수류탄·무기 단추, 작은 지도, 이동 스틱이 서로 겹치지 않고 화면 안에 있다', `겹침 "${lay.overlap}"`);
+
+    C(14, '저격총이 다섯 번째 무기로 있고, 저격총을 들었을 때만 "조준경" 단추가 보인다');
+    let v = await V();
+    check(v.order === 'smg,rifle,shotgun,pistol,sniper' && v.weapon === 'pistol' && !v.scopeBtn, '무기 순서의 다섯 번째가 저격총이고, 소음 권총을 들었을 때는 "조준경" 단추가 없다', `${v.order}`);
+    await tapSafe('#btn-weapon');
+    await g.run(40);
+    v = await V();
+    const sb = await page.evaluate(() => { const ids = ['btn-scope', 'btn-fire', 'stick-move', 'btn-reload']; const rs = ids.map((id) => document.getElementById(id).getBoundingClientRect()); const a = rs[0]; return { w: a.width, clash: rs.slice(1).some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) }; });
+    check(v.weapon === 'sniper' && v.ammo === 5 && v.scopeBtn && !v.zoomBtn && sb.w >= 56 && !sb.clash, '무기 단추를 눌러 저격총(5발)을 들면 "조준경" 단추가 나타난다(다른 단추와 겹치지 않는다)', `${v.weapon} ${v.ammo}발, 단추 ${Math.round(sb.w)}px`);
+    await g.shot('phone-s4-f-sniper.png');
+
+    C(15, '"조준경"을 누르면 1인칭 화면(조준경 테두리·십자선)으로 바뀌고, 화면을 끌면 시선이 돌며, "줌"으로 2배·4배가 바뀐다. 그동안 이동은 안 된다');
+    await tapSafe('#btn-scope');
+    await g.run(8);
+    v = await V();
+    check(v.scoped && v.overlay && v.zoomBtn && !v.body && !v.stick && !v.minimap && v.zoom === 2 && near(v.fov, 26.2, 0.3), '"조준경"을 누르면 1인칭 화면이 된다(조준경 테두리·줌 단추가 뜨고 사수 모델·이동 스틱·지도는 숨는다)', `줌 ×${v.zoom}, 화각 ${v.fov.toFixed(1)}도`);
+    await g.shot('phone-s4-g-scope.png');
+    const a0 = v.aim;
+    await g.touch('touchStart', [{ x: 120, y: 300, id: 7 }]);
+    await g.touch('touchMove', [{ x: 240, y: 300, id: 7 }]);
+    await g.touch('touchEnd', []);
+    await g.run(6);
+    v = await V();
+    check(v.aim - a0 > 0.05 && v.aim - a0 < 0.2, '화면을 오른쪽으로 끌면 시선(조준 방향)이 오른쪽으로 돈다', `${((v.aim - a0) * 180 / Math.PI).toFixed(1)}도`);
+    await tapSafe('#btn-zoom');
+    await g.run(6);
+    v = await V();
+    check(v.zoom === 4 && v.zoomText === '×4' && near(v.fov, 13.3, 0.3), '"줌"을 누르면 4배로 확대된다', `줌 ${v.zoomText}, 화각 ${v.fov.toFixed(1)}도`);
+    // 이동 스틱 자리를 끌어도 움직이지 않는다(조준경 화면을 끄는 것으로 처리된다)
+    const p0 = [v.px, v.pz];
+    await g.touch('touchStart', [{ x: g.L.x, y: g.L.y, id: 1 }]);
+    await g.touch('touchMove', [{ x: g.L.x, y: g.L.y - 56, id: 1 }]);
+    await g.run(40);
+    await g.touch('touchEnd', []);
+    v = await V();
+    check(v.px === p0[0] && v.pz === p0[1], '조준경을 보는 동안에는 이동하지 못한다', `(${v.px}, ${v.pz})`);
+
+    C(16, '조준경으로 쏘면 십자선 방향의 좀비가 맞는다(40m 밖에서도). 낮은 엄폐물 위로 지나가고 건물은 막는다. 다시 누르면 원래 화면으로 돌아온다');
+    // 왼쪽 세로 길의 남쪽 끝에서, 같은 길 북쪽의 순찰 좀비(-11, -8쯤, 50m)를 겨눈다. 사이에 방벽·좀비가 있으면 치운다.
+    const tgt = await page.evaluate(() => {
+      const r = window.__range, w = r.world;
+      const q = w.zombies.list.find((z) => z.live && Math.abs(z.x + 11) < 0.5 && z.z < -5 && z.z > -20);
+      for (const o of w.zombies.list) if (o.live && o !== q && Math.abs(o.x + 11) < 1.5 && o.z > q.z) { o.live = false; w.zombies.alive -= 1; }
+      r.input.scope.yaw = Math.atan2(q.z - w.player.z, q.x - w.player.x);
+      r.input.scope.pitch = -0.02;
+      return { i: q.index, dist: Math.hypot(q.x - w.player.x, q.z - w.player.z), low: w.targets.solids.filter((s2) => s2.active && s2.kind !== 'wall' && s2.height < 1.45 && s2.minX < -10.5 && s2.maxX > -11.5 && s2.minZ > q.z && s2.maxZ < w.player.z).length };
+    });
+    await g.run(6);
+    await g.shot('phone-s4-h-scope-aim.png');
+    await tapSafe('#btn-fire');
+    const shotRun = await runM(30, { godmode: true });
+    let s = await M();
+    const hitZ = s.zs.find((q) => q.i === tgt.i);
+    const nz = shotRun.events.find((e) => e.type === 'noise');
+    check(tgt.dist > 40 && (!hitZ || hitZ.dying) && count(shotRun.events, 'zombieDie') === 1, `조준경으로 쏘면 ${tgt.dist.toFixed(0)}m 밖의 좀비가 한 발에 쓰러진다`, `거리 ${tgt.dist.toFixed(1)}m, 사이의 낮은 엄폐물 ${tgt.low}개`);
+
+    C(17, '저격총 소리(26m)에 주변 좀비가 쏜 자리로 온다');
+    check(nz && nz.radius === 26 && s.st.suspects >= 1 && s.zs.filter((q) => q.state === 'suspect').every((q) => Math.hypot(q.x + 11, q.z - 42) <= 27), '저격총 소리가 26m까지 퍼져 반경 안의 좀비가 의심 상태가 된다', nz ? `반경 ${nz.radius}m, 의심 ${s.st.suspects}마리` : '소리 없음');
+
+    C(16, '조준경으로 쏘면 십자선 방향의 좀비가 맞는다(40m 밖에서도). 낮은 엄폐물 위로 지나가고 건물은 막는다. 다시 누르면 원래 화면으로 돌아온다');
+    // 건물은 막는다: 오른쪽(동쪽)을 보면 출발 지점 옆 건물(가게, x -5~5)이 가로막는다.
+    await page.evaluate(() => { const r = window.__range; r.input.scope.yaw = 0; r.world.weapon.ammo = 5; r.world.weapon.cooldown = 0; });
+    await g.run(100);
+    await tapSafe('#btn-fire');
+    const wallRun = await page.evaluate(() => { const T = window.__t, r = window.__range; const ev = []; for (let f = 0; f < 6; f++) { T.now += 1000 / 60 + 1e-7; r.frame(T.now); const q = r.world.events; for (let k = 0; k < q.count; k++) if (q.items[k].type === 'shot') ev.push({ hit: q.items[k].hit, material: q.items[k].material, x: q.items[k].x }); } return ev; });
+    check(wallRun.length === 1 && wallRun[0].hit && wallRun[0].material === 'concrete' && near(wallRun[0].x, -5, 0.05), '건물은 조준경 사격도 막는다(가게 벽 x = -5에서 멈춘다)', wallRun[0] ? `${wallRun[0].material}, x = ${wallRun[0].x.toFixed(2)}` : '발사 없음');
+    await tapSafe('#btn-scope');
+    await g.run(8);
+    v = await V();
+    check(!v.scoped && !v.overlay && !v.zoomBtn && v.body && v.stick && v.minimap, '"조준경"을 다시 누르면 원래 화면(위에서 내려다보는 화면)으로 돌아온다', `조준경 ${v.scoped}`);
+    await g.shot('phone-s4-i-back.png');
   });
 }
 

@@ -45,6 +45,7 @@ export function createUi(config, dom, settings) {
   let shownExpose = -1;
   let shownTakedown = null;
   let shownArrow = '';
+  let shownScope = ''; // 조준경 단추·화면 상태(바뀌었는지 비교용)
   let hurtTimer = 0;
   const exitPt = { x: 0, y: 0 };
 
@@ -135,7 +136,8 @@ export function createUi(config, dom, settings) {
     // 화면을 그릴 때마다 호출.
     // cross: { x, z, dist, screenX, screenY, useScreen } — 조준점이 놓일 곳
     // wheel: 부착물 휠 상태(input.wheel)
-    frame(dt, world, followCam, cross, wheel) {
+    // scope: 조준경의 시선과 줌(input.scope)
+    frame(dt, world, followCam, cross, wheel, scope) {
       const w = world.weapon;
       const ar = world.arsenal;
 
@@ -247,12 +249,23 @@ export function createUi(config, dom, settings) {
         const pct = Math.round(Math.min(1, st.exposure) * 100);
         if (pct !== shownExpose) { shownExpose = pct; dom.exposeBar.style.width = `${pct}%`; }
       }
+      // 조준경(4단계 13번): 저격총을 들었을 때만 단추가 보이고, 보는 동안에는 조준경 화면·줌 단추가 뜬다.
+      const scoped = world.player.scoped;
+      const scopeKey = `${w.cfg.scope && !(game.mode === 'won' || game.mode === 'lost') ? 1 : 0}${scoped ? 1 : 0}${scope ? scope.zoom : 0}`;
+      if (scopeKey !== shownScope) {
+        shownScope = scopeKey;
+        dom.scopeBtn.classList.toggle('hidden', scopeKey[0] !== '1');
+        dom.scopeBtn.classList.toggle('on', scoped);
+        dom.zoomBtn.classList.toggle('hidden', !scoped);
+        if (scope) dom.zoomText.textContent = `×${scope.zoom}`;
+        document.body.classList.toggle('scoped', scoped);
+      }
       // 은밀 제거 단추: 제거할 수 있을 때만
       const canTake = mission && st.target >= 0;
       if (canTake !== shownTakedown) { shownTakedown = canTake; dom.takedown.classList.toggle('hidden', !canTake); }
       // 탈출 방향 화살표: 탈출 지점이 화면 밖이면 화면 가장자리에서 그쪽을 가리킨다.
       let arrow = '';
-      if (mission && world.config.mission) {
+      if (mission && world.config.mission && !scoped) {
         const E = world.config.mission.exit;
         followCam.worldToScreen(E.x, 0, E.z, exitPt);
         const W = followCam.width, H = followCam.height, m = 46;

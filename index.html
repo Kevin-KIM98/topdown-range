@@ -14,13 +14,13 @@
 <canvas id="view"></canvas>
 <div id="dmg-layer"></div>
 <div id="hurt"></div>
+<!-- 1인칭 저격 모드(4단계 13번): 조준경 테두리와 십자선. 켜져 있는 동안 화면을 끌면 시선이 돈다 -->
+<div id="scope"><i class="v"></i><i class="h"></i><i class="dot"></i></div>
 
 <!-- 폰용 조작: 왼쪽 스틱(이동), 오른쪽 스틱(조준·사격), 재장전 버튼, 수류탄 버튼(끌어서 조준) -->
 <div id="touch" class="hidden">
   <div class="zone" id="zone-move"></div>
-  <div class="zone" id="zone-aim"></div>
   <div class="stick" id="stick-move"><div class="knob"></div></div>
-  <div class="stick" id="stick-aim"><div class="knob"></div></div>
   <button id="btn-fire" type="button">발사</button>
   <button id="btn-reload" type="button">재장전</button>
   <button id="btn-grenade" type="button">수류탄 <b id="btn-grenade-count">4</b></button>
@@ -72,6 +72,9 @@
 <div id="exit-arrow" class="hidden"><i></i><span id="exit-dist"></span></div>
 <canvas id="minimap" class="hidden" width="216" height="360"></canvas>
 <button id="btn-takedown" class="hidden" type="button"><b>제거</b><span>E</span></button>
+<!-- 저격총을 들었을 때만: 조준경 단추(PC는 V), 조준경을 볼 때만: 줌 단추(PC는 휠·X) -->
+<button id="btn-scope" class="hidden" type="button"><b>조준경</b><span>V</span></button>
+<button id="btn-zoom" class="hidden" type="button"><b id="zoom-text">×2</b><span>줌</span></button>
 
 <div id="result" class="hidden">
   <div class="box">
@@ -100,8 +103,8 @@
       <div class="title">조작법</div>
       <ul id="howto-touch">
         <li><b>이동</b>왼쪽 스틱</li>
-        <li><b>조준</b>오른쪽 스틱</li>
         <li><b>사격</b>"발사" 단추 — 누르고 있으면 연사, 끌면 조준</li>
+        <li><b>저격</b>저격총 → "조준경" 단추, 화면을 끌어 겨눔</li>
         <li><b>무기</b>무기 버튼 톡: 교체 · 길게: 부착물</li>
         <li><b>수류탄</b>버튼을 끌어서 조준, 떼면 투척</li>
         <li><b>은밀 제거</b>좀비 등 뒤에서 "제거" 단추</li>
@@ -109,7 +112,8 @@
       <ul id="howto-mouse">
         <li><b>이동</b>W A S D</li>
         <li><b>조준·사격</b>마우스 · 좌클릭(누르고 있으면 연사) · R 재장전</li>
-        <li><b>무기</b>1 · 2 · 3 · 4 또는 휠 · Q 누르고 있기: 부착물</li>
+        <li><b>무기</b>1~5 또는 휠 · Q 누르고 있기: 부착물</li>
+        <li><b>저격</b>저격총(5) → V: 조준경 · 휠/X: 줌</li>
         <li><b>수류탄</b>우클릭 또는 G를 눌렀다 떼기</li>
         <li><b>은밀 제거</b>좀비 등 뒤에서 E 또는 F</li>
       </ul>

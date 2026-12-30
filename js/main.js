@@ -6,7 +6,7 @@ import { createWorld, createInput as createSimInput, stepWorld, aimLine } from '
 import { resetWorld } from './sim/game.js';
 import { configForMap } from './sim/maps.js';
 import { createRenderer, buildScene, disposeScene } from './render/scene.js';
-import { FollowCamera } from './render/camera.js';
+import { FollowCamera, ScopeCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
 import { createTargetsView } from './render/targets.js';
 import { createEffects } from './render/effects.js';
@@ -35,14 +35,15 @@ const settings = { tracer: true, laser: true, shake: true, post: new URLSearchPa
 const input = createInput(CONFIG, {
   touch: $('touch'),
   zoneMove: $('zone-move'),
-  zoneAim: $('zone-aim'),
   stickMove: $('stick-move'),
-  stickAim: $('stick-aim'),
   reload: $('btn-reload'),
   grenade: $('btn-grenade'),
   weapon: $('btn-weapon'),
   takedown: $('btn-takedown'),
   fire: $('btn-fire'),
+  scope: $('scope'),
+  scopeBtn: $('btn-scope'),
+  zoomBtn: $('btn-zoom'),
   restart: $('btn-restart'),
 });
 const simInput = createSimInput();
@@ -77,6 +78,9 @@ const ui = createUi(CONFIG, {
   minimap: $('minimap'),
   takedown: $('btn-takedown'),
   resultStats: $('result-stats'),
+  scopeBtn: $('btn-scope'),
+  zoomBtn: $('btn-zoom'),
+  zoomText: $('zoom-text'),
   result: $('result'),
   resultTitle: $('result-title'),
   resultSub: $('result-sub'),
@@ -85,6 +89,8 @@ const ui = createUi(CONFIG, {
   toggles: document.querySelectorAll('#settings .toggle'),
 }, settings);
 const cross = { x: 0, z: 0, dist: 1, screenX: 0, screenY: 0, useScreen: false };
+// 4단계 13번: 1인칭 저격 모드의 카메라(맵이 바뀌어도 그대로 쓴다)
+const scopeCam = new ScopeCamera(CONFIG);
 
 // 3-E(시험): 주인공 3D 모델. 주소에 ?hero=0 을 붙이면 도형 사수로 연다(완료 기준 점검은 도형 사수 기준으로 돈다).
 const useHero = new URLSearchParams(window.location.search).get('hero') !== '0';
@@ -98,6 +104,7 @@ function resize() {
   const h = window.innerHeight;
   renderer.setSize(w, h, false);
   post.resize();
+  scopeCam.resize(w, h);
   if (S) S.followCam.resize(w, h);
 }
 window.addEventListener('resize', resize);
@@ -332,9 +339,15 @@ function frame(now) {
   impacts.frame();
   explosions.frame(simInput.grenadeAiming, simInput.grenadeX, simInput.grenadeZ, px, pz, player.aim);
   zombiesView.frame(a);
-  stage.frame(px, pz, aimX, aimZ, followCam.dist, dt); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
+  // 조준경(1인칭 저격 모드): 사수의 눈높이에서 시선 방향을 본다. 사수 모델은 감춘다.
+  const scoped = player.scoped;
+  if (scoped) scopeCam.update(px, pz, input.scope.yaw, input.scope.pitch, input.scope.zoom);
+  const view = scoped ? scopeCam : followCam;
+  shooter.group.visible = !scoped;
+  zombiesView.setCamera(view.camera);
+  stage.frame(px, pz, aimX, aimZ, scoped ? 34 : followCam.dist, dt); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
   followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
-  damageNumbers.frame(dt, followCam);
+  damageNumbers.frame(dt, view);
 
   // 조준점 위치: PC는 마우스가 가리키는 곳, 폰은 조준선이 닿는 곳
   if (input.mode === 'mouse' && input.mouse.seen) {
@@ -350,9 +363,11 @@ function frame(now) {
     cross.dist = laserEnd.dist + CONFIG.player.muzzleForward;
     cross.useScreen = false;
   }
-  ui.frame(dt, world, followCam, cross, input.wheel);
+  ui.frame(dt, world, view, cross, input.wheel, input.scope);
   renderer.info.reset();
-  if (settings.post) post.render(S.scene, followCam.camera);
+  // 조준경 화면에서는 미니어처 흐림 필터를 쓰지 않는다(멀리 있는 것이 또렷해야 한다).
+  if (scoped) renderer.render(S.scene, scopeCam.camera);
+  else if (settings.post) post.render(S.scene, followCam.camera);
   else renderer.render(S.scene, followCam.camera);
 }
 renderer.setAnimationLoop(frame);
@@ -366,6 +381,7 @@ window.__range = {
   get world() { return S.world; },
   get scene() { return S.scene; },
   get followCam() { return S.followCam; },
+  scopeCam,
   get shooter() { return S.shooter; },
   get targetsView() { return S.targetsView; },
   get effects() { return S.effects; },

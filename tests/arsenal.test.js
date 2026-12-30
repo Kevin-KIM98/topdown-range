@@ -125,14 +125,16 @@ test('무기마다 남은 탄수를 따로 기억한다', () => {
   assert.equal(world.weapon.ammo, 5);
   run(world, WS.switchTime, {}, { weaponSelect: SMG });
   assert.equal(world.weapon.ammo, 23);
-  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [23, 21, 5, 12]);
+  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [23, 21, 5, 12, 5]);
 });
 
 test('"다음 무기"는 차례로 돌고, 같은 무기를 고르면 아무 일도 없다', () => {
   const world = createWorld(CONFIG);
   const ids = [];
-  for (let i = 0; i < 4; i++) { run(world, 0.5, {}, { weaponNext: 1 }); ids.push(world.weapon.id); }
-  assert.deepEqual(ids, ['rifle', 'shotgun', 'pistol', 'smg']); // 4단계: 소음 권총이 네 번째
+  for (let i = 0; i < 5; i++) { run(world, 0.5, {}, { weaponNext: 1 }); ids.push(world.weapon.id); }
+  assert.deepEqual(ids, ['rifle', 'shotgun', 'pistol', 'sniper', 'smg']); // 4단계: 소음 권총·저격총이 더해졌다
+  run(world, 0.5, {}, { weaponNext: -1 });
+  assert.equal(world.weapon.id, 'sniper');
   run(world, 0.5, {}, { weaponNext: -1 });
   assert.equal(world.weapon.id, 'pistol');
   run(world, 0.5, {}, { weaponNext: -1 });
@@ -327,8 +329,8 @@ test('"다시 하기"를 하면 무기·탄·부착물이 모두 처음 상태�
   assert.equal(world.weapon.id, 'smg');
   assert.equal(world.arsenal.current, 0);
   assert.equal(world.arsenal.switchLeft, 0);
-  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [30, 25, 6, 12]);
-  assert.deepEqual(world.arsenal.slots.map((w) => w.attachCount), [1, 0, 0, 0]);
+  assert.deepEqual(world.arsenal.slots.map((w) => w.ammo), [30, 25, 6, 12, 5]);
+  assert.deepEqual(world.arsenal.slots.map((w) => w.attachCount), [1, 0, 0, 0, 0]);
   assert.equal(world.weapon.cfg.magazine, 30);
   assert.equal(world.arsenal.slots[2].has.grip, false);
 });

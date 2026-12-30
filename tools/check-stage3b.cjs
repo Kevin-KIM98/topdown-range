@@ -290,7 +290,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     const a5 = await B();
     check(a1.ammo === 23 && a2.ammo === 21 && a3.ammo === 5, '기관단총 7발, 돌격소총 4발, 산탄총 1번을 쏘았다', `${a1.ammo}/30, ${a2.ammo}/25, ${a3.ammo}/6`);
     check(a4.id === 'smg' && a4.ammo === 23 && a4.hudAmmo === '23/30', '기관단총으로 돌아오면 23발이 남아 있다(화면 표시도)', a4.hudAmmo);
-    check(a5.id === 'rifle' && a5.ammo === 21 && a5.hudAmmo === '21/25' && a5.ammos.join() === '23,21,5,12', '돌격소총은 21발, 산탄총은 5발 그대로', `${a5.hudAmmo} · 세 무기 ${a5.ammos.join('/')}`);
+    check(a5.id === 'rifle' && a5.ammo === 21 && a5.hudAmmo === '21/25' && a5.ammos.join() === '23,21,5,12,5', '돌격소총은 21발, 산탄총은 5발 그대로', `${a5.hudAmmo} · 세 무기 ${a5.ammos.join('/')}`);
 
     // ── 4. 부착물 휠 ──
     C(4, '휠을 열어 칸을 고르면 부착물이 달리고, 다시 고르면 떼어진다. 2개를 넘겨 달 수 없다');
@@ -337,7 +337,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await page.keyboard.press('Digit1');
     await g.run(30);
     s = await B();
-    check(s.id === 'smg' && s.has.join() === 'laser' && s.counts.join() === '1,2,0,0', '부착물은 무기마다 따로 기억한다', `기관단총 ${s.mods} · 무기별 개수 ${s.counts.join('/')}`);
+    check(s.id === 'smg' && s.has.join() === 'laser' && s.counts.join() === '1,2,0,0,0', '부착물은 무기마다 따로 기억한다', `기관단총 ${s.mods} · 무기별 개수 ${s.counts.join('/')}`);
 
     // ── 5. 부착물 효과 ──
     C(5, '부착물 효과가 표와 같다(확장 탄창·손잡이·긴 총열·레이저 조준기)');
@@ -496,8 +496,10 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await tap();
     const fourth = (await B()).id;
     await tap();
+    const fifth = (await B()).id;
+    await tap();
     const back = (await B()).id;
-    check(third === 'shotgun' && fourth === 'pistol' && back === 'smg', '폰: 계속 누르면 산탄총 → 소음 권총 → 기관단총 순서로 돈다', `${third} → ${fourth} → ${back}`);
+    check(third === 'shotgun' && fourth === 'pistol' && fifth === 'sniper' && back === 'smg', '폰: 계속 누르면 산탄총 → 소음 권총 → 저격총 → 기관단총 순서로 돈다', `${third} → ${fourth} → ${fifth} → ${back}`);
 
     C(4, '휠을 열어 칸을 고르면 부착물이 달리고, 다시 고르면 떼어진다. 2개를 넘겨 달 수 없다');
     await tap(); // 돌격소총(부착물 없음)
@@ -610,7 +612,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     s = await B();
     check(messy.decals > 0 && messy.casings > 0 && messy.id === 'shotgun' && messy.gren === 3, '(준비) 탄흔·탄피가 남고 산탄총을 든 상태에서 "메인"을 누른다', `탄흔 ${messy.decals}, 탄피 ${messy.casings}, ${messy.id}, 수류탄 ${messy.gren}`);
     check(s.menu && s.menuShown && s.shots === messy.shots, '"메인" 버튼을 누르면 시작 화면이 뜬다(버튼을 눌러도 총은 나가지 않는다)', `시작 화면 ${s.menuShown}, 발사 수 ${messy.shots} → ${s.shots}`);
-    check(s.mode === 'practice' && s.id === 'smg' && s.ammos.join() === '30,25,6,12' && s.counts.join() === '1,0,0,0' && s.decals === 0 && s.casings === 0 && s.gren === 4 && s.craters === 0,
+    check(s.mode === 'practice' && s.id === 'smg' && s.ammos.join() === '30,25,6,12,5' && s.counts.join() === '1,0,0,0,0' && s.decals === 0 && s.casings === 0 && s.gren === 4 && s.craters === 0,
       '하던 판이 정리된다(무기·탄·부착물·수류탄·바닥 흔적 모두 처음대로)', `${s.id} ${s.ammos.join('/')}, 탄흔 ${s.decals}, 탄피 ${s.casings}, 수류탄 ${s.gren}`);
 
     C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"를 누르면 거리에서 임무가 바로 시작된다');

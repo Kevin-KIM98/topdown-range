@@ -130,6 +130,11 @@ export class ScopeCamera {
     this.width = w;
     this.height = h;
     this.camera.aspect = w / h;
+    // 십자선은 화면 한가운데가 아니라 조금 위(centerY)에 있다(아래쪽 단추 자리를 비우려고).
+    // 카메라가 보는 중심을 그 자리로 옮겨, 십자선이 가리키는 곳과 탄이 맞는 곳을 일치시킨다.
+    const off = Math.round((0.5 - (this.cfg.centerY ?? 0.5)) * h);
+    if (off) this.camera.setViewOffset(w, h, 0, off, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 

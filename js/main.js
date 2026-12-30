@@ -93,6 +93,8 @@ const ui = createUi(CONFIG, {
 const cross = { x: 0, z: 0, dist: 1, screenX: 0, screenY: 0, useScreen: false };
 // 4단계 13번: 1인칭 저격 모드의 카메라(맵이 바뀌어도 그대로 쓴다)
 const scopeCam = new ScopeCamera(CONFIG);
+const lastShot = { x: 0, y: 0, z: 0 };
+document.documentElement.style.setProperty('--scope-y', `${CONFIG.scope.centerY * 100}%`); // 십자선 자리(카메라 중심과 같은 값)
 
 // 3-E(시험): 주인공 3D 모델. 주소에 ?hero=0 을 붙이면 도형 사수로 연다(완료 기준 점검은 도형 사수 기준으로 돈다).
 const useHero = new URLSearchParams(window.location.search).get('hero') !== '0';
@@ -162,6 +164,7 @@ function handleEvent(e, world, aimX, aimZ, breakable) {
         // 산탄총은 알마다 사건이 온다: 궤적·명중 효과는 알마다, 흔들림·밀림은 첫 알에만(무기별 세기).
         const st = world.weapon.cfg;
         // 실사 총 모델은 총구가 조금 더 앞에 있다: 화염·궤적의 시작점을 거기에 맞춘다(조준경 화면에서는 눈앞에서 나가므로 그대로).
+        lastShot.x = e.x; lastShot.y = e.y; lastShot.z = e.z; // 마지막 탄이 닿은 곳(점검용)
         const ahead = world.player.scoped ? 0 : shooter.muzzleAhead(world.weapon.id);
         if (ahead) { e.ox += aimX * ahead; e.oz += aimZ * ahead; }
         effects.onShot(e, aimX, aimZ, settings, st);
@@ -399,7 +402,7 @@ window.__range = {
   get world() { return S.world; },
   get scene() { return S.scene; },
   get followCam() { return S.followCam; },
-  scopeCam,
+  scopeCam, lastShot,
   get shooter() { return S.shooter; },
   get targetsView() { return S.targetsView; },
   get effects() { return S.effects; },

@@ -194,13 +194,23 @@ function pushBox(G, x0, y0, z0, x1, y1, z1, faces) {
   };
   if (faces.top) quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], faces.top);
   const sx = faces.sideX || faces.side, sz = faces.sideZ || faces.side;
+  // 벽은 약 9m마다 그림 한 장씩 나눠 붙인다(긴 벽에서 창문 그림이 늘어나지 않게).
+  const parts = (len) => (faces.split ? Math.max(1, Math.round(len / 9)) : 1);
   if (sz) {
-    quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], sz); // 화면 쪽(+z)
-    quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], sz);
+    const n = parts(x1 - x0);
+    for (let i = 0; i < n; i++) {
+      const a = x0 + ((x1 - x0) * i) / n, b = x0 + ((x1 - x0) * (i + 1)) / n;
+      quad([a, y0, z1], [b, y0, z1], [b, y1, z1], [a, y1, z1], [0, 0, 1], sz); // 화면 쪽(+z)
+      quad([b, y0, z0], [a, y0, z0], [a, y1, z0], [b, y1, z0], [0, 0, -1], sz);
+    }
   }
   if (sx) {
-    quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], sx);
-    quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], sx);
+    const n = parts(z1 - z0);
+    for (let i = 0; i < n; i++) {
+      const a = z0 + ((z1 - z0) * i) / n, b = z0 + ((z1 - z0) * (i + 1)) / n;
+      quad([x1, y0, b], [x1, y0, a], [x1, y1, a], [x1, y1, b], [1, 0, 0], sx);
+      quad([x0, y0, a], [x0, y0, b], [x0, y1, b], [x0, y1, a], [-1, 0, 0], sx);
+    }
   }
 }
 
@@ -225,7 +235,7 @@ export function createBuildingMesh(buildings, surfaces = null) {
     const tall = b.style !== 'shop';
     const wall = tall ? (tallCount++ % 2 === 0 ? R.brick : R.plaster) : R.shop;
     const roof = tall ? R.gravel : R.concrete;
-    pushBox(G, x0, 0, z0, x1, h, z1, { top: roof, side: wall });
+    pushBox(G, x0, 0, z0, x1, h, z1, { top: roof, side: wall, split: true });
     // 옥상 난간(0.3m 높이, 0.25m 두께): 옥상에 그림자 띠가 생겨 입체감이 난다
     const p = 0.25, ph = 0.3;
     const par = { top: R.parapet, side: R.parapet };

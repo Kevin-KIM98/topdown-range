@@ -1,9 +1,12 @@
-// 거리(3-F)의 장면: 낮 교차로 바닥, 해(그림자를 만드는 조명은 이것 하나), 가로등·표지판·나무·풀포기·옥상 설비, 맵 밖 풍경.
+// 거리 장면(3-F, 4단계에서 넓은 맵용으로 다시 씀): 낮 거리의 바닥·빛·꾸밈.
+// 길 목록(세로 길 roadsX, 가로 길 roadsZ)만 있으면 교차로가 몇 개든 같은 방식으로 그린다
+// (넓은 거리 'street'와 점검용 작은 교차로 'crossing'이 같은 코드를 쓴다).
 // 건물·차·상자 같은 "막는 것"은 targets.js가 그리고, 여기는 바닥과 빛, 꾸밈만 맡는다. 꾸밈은 아무것도 막지 않는다.
-// 같은 종류는 하나로 합쳐 그린다: 바닥 1 + 맵 밖 바닥 1 + 맵 밖 건물 1 + 꾸밈 1 + 표지판 1 + 풀포기 1.
+// 맵이 넓어 바닥을 큰 그림 한 장으로 그리지 않고, 재질 그림을 반복해 깐 판 위에 차선·횡단보도·얼룩을 도형으로 얹는다:
+// 아스팔트 1 + 보도 1 + 빈 터 2 + 페인트 1 + 얼룩 1 + 맵 밖 건물 1 + 꾸밈 1 + 표지판 1 + 풀포기 1 (+ 탈출 지점 2).
 import * as THREE from 'three';
 import { canvasTexture, mergeColored, composeInto } from './util.js';
-import { loadSurfaces, surfacePattern } from './surfaces.js';
+import { loadSurfaces } from './surfaces.js';
 
 const FONT = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif';
 
@@ -12,236 +15,139 @@ function rng(seed) {
   return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 }
 
-// 차도 모양(가운데 십자 + 네 모서리를 둥글게 깎은 보도): 미터 단위 좌표로 길을 낸다.
-function roadPath(ctx, road, r, far) {
-  const a = road, b = road + r;
-  ctx.beginPath();
-  ctx.moveTo(-a, -far);
-  ctx.lineTo(-a, -b);
-  ctx.arc(-b, -b, r, 0, Math.PI / 2);
-  ctx.lineTo(-far, -a);
-  ctx.lineTo(-far, a);
-  ctx.lineTo(-b, a);
-  ctx.arc(-b, b, r, -Math.PI / 2, 0);
-  ctx.lineTo(-a, far);
-  ctx.lineTo(a, far);
-  ctx.lineTo(a, b);
-  ctx.arc(b, b, r, Math.PI, Math.PI * 1.5);
-  ctx.lineTo(far, a);
-  ctx.lineTo(far, -a);
-  ctx.lineTo(b, -a);
-  ctx.arc(b, -b, r, Math.PI / 2, Math.PI);
-  ctx.closePath();
+// ── 도형 모으기: 위를 보는 판들을 한 덩어리로 쌓는다 ───────────────────
+function bag() { return { pos: [], uv: [], col: [], idx: [] }; }
+function vert(G, x, y, z, u, v, c) {
+  G.pos.push(x, y, z); G.uv.push(u, v); G.col.push(c[0], c[1], c[2]);
+  return G.pos.length / 3 - 1;
 }
-
-function blot(ctx, x, y, rx, ry, color) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(rx, ry);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-  g.addColorStop(0, color);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(0, 0, 1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+// 축에 나란한 네모. uv = 세계 좌표 / tile (재질 그림을 반복해 깐다)
+function quad(G, x0, z0, x1, z1, y, c, tile = 1) {
+  const a = vert(G, x0, y, z0, x0 / tile, z0 / tile, c);
+  const b = vert(G, x0, y, z1, x0 / tile, z1 / tile, c);
+  const d = vert(G, x1, y, z1, x1 / tile, z1 / tile, c);
+  const e = vert(G, x1, y, z0, x1 / tile, z0 / tile, c);
+  G.idx.push(a, b, d, a, d, e);
 }
-
-// 낮 거리 바닥(맵 안 30m × 30m): 보도블록, 아스팔트, 연석, 차선, 횡단보도, 정지선, 맨홀, 흩어진 쓰레기.
-// img: 재질 그림(3-G, 받기 전이면 null) — 있으면 보도·차도 바탕을 그 그림으로 깔고, 잔 무늬는 줄인다.
-function drawStreet(ctx, w, h, A, M, img = null) {
-  const half = A.halfWidth;
-  const s = w / (half * 2);
-  const road = M.road, side = M.sidewalk, R = 1.6, far = half + 1;
-  const rnd = rng(11);
-  ctx.setTransform(s, 0, 0, s, half * s, -A.back * s); // 이제부터 미터 단위(가운데 (0,0))
-  const px = 1 / s; // 한 픽셀
-
-  // ── 보도(전체를 먼저 깐다) ──
-  ctx.fillStyle = img ? surfacePattern(ctx, img.sidewalk, M.surfaces.tile.sidewalk, 0, 0) : '#8f8b83';
-  ctx.fillRect(-far, -far, far * 2, far * 2);
-  for (let i = 0; i < (img ? 0 : 26000); i++) {
-    const v = 120 + rnd() * 40;
-    ctx.fillStyle = `rgba(${v | 0},${v - 3 | 0},${v - 9 | 0},0.35)`;
-    ctx.fillRect(rnd() * far * 2 - far, rnd() * far * 2 - far, px * (1 + rnd() * 2), px * (1 + rnd() * 2));
-  }
-  ctx.strokeStyle = 'rgba(60,58,54,0.35)';
-  ctx.lineWidth = px * 1.5;
-  for (let t = -far; t <= far && !img; t += 0.5) { // 0.5m 보도블록 줄눈(재질 그림에는 줄눈이 그려져 있다)
-    ctx.beginPath(); ctx.moveTo(t, -far); ctx.lineTo(t, far); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-far, t); ctx.lineTo(far, t); ctx.stroke();
-  }
-  for (let i = 0; i < 70; i++) blot(ctx, rnd() * 30 - 15, rnd() * 30 - 15, 0.4 + rnd() * 1.2, 0.3 + rnd() * 0.8, 'rgba(60,54,46,0.22)');
-
-  // ── 연석(보도 쪽 흰 돌) → 차도 → 배수 홈 ──
-  roadPath(ctx, road, R, far);
-  ctx.strokeStyle = '#c3bfb6';
-  ctx.lineWidth = 0.42;
-  ctx.stroke();
-  roadPath(ctx, road, R, far);
-  ctx.fillStyle = img ? surfacePattern(ctx, img.asphalt, M.surfaces.tile.asphalt, 0.37, 0.71) : '#3a3c3f';
-  ctx.fill();
-  ctx.save();
-  roadPath(ctx, road, R, far);
-  ctx.clip();
-  // 아스팔트 결: 잔 알갱이(재질 그림이 있으면 생략), 땜질 자국, 기름 얼룩, 바퀴 자국, 균열
-  for (let i = 0; i < (img ? 0 : 70000); i++) {
-    const v = 45 + rnd() * 40;
-    ctx.fillStyle = `rgba(${v | 0},${v + 1 | 0},${v + 4 | 0},0.45)`;
-    ctx.fillRect(rnd() * far * 2 - far, rnd() * far * 2 - far, px * (1 + rnd() * 1.8), px * (1 + rnd() * 1.8));
-  }
-  for (let i = 0; i < 14; i++) {
-    const x = rnd() * 30 - 15, z = rnd() * 30 - 15, ww = 0.8 + rnd() * 2.5, hh = 0.6 + rnd() * 1.6;
-    ctx.fillStyle = rnd() < 0.5 ? 'rgba(30,31,34,0.45)' : 'rgba(85,86,88,0.25)';
-    ctx.fillRect(x, z, ww, hh);
-  }
-  for (let i = 0; i < 40; i++) blot(ctx, rnd() * 30 - 15, rnd() * 30 - 15, 0.3 + rnd() * 0.9, 0.2 + rnd() * 0.6, 'rgba(12,12,14,0.4)');
-  ctx.strokeStyle = 'rgba(20,20,22,0.18)';
-  for (const sx of [-1.9, 1.9]) { // 바퀴가 지나간 자리(차로 가운데)
-    ctx.lineWidth = 0.5;
-    ctx.beginPath(); ctx.moveTo(sx - 0.6, -far); ctx.lineTo(sx - 0.6, far); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(sx + 0.6, -far); ctx.lineTo(sx + 0.6, far); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-far, sx - 0.6); ctx.lineTo(far, sx - 0.6); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-far, sx + 0.6); ctx.lineTo(far, sx + 0.6); ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(18,18,20,0.55)';
-  ctx.lineWidth = px * 2.2;
-  for (let i = 0; i < 34; i++) { // 균열(꺾인 선)
-    let x = rnd() * 30 - 15, z = rnd() * 30 - 15;
-    ctx.beginPath();
-    ctx.moveTo(x, z);
-    const n = 3 + (rnd() * 6 | 0);
-    for (let k = 0; k < n; k++) { x += (rnd() - 0.5) * 1.2; z += (rnd() - 0.5) * 1.2; ctx.lineTo(x, z); }
-    ctx.stroke();
-  }
-  // 배수 홈(연석 바로 안쪽의 어두운 띠)
-  roadPath(ctx, road, R, far);
-  ctx.strokeStyle = 'rgba(25,24,22,0.45)';
-  ctx.lineWidth = 0.5;
-  ctx.stroke();
-
-  // ── 차선(흰색) ──
-  const paint = 'rgba(232,230,222,0.88)';
-  const cw = road + side + 1.4; // 횡단보도·정지선이 있는 교차로 어귀까지는 비운다
-  ctx.strokeStyle = paint;
-  ctx.lineWidth = 0.13;
-  ctx.setLineDash([1.6, 1.4]);
-  for (const [a, b] of [[-far, -cw], [cw, far]]) {
-    ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(0, b); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(a, 0); ctx.lineTo(b, 0); ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  ctx.lineWidth = 0.1;
-  for (const e of [-(road - 0.45), road - 0.45]) { // 가장자리 실선
-    for (const [a, b] of [[-far, -cw], [cw, far]]) {
-      ctx.beginPath(); ctx.moveTo(e, a); ctx.lineTo(e, b); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(a, e); ctx.lineTo(b, e); ctx.stroke();
+// 가운데 (cx,cz), 크기 w×d, yaw만큼 돌린 네모(아틀라스 칸 uvRect)
+function spunQuad(G, cx, cz, w, d, yaw, y, c, uvRect) {
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const P = (lx, lz) => [cx + lx * cs - lz * sn, cz + lx * sn + lz * cs];
+  const [u0, v0, u1, v1] = uvRect;
+  const a = vert(G, ...insertY(P(-w / 2, -d / 2), y), u0, v0, c);
+  const b = vert(G, ...insertY(P(-w / 2, d / 2), y), u0, v1, c);
+  const e = vert(G, ...insertY(P(w / 2, d / 2), y), u1, v1, c);
+  const f = vert(G, ...insertY(P(w / 2, -d / 2), y), u1, v0, c);
+  G.idx.push(a, b, e, a, e, f);
+}
+const insertY = (p, y) => [p[0], y, p[1]];
+// 모서리가 둥근 네모(가운데에서 부채꼴로 채운다)
+function roundRect(G, x0, z0, x1, z1, r, y, c, tile) {
+  const center = vert(G, (x0 + x1) / 2, y, (z0 + z1) / 2, (x0 + x1) / 2 / tile, (z0 + z1) / 2 / tile, c);
+  const ring = [];
+  const corners = [[x1 - r, z1 - r, 0], [x0 + r, z1 - r, 90], [x0 + r, z0 + r, 180], [x1 - r, z0 + r, 270]];
+  for (const [cx, cz, a0] of corners) {
+    for (let k = 0; k <= 5; k++) {
+      const a = ((a0 + k * 18) * Math.PI) / 180;
+      const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      ring.push(vert(G, x, y, z, x / tile, z / tile, c));
     }
   }
-  ctx.fillStyle = paint;
-  // 횡단보도: 교차로 네 어귀(줄무늬는 차가 다니는 방향으로 길다)
-  const c0 = road + 1.7, c1 = c0 + 2.2;
-  for (let x = -road + 0.55; x <= road - 0.5; x += 0.95) {
-    ctx.fillRect(x, -c1, 0.5, c1 - c0);
-    ctx.fillRect(x, c0, 0.5, c1 - c0);
-    ctx.fillRect(-c1, x, c1 - c0, 0.5);
-    ctx.fillRect(c0, x, c1 - c0, 0.5);
-  }
-  // 정지선: 교차로로 들어오는 차로 쪽(오른쪽 통행)
-  ctx.fillRect(-road + 0.3, -c1 - 0.7, road - 0.3, 0.32);
-  ctx.fillRect(0, c1 + 0.38, road - 0.3, 0.32);
-  ctx.fillRect(c1 + 0.38, -road + 0.3, 0.32, road - 0.3);
-  ctx.fillRect(-c1 - 0.7, 0, 0.32, road - 0.3);
-  // 페인트가 닳은 자국(차선 위에 아스팔트 알갱이를 다시 뿌린다)
-  for (let i = 0; i < (img ? 4000 : 9000); i++) {
-    ctx.fillStyle = `rgba(58,60,63,${(0.3 + rnd() * 0.4) * (img ? 0.6 : 1)})`;
-    ctx.fillRect(rnd() * far * 2 - far, rnd() * far * 2 - far, px * 2, px * 2);
-  }
-  // 맨홀·빗물받이
-  for (const [x, z] of [[1.7, 1.3], [-1.4, -10.4], [10.6, 1.1], [-11.2, -2.0]]) {
-    ctx.fillStyle = '#26272a';
-    ctx.beginPath(); ctx.arc(x, z, 0.36, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(120,120,118,0.6)';
-    ctx.lineWidth = px * 2;
-    for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(x - 0.28, z + k * 0.1); ctx.lineTo(x + 0.28, z + k * 0.1); ctx.stroke(); }
-  }
-  ctx.restore();
-  for (const [x, z, along] of [[-road + 0.25, -9.5, 'z'], [road - 0.25, 11, 'z'], [9, road - 0.25, 'x'], [-12, -road + 0.25, 'x']]) {
-    ctx.fillStyle = '#1d1e20';
-    if (along === 'z') ctx.fillRect(x - 0.18, z - 0.4, 0.36, 0.8); else ctx.fillRect(x - 0.4, z - 0.18, 0.8, 0.36);
-  }
+  for (let i = 0; i < ring.length; i++) G.idx.push(center, ring[(i + 1) % ring.length], ring[i]);
+}
+function toGeometry(G) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(G.col, 3));
+  const nor = new Float32Array(G.pos.length);
+  for (let i = 1; i < nor.length; i += 3) nor[i] = 1;
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setIndex(G.idx);
+  return geo;
+}
 
-  // ── 흩어진 것: 종이·비닐·낙엽·흙먼지(연석 가까이에 더 많이) ──
-  const nearCurb = () => {
-    const along = rnd() * 30 - 15;
-    const off = (road - 0.2 - rnd() * 1.4) * (rnd() < 0.5 ? -1 : 1);
-    return rnd() < 0.5 ? [off, along] : [along, off];
-  };
+// 길 가운데 좌표들에서 길 사이 구간(보도 + 블록 터)을 구한다. edge = 길 가운데에서 구간이 시작되는 거리
+function spansBetween(roads, edge, lo, hi) {
+  const out = [];
+  let from = lo;
+  for (const r of roads) { out.push([from, r - edge]); from = r + edge; }
+  out.push([from, hi]);
+  return out;
+}
+
+// ── 그림(코드로 그린다) ──────────────────────────────────────────────
+// 페인트가 닳은 무늬(투명도 그림): 대부분 남아 있고 군데군데 벗겨졌다
+function drawWear(ctx, w, h) {
+  ctx.fillStyle = '#e6e6e6';
+  ctx.fillRect(0, 0, w, h);
+  const rnd = rng(31);
+  for (let i = 0; i < 2600; i++) {
+    const v = 40 + rnd() * 150;
+    ctx.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
+    ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 3);
+  }
   for (let i = 0; i < 26; i++) {
-    const [x, z] = nearCurb();
-    blot(ctx, x, z, 0.6 + rnd() * 1.4, 0.3 + rnd() * 0.5, 'rgba(120,104,78,0.28)'); // 흙먼지
+    ctx.strokeStyle = `rgba(60,60,60,${0.3 + rnd() * 0.4})`;
+    ctx.lineWidth = 1 + rnd() * 2;
+    const x = rnd() * w, y = rnd() * h;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 60, y + (rnd() - 0.5) * 60); ctx.stroke();
   }
-  for (let i = 0; i < 260; i++) {
-    const [x, z] = rnd() < 0.7 ? nearCurb() : [rnd() * 30 - 15, rnd() * 30 - 15];
-    const k = rnd();
-    ctx.save();
-    ctx.translate(x, z);
-    ctx.rotate(rnd() * Math.PI);
-    if (k < 0.45) { // 종이
-      ctx.fillStyle = rnd() < 0.5 ? 'rgba(216,212,198,0.8)' : 'rgba(190,182,160,0.75)';
-      ctx.fillRect(-0.06, -0.04, 0.05 + rnd() * 0.1, 0.04 + rnd() * 0.06);
-    } else if (k < 0.8) { // 낙엽
-      ctx.fillStyle = `rgba(${110 + rnd() * 50 | 0},${80 + rnd() * 30 | 0},${40 + rnd() * 20 | 0},0.85)`;
-      ctx.beginPath(); ctx.ellipse(0, 0, 0.05, 0.03, 0, 0, Math.PI * 2); ctx.fill();
-    } else { // 깨진 유리·캔
-      ctx.fillStyle = rnd() < 0.5 ? 'rgba(200,215,220,0.7)' : 'rgba(150,40,36,0.85)';
-      ctx.fillRect(-0.03, -0.02, 0.06, 0.04);
-    }
-    ctx.restore();
-  }
-  // 보도 바깥쪽(블록 쪽) 가장자리의 이끼·풀 자국
-  for (let i = 0; i < 240; i++) {
-    const along = rnd() * 30 - 15, e = (road + side - 0.05 - rnd() * 0.3) * (rnd() < 0.5 ? -1 : 1);
-    const [x, z] = rnd() < 0.5 ? [e, along] : [along, e];
-    ctx.fillStyle = `rgba(${70 + rnd() * 30 | 0},${96 + rnd() * 30 | 0},${48 + rnd() * 20 | 0},0.6)`;
-    ctx.beginPath(); ctx.arc(x, z, 0.03 + rnd() * 0.07, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-// 맵 밖 바닥(가로세로 120m): 길이 벽 너머로 이어지고, 블록 자리는 흙·자갈 마당. 멀리 있어 거칠게 그린다.
-function drawOutside(ctx, w, h, M, size, img = null) {
-  const s = w / size, half = size / 2;
-  const rnd = rng(77);
-  ctx.setTransform(s, 0, 0, s, half * s, half * s);
-  ctx.fillStyle = '#6a675f';
-  ctx.fillRect(-half, -half, size, size);
-  for (let i = 0; i < 9000; i++) {
-    const v = 85 + rnd() * 40;
-    ctx.fillStyle = `rgba(${v | 0},${v - 2 | 0},${v - 8 | 0},0.5)`;
-    ctx.fillRect(rnd() * size - half, rnd() * size - half, 0.3, 0.3);
-  }
-  for (let i = 0; i < 50; i++) blot(ctx, rnd() * size - half, rnd() * size - half, 2 + rnd() * 6, 1.5 + rnd() * 4, rnd() < 0.5 ? 'rgba(84,104,58,0.45)' : 'rgba(110,96,70,0.35)');
-  const road = M.road, side = M.sidewalk;
-  ctx.fillStyle = img ? surfacePattern(ctx, img.sidewalk, M.surfaces.tile.sidewalk) : '#8f8b83';
-  ctx.fillRect(-road - side, -half, (road + side) * 2, size);
-  ctx.fillRect(-half, -road - side, size, (road + side) * 2);
-  roadPath(ctx, road, 1.6, half);
-  ctx.strokeStyle = '#c3bfb6';
-  ctx.lineWidth = 0.42;
-  ctx.stroke();
-  roadPath(ctx, road, 1.6, half);
-  ctx.fillStyle = img ? surfacePattern(ctx, img.asphalt, M.surfaces.tile.asphalt, 0.37, 0.71) : '#3a3c3f';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(232,230,222,0.85)';
-  ctx.lineWidth = 0.14;
-  ctx.setLineDash([1.6, 1.4]);
-  ctx.beginPath(); ctx.moveTo(0, -half); ctx.lineTo(0, half); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(half, 0); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+// 바닥 얼룩 그림 한 장(4×4칸): 균열 4, 기름 2, 땜질 2, 맨홀, 빗물받이, 쓰레기 4, 흙먼지 2
+const CELL = { crack: [0, 1, 2, 3], oil: [4, 5], patch: [6, 7], manhole: [8], drain: [9], litter: [10, 11, 12, 13], dirt: [14, 15] };
+function drawDecals(ctx, w) {
+  const n = w / 4;
+  const rnd = rng(47);
+  ctx.clearRect(0, 0, w, w);
+  const at = (i, fn) => { ctx.save(); ctx.translate((i % 4) * n, Math.floor(i / 4) * n); ctx.beginPath(); ctx.rect(0, 0, n, n); ctx.clip(); fn(); ctx.restore(); };
+  const blot = (x, y, rx, ry, color) => {
+    ctx.save(); ctx.translate(x, y); ctx.scale(rx, ry);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  };
+  for (const i of CELL.crack) at(i, () => {
+    ctx.strokeStyle = 'rgba(14,14,16,0.8)';
+    for (let b = 0; b < 2 + (i % 2); b++) {
+      let x = n * (0.15 + rnd() * 0.2), y = n * (0.2 + rnd() * 0.6);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let k = 0; k < 7; k++) { x += n * (0.06 + rnd() * 0.08); y += n * (rnd() - 0.5) * 0.22; ctx.lineTo(Math.min(n - 8, x), Math.max(8, Math.min(n - 8, y))); }
+      ctx.stroke();
+    }
+  });
+  for (const i of CELL.oil) at(i, () => { for (let k = 0; k < 4; k++) blot(n * (0.3 + rnd() * 0.4), n * (0.3 + rnd() * 0.4), n * (0.12 + rnd() * 0.2), n * (0.1 + rnd() * 0.16), 'rgba(8,8,10,0.6)'); });
+  for (const i of CELL.patch) at(i, () => {
+    ctx.fillStyle = i % 2 ? 'rgba(22,23,26,0.5)' : 'rgba(96,97,99,0.3)';
+    ctx.fillRect(n * 0.1, n * 0.16, n * 0.8, n * 0.68);
+    ctx.strokeStyle = 'rgba(10,10,12,0.5)'; ctx.lineWidth = 2; ctx.strokeRect(n * 0.1, n * 0.16, n * 0.8, n * 0.68);
+  });
+  at(CELL.manhole[0], () => {
+    ctx.fillStyle = '#232427'; ctx.beginPath(); ctx.arc(n / 2, n / 2, n * 0.44, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(125,125,122,0.7)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(n / 2, n / 2, n * 0.36, 0, Math.PI * 2); ctx.stroke();
+    for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(n * 0.24, n / 2 + k * n * 0.08); ctx.lineTo(n * 0.76, n / 2 + k * n * 0.08); ctx.stroke(); }
+  });
+  at(CELL.drain[0], () => {
+    ctx.fillStyle = '#1a1b1d'; ctx.fillRect(n * 0.06, n * 0.28, n * 0.88, n * 0.44);
+    ctx.fillStyle = 'rgba(110,110,108,0.75)';
+    for (let k = 0; k < 8; k++) ctx.fillRect(n * (0.1 + k * 0.105), n * 0.31, n * 0.04, n * 0.38);
+  });
+  for (const i of CELL.litter) at(i, () => {
+    for (let k = 0; k < 9; k++) {
+      ctx.save(); ctx.translate(n * (0.15 + rnd() * 0.7), n * (0.15 + rnd() * 0.7)); ctx.rotate(rnd() * Math.PI);
+      const t = rnd();
+      if (t < 0.5) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(220,216,202,0.9)' : 'rgba(194,186,164,0.85)'; ctx.fillRect(-n * 0.06, -n * 0.04, n * (0.07 + rnd() * 0.09), n * (0.05 + rnd() * 0.06)); }
+      else if (t < 0.85) { ctx.fillStyle = `rgba(${118 + rnd() * 50 | 0},${84 + rnd() * 30 | 0},${42 + rnd() * 20 | 0},0.9)`; ctx.beginPath(); ctx.ellipse(0, 0, n * 0.045, n * 0.026, 0, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.fillStyle = rnd() < 0.5 ? 'rgba(200,215,220,0.75)' : 'rgba(150,40,36,0.9)'; ctx.fillRect(-n * 0.03, -n * 0.02, n * 0.06, n * 0.04); }
+      ctx.restore();
+    }
+  });
+  for (const i of CELL.dirt) at(i, () => { for (let k = 0; k < 5; k++) blot(n * (0.25 + rnd() * 0.5), n * (0.3 + rnd() * 0.4), n * (0.2 + rnd() * 0.22), n * (0.1 + rnd() * 0.14), 'rgba(124,106,78,0.4)'); });
 }
+const cellUv = (i) => { const c = i % 4, r = Math.floor(i / 4); return [c / 4 + 0.004, 1 - (r + 1) / 4 + 0.004, (c + 1) / 4 - 0.004, 1 - r / 4 - 0.004]; };
 
 // "정지" 표지판 그림(빨간 역삼각형, 흰 테두리)
 function drawSign(ctx, w, h) {
@@ -282,6 +188,7 @@ function drawGrass(ctx, w, h) {
 export function createStreetScene(config, renderer) {
   const M = config.maps[config.mapId];
   const A = config.arena;
+  const road = M.road, side = M.sidewalk;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(M.sky);
   scene.fog = new THREE.Fog(M.sky, 60, 120); // 화면 갱신 때 카메라 거리에 맞춰 다시 정한다(frame)
@@ -303,48 +210,178 @@ export function createStreetScene(config, renderer) {
   sun.shadow.radius = 3; // 그림자 가장자리를 부드럽게
   scene.add(sun, sun.target);
 
-  // ── 바닥(맵 안) ──
-  const floorTex = canvasTexture(2048, 2048, (ctx, w, h) => drawStreet(ctx, w, h, A, M));
-  floorTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(A.halfWidth * 2, A.front - A.back),
-    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.9, metalness: 0 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0, (A.back + A.front) / 2);
+  // ── 길과 블록의 틀 ──
+  const OUT = 36; // 벽 너머로 보이는 범위(m)
+  const X0 = -A.halfWidth - OUT, X1 = A.halfWidth + OUT, Z0 = A.back - OUT, Z1 = A.front + OUT;
+  const xSpans = spansBetween(M.roadsX, road, X0, X1); // 보도까지 포함한 "섬"
+  const zSpans = spansBetween(M.roadsZ, road, Z0, Z1);
+  const inArena = (x, z, m = 0) => Math.abs(x) <= A.halfWidth - m && z >= A.back + m && z <= A.front - m;
+  const onIsland = (x, z, grow = 0) => xSpans.some(([a, b]) => x > a - grow && x < b + grow) && zSpans.some(([a, b]) => z > a - grow && z < b + grow);
+  const white = [1, 1, 1];
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const T = M.surfaces ? M.surfaces.tile : { asphalt: 4, sidewalk: 2, gravel: 2.5 };
+
+  // ── 아스팔트(전체에 깐다) ──
+  const gAsphalt = bag();
+  quad(gAsphalt, X0, Z0, X1, Z1, 0, white, T.asphalt);
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.92, metalness: 0, vertexColors: true });
+  const floor = new THREE.Mesh(toGeometry(gAsphalt), asphaltMat);
   floor.receiveShadow = true;
   scene.add(floor);
 
-  // ── 맵 밖 바닥 + 건물(벽 너머로 거리가 이어진다) ──
-  const OUT = 120;
-  const outTex = canvasTexture(1024, 1024, (ctx, w, h) => drawOutside(ctx, w, h, M, OUT));
-  outTex.anisotropy = 4;
-  const outside = new THREE.Mesh(new THREE.PlaneGeometry(OUT, OUT), new THREE.MeshStandardMaterial({ map: outTex, roughness: 0.95 }));
-  outside.rotation.x = -Math.PI / 2;
-  outside.position.y = -0.02;
-  outside.receiveShadow = true;
-  scene.add(outside);
+  // ── 보도(섬): 밝은 연석 테두리 위에 보도블록. 모서리는 둥글다 ──
+  const gIsland = bag();
+  for (const [x0, x1] of xSpans) {
+    for (const [z0, z1] of zSpans) {
+      roundRect(gIsland, x0 - 0.2, z0 - 0.2, x1 + 0.2, z1 + 0.2, 1.8, 0.003, [1.32, 1.3, 1.24], T.sidewalk); // 연석
+      roundRect(gIsland, x0, z0, x1, z1, 1.6, 0.006, white, T.sidewalk);
+    }
+  }
+  const islandMat = new THREE.MeshStandardMaterial({ color: 0x8f8b83, roughness: 0.9, metalness: 0, vertexColors: true });
+  const islands = new THREE.Mesh(toGeometry(gIsland), islandMat);
+  islands.receiveShadow = true;
+  scene.add(islands);
 
+  // ── 빈 터 바닥: 주차장(어두운 아스팔트), 공사장(자갈·흙) ──
+  const gPark = bag(), gSite = bag();
+  for (const L of M.lots || []) {
+    const G = L.style === 'parking' ? gPark : gSite;
+    quad(G, L.x - L.w / 2, L.z - L.d / 2, L.x + L.w / 2, L.z + L.d / 2, 0.009, white, L.style === 'parking' ? T.asphalt : T.gravel);
+  }
+  const parkMat = new THREE.MeshStandardMaterial({ color: 0x2f3134, roughness: 0.95, vertexColors: true });
+  const siteMat = new THREE.MeshStandardMaterial({ color: 0x8a7a62, roughness: 1, vertexColors: true });
+  const lotMeshes = [];
+  for (const [G, mat] of [[gPark, parkMat], [gSite, siteMat]]) {
+    if (!G.idx.length) continue;
+    const m = new THREE.Mesh(toGeometry(G), mat);
+    m.receiveShadow = true;
+    scene.add(m);
+    lotMeshes.push(m);
+  }
+
+  // ── 페인트: 차선(가운데 점선·가장자리 실선), 횡단보도, 정지선, 주차 칸 ──
+  const gPaint = bag();
+  const paint = [0.9, 0.89, 0.85];
+  const WT = 5; // 닳은 무늬 한 장이 덮는 크기(m)
+  const cw = road + side + 2.2; // 교차로 가운데에서 이만큼은 차선을 비운다(횡단보도·정지선 자리)
+  const c0 = road + 1.7, c1 = c0 + 2.2; // 횡단보도가 놓이는 거리
+  const gaps = (lo, hi, crossings) => {
+    const out = [];
+    let from = lo;
+    for (const c of crossings) { if (c - cw > from) out.push([from, c - cw]); from = c + cw; }
+    if (hi > from) out.push([from, hi]);
+    return out;
+  };
+  for (const rx of M.roadsX) {
+    for (const [a, b] of gaps(Z0, Z1, M.roadsZ)) {
+      for (let z = a + 0.4; z + 1.6 <= b; z += 3.0) quad(gPaint, rx - 0.065, z, rx + 0.065, z + 1.6, 0.011, paint, WT);
+      for (const e of [-(road - 0.45), road - 0.45]) quad(gPaint, rx + e - 0.05, a, rx + e + 0.05, b, 0.011, paint, WT);
+    }
+    for (const rz of M.roadsZ) {
+      for (let x = rx - road + 0.55; x <= rx + road - 0.5; x += 0.95) {
+        quad(gPaint, x, rz - c1, x + 0.5, rz - c0, 0.011, paint, WT);
+        quad(gPaint, x, rz + c0, x + 0.5, rz + c1, 0.011, paint, WT);
+      }
+      quad(gPaint, rx - road + 0.3, rz - c1 - 0.7, rx, rz - c1 - 0.38, 0.011, paint, WT); // 정지선(오른쪽 통행)
+      quad(gPaint, rx, rz + c1 + 0.38, rx + road - 0.3, rz + c1 + 0.7, 0.011, paint, WT);
+    }
+  }
+  for (const rz of M.roadsZ) {
+    for (const [a, b] of gaps(X0, X1, M.roadsX)) {
+      for (let x = a + 0.4; x + 1.6 <= b; x += 3.0) quad(gPaint, x, rz - 0.065, x + 1.6, rz + 0.065, 0.011, paint, WT);
+      for (const e of [-(road - 0.45), road - 0.45]) quad(gPaint, a, rz + e - 0.05, b, rz + e + 0.05, 0.011, paint, WT);
+    }
+    for (const rx of M.roadsX) {
+      for (let z = rz - road + 0.55; z <= rz + road - 0.5; z += 0.95) {
+        quad(gPaint, rx - c1, z, rx - c0, z + 0.5, 0.011, paint, WT);
+        quad(gPaint, rx + c0, z, rx + c1, z + 0.5, 0.011, paint, WT);
+      }
+      quad(gPaint, rx + c1 + 0.38, rz - road + 0.3, rx + c1 + 0.7, rz, 0.011, paint, WT);
+      quad(gPaint, rx - c1 - 0.7, rz, rx - c1 - 0.38, rz + road - 0.3, 0.011, paint, WT);
+    }
+  }
+  for (const L of M.lots || []) {
+    if (L.style !== 'parking') continue;
+    const out = Math.sign(L.x) || 1; // 벽 쪽으로 차를 댄다
+    const xa = L.x + out * (L.w / 2 - 0.2), xb = L.x + out * (L.w / 2 - 5.0);
+    for (let z = L.z - L.d / 2 + 1.25; z <= L.z + L.d / 2 - 1; z += 3.5) quad(gPaint, Math.min(xa, xb), z - 0.05, Math.max(xa, xb), z + 0.05, 0.013, paint, WT);
+  }
+  const wearTex = canvasTexture(256, 256, drawWear);
+  wearTex.wrapS = wearTex.wrapT = THREE.RepeatWrapping;
+  wearTex.colorSpace = THREE.NoColorSpace;
+  const paintMesh = new THREE.Mesh(toGeometry(gPaint), new THREE.MeshStandardMaterial({
+    vertexColors: true, alphaMap: wearTex, transparent: true, depthWrite: false, roughness: 0.8,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  }));
+  paintMesh.receiveShadow = true;
+  paintMesh.renderOrder = 1;
+  scene.add(paintMesh);
+
+  // ── 바닥 얼룩: 균열·기름·땜질·맨홀·빗물받이·쓰레기·흙먼지를 길 위에 흩뿌린다(그림 한 장의 칸들) ──
+  const gDecal = bag();
+  const rd = rng(11);
+  const pick = (list) => list[(rd() * list.length) | 0];
+  const lanes = [
+    ...M.roadsX.map((rx) => ({ along: 'z', c: rx, lo: A.back - 6, hi: A.front + 6 })),
+    ...M.roadsZ.map((rz) => ({ along: 'x', c: rz, lo: -A.halfWidth - 6, hi: A.halfWidth + 6 })),
+  ];
+  const total = lanes.reduce((n, l) => n + (l.hi - l.lo), 0);
+  const scatter = (count, fn) => { for (let i = 0; i < Math.round((count * total) / 100); i++) { const l = pick(lanes); fn(l, l.lo + rd() * (l.hi - l.lo)); } };
+  const put = (l, t, off, cell, w, d, yaw, y = 0.014) => {
+    const x = l.along === 'z' ? l.c + off : t, z = l.along === 'z' ? t : l.c + off;
+    spunQuad(gDecal, x, z, w, d, yaw, y, white, cellUv(cell));
+    return [x, z];
+  };
+  // 100m당 개수: 길 가운데 쪽(균열·기름·땜질), 연석 쪽(쓰레기·흙먼지·빗물받이)
+  scatter(22, (l, t) => put(l, t, (rd() - 0.5) * (road * 2 - 1.5), pick(CELL.crack), 1.6 + rd() * 1.8, 1.6 + rd() * 1.8, rd() * Math.PI * 2));
+  scatter(11, (l, t) => put(l, t, (rd() < 0.5 ? -1 : 1) * (1.2 + rd() * 1.6), pick(CELL.oil), 0.9 + rd() * 1.3, 0.9 + rd() * 1.3, rd() * Math.PI * 2));
+  scatter(7, (l, t) => put(l, t, (rd() - 0.5) * (road * 2 - 3), pick(CELL.patch), 1.6 + rd() * 2, 1.2 + rd() * 1.6, l.along === 'z' ? Math.PI / 2 : 0));
+  scatter(3, (l, t) => put(l, t, (rd() < 0.5 ? -1 : 1) * (1.4 + rd() * 0.8), CELL.manhole[0], 0.8, 0.8, 0));
+  scatter(4, (l, t) => put(l, t, (rd() < 0.5 ? -1 : 1) * (road - 0.25), CELL.drain[0], 0.8, 0.8, l.along === 'z' ? Math.PI / 2 : 0));
+  scatter(30, (l, t) => put(l, t, (rd() < 0.5 ? -1 : 1) * (road - 0.3 - rd() * 1.5 + (rd() < 0.3 ? 1.6 : 0)), pick(CELL.litter), 0.9 + rd() * 0.7, 0.9 + rd() * 0.7, rd() * Math.PI * 2, 0.016));
+  scatter(10, (l, t) => put(l, t, (rd() < 0.5 ? -1 : 1) * (road - 0.5 - rd() * 0.8), pick(CELL.dirt), 1.4 + rd() * 1.6, 1.0 + rd() * 0.8, l.along === 'z' ? Math.PI / 2 : 0));
+  const decalTex = canvasTexture(1024, 1024, (c, w) => drawDecals(c, w));
+  decalTex.anisotropy = aniso;
+  const decalMesh = new THREE.Mesh(toGeometry(gDecal), new THREE.MeshStandardMaterial({
+    map: decalTex, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95,
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  }));
+  decalMesh.receiveShadow = true;
+  decalMesh.renderOrder = 2;
+  scene.add(decalMesh);
+
+  // ── 맵 밖 건물: 블록이 벽 너머로 이어진다. 화면 아래쪽(카메라 쪽)은 낮게 해서 맵을 가리지 않는다 ──
   const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
   const rnd = rng(23);
   const walls = [0x8a7d70, 0x9a948a, 0x7a6658, 0xa39a8c, 0x6f7377, 0x8c8478];
   const outer = [];
-  const edge = A.halfWidth + 1.2; // 벽 바깥
-  const lot = M.road + M.sidewalk + 0.5;
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      // 각 사분면에 건물 3~4채. 화면 아래쪽(카메라 쪽)은 낮게 해서 맵을 가리지 않는다.
-      const spots = [
-        [edge + 1, edge + 9, lot, A.halfWidth], [edge + 1, edge + 12, edge + 1, edge + 11],
-        [lot, A.halfWidth, edge + 1, edge + 9], [edge + 13, edge + 22, lot, edge + 6],
-      ];
-      for (const [a0, a1, b0, b1] of spots) {
-        const x0 = sx * a0, x1 = sx * a1, z0 = sz * b0, z1 = sz * b1;
-        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, wx = Math.abs(x1 - x0) - 0.6, wz = Math.abs(z1 - z0) - 0.6;
-        const hgt = sz > 0 ? 1.2 + rnd() * 1.3 : 3 + rnd() * 4;
+  const AX = A.halfWidth + 1.2, AZ0 = A.back - 1.2, AZ1 = A.front + 1.2;
+  const lotX = spansBetween(M.roadsX, road + side, X0 + 2, X1 - 2), lotZ = spansBetween(M.roadsZ, road + side, Z0 + 2, Z1 - 2);
+  const addOuter = (x0, z0, x1, z1) => {
+    // 긴 쪽을 16m 안쪽 덩어리로 나눠 건물을 하나씩 세운다.
+    const nx = Math.max(1, Math.round((x1 - x0) / 16)), nz = Math.max(1, Math.round((z1 - z0) / 16));
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < nz; j++) {
+        const ax = x0 + ((x1 - x0) * i) / nx, bx = x0 + ((x1 - x0) * (i + 1)) / nx;
+        const az = z0 + ((z1 - z0) * j) / nz, bz = z0 + ((z1 - z0) * (j + 1)) / nz;
+        const wx = bx - ax - 0.8, wz = bz - az - 0.8;
+        if (wx < 3 || wz < 3) continue;
+        const cx = (ax + bx) / 2, cz = (az + bz) / 2;
+        const hgt = cz > A.front - 4 ? 1.2 + rnd() * 1.1 : 3 + rnd() * 4;
         outer.push({ geometry: new THREE.BoxGeometry(wx, hgt, wz), color: walls[(rnd() * walls.length) | 0], matrix: at(cx, hgt / 2, cz) });
         outer.push({ geometry: new THREE.BoxGeometry(wx + 0.1, 0.25, wz + 0.1), color: 0x8f8b84, matrix: at(cx, hgt + 0.12, cz) }); // 옥상 테두리
         outer.push({ geometry: new THREE.BoxGeometry(wx - 0.5, 0.1, wz - 0.5), color: 0x77736c, matrix: at(cx, hgt + 0.2, cz) }); // 옥상 바닥
+      }
+    }
+  };
+  for (const [x0, x1] of lotX) {
+    for (const [z0, z1] of lotZ) {
+      if (x0 < -AX) addOuter(x0, z0, Math.min(x1, -AX), z1);
+      if (x1 > AX) addOuter(Math.max(x0, AX), z0, x1, z1);
+      const ix0 = Math.max(x0, -AX), ix1 = Math.min(x1, AX);
+      if (ix1 - ix0 > 3) {
+        if (z0 < AZ0) addOuter(ix0, z0, ix1, Math.min(z1, AZ0));
+        if (z1 > AZ1) addOuter(ix0, Math.max(z0, AZ1), ix1, z1);
       }
     }
   }
@@ -353,17 +390,28 @@ export function createStreetScene(config, renderer) {
   outerMesh.receiveShadow = true;
   scene.add(outerMesh);
 
-  // ── 꾸밈(하나로 합침): 가로등, 표지판 기둥, 옥상 설비, 나무, 맵 밖의 버려진 차 ──
+  // ── 꾸밈(하나로 합침): 가로등, 표지판 기둥, 옥상 설비, 나무 ──
+  // 가로등·표지판은 맵에 적혀 있으면 그대로, 없으면 교차로마다 자동으로 놓는다.
+  const crossings = [];
+  for (const rx of M.roadsX) for (const rz of M.roadsZ) crossings.push([rx, rz]);
+  const lamps = (M.lamps || crossings.flatMap(([rx, rz]) => [
+    { x: rx - road - 0.45, z: rz - road - side - 3.5, arm: '+x' },
+    { x: rx + road + 0.45, z: rz + road + side + 3.0, arm: '-x' },
+  ])).filter((l) => inArena(l.x, l.z, 0.6));
+  const signs = (M.signs || crossings.flatMap(([rx, rz]) => [
+    { x: rx + road + 0.7, z: rz - road - 0.7 },
+    { x: rx - road - 0.7, z: rz + road + 0.7 },
+  ])).filter((g) => inArena(g.x, g.z, 0.6));
   const props = [];
   const pole = 0x56606b;
-  for (const L of M.lamps) {
+  for (const L of lamps) {
     const sgn = L.arm[0] === '-' ? -1 : 1, axis = L.arm[1];
     const dx = axis === 'x' ? sgn : 0, dz = axis === 'z' ? sgn : 0;
     props.push({ geometry: new THREE.CylinderGeometry(0.06, 0.09, 4.4, 8), color: pole, matrix: at(L.x, 2.2, L.z) });
     props.push({ geometry: new THREE.BoxGeometry(axis === 'x' ? 1.7 : 0.08, 0.08, axis === 'z' ? 1.7 : 0.08), color: pole, matrix: at(L.x + dx * 0.8, 4.35, L.z + dz * 0.8) });
     props.push({ geometry: new THREE.BoxGeometry(axis === 'x' ? 0.6 : 0.24, 0.12, axis === 'z' ? 0.6 : 0.24), color: 0x9aa0a6, matrix: at(L.x + dx * 1.55, 4.27, L.z + dz * 1.55) });
   }
-  for (const g of M.signs) props.push({ geometry: new THREE.CylinderGeometry(0.035, 0.035, 2.3, 6), color: 0x8c9196, matrix: at(g.x, 1.15, g.z) });
+  for (const g of signs) props.push({ geometry: new THREE.CylinderGeometry(0.035, 0.035, 2.3, 6), color: 0x8c9196, matrix: at(g.x, 1.15, g.z) });
   // 옥상 설비: 높은 건물은 실외기 3대·환기구 2개·옥상 출입구, 가게는 실외기 2대
   for (const b of M.buildings) {
     if (b.style === 'yard') continue;
@@ -378,12 +426,14 @@ export function createStreetScene(config, renderer) {
       for (const [vx, vz] of [[-2.6, 1.6], [0.4, 2.6]]) props.push({ geometry: new THREE.CylinderGeometry(0.16, 0.16, 0.6, 10), color: 0x8e9396, matrix: at(b.x + vx, y + 0.3, b.z + vz) });
     }
   }
-  // 나무: 줄기 + 수관(잎 덩어리 두세 개). 마당의 나무 + 맵 밖 나무
-  const trees = [...M.trees];
-  for (let i = 0; i < 14; i++) {
-    const sx = rnd() < 0.5 ? -1 : 1;
-    const x = sx * (A.halfWidth + 3 + rnd() * 20), z = (rnd() < 0.5 ? -1 : 1) * (M.road + M.sidewalk + 1 + rnd() * 25);
-    if (Math.abs(x) < M.road + M.sidewalk + 1 || Math.abs(z) < M.road + M.sidewalk + 1) continue;
+  // 나무: 줄기 + 수관(잎 덩어리 세 개). 마당 안(맵에 적혀 있거나 자동) + 맵 밖
+  const yards = M.buildings.filter((b) => b.style === 'yard');
+  const trees = [...(M.trees || yards.flatMap((b) => [
+    { x: b.x - b.w * 0.22, z: b.z - b.d * 0.2, r: 1.5 }, { x: b.x + b.w * 0.22, z: b.z + b.d * 0.22, r: 1.3 }, { x: b.x - b.w * 0.24, z: b.z + b.d * 0.26, r: 1.1 },
+  ]))];
+  for (let i = 0; i < 26; i++) {
+    const x = X0 + 3 + rnd() * (X1 - X0 - 6), z = Z0 + 3 + rnd() * (Z1 - Z0 - 6);
+    if (inArena(x, z, -2.5) || !onIsland(x, z, -(side + 0.8))) continue; // 맵 밖의 블록 터에만
     trees.push({ x, z, r: 1.1 + rnd() * 0.9 });
   }
   const leaf = [0x4b6b34, 0x587a3a, 0x3f5c2e, 0x62803f];
@@ -396,12 +446,6 @@ export function createStreetScene(config, renderer) {
       props.push({ geometry: new THREE.IcosahedronGeometry(r, 1), color: leaf[(rnd() * leaf.length) | 0], matrix: at(t.x + ox, ht + r * 0.55 + k * 0.2, t.z + oz) });
     }
   }
-  // 맵 밖 길가의 버려진 차 2대(녹슨 색, 장식)
-  for (const [x, z, rot, color] of [[-0.9 - 2.2, -A.halfWidth - 6, 0.25, 0x8a5a3a], [A.halfWidth + 7, 2.4, 1.4, 0x6f7a5a]]) {
-    const m = at(x, 0, z).multiply(new THREE.Matrix4().makeRotationY(rot));
-    props.push({ geometry: new THREE.BoxGeometry(1.8, 0.55, 4.0), color, matrix: m.clone().multiply(at(0, 0.5, 0)) });
-    props.push({ geometry: new THREE.BoxGeometry(1.5, 0.45, 2.0), color: 0x3a3632, matrix: m.clone().multiply(at(0, 0.98, -0.1)) });
-  }
   const propsMesh = new THREE.Mesh(mergeColored(props), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05, flatShading: true }));
   propsMesh.castShadow = true;
   propsMesh.receiveShadow = true;
@@ -411,7 +455,7 @@ export function createStreetScene(config, renderer) {
   const signTex = canvasTexture(256, 224, drawSign);
   const sw = 0.9, sh = 0.78, tilt = -0.55;
   const spos = [], suv = [], sidx = [];
-  M.signs.forEach((g, i) => {
+  signs.forEach((g, i) => {
     const y = 2.0, z = g.z + 0.05;
     const cy = Math.cos(tilt), sy = Math.sin(tilt);
     for (const [dx, dy, u, v] of [[-sw / 2, -sh / 2, 0, 0], [sw / 2, -sh / 2, 1, 0], [sw / 2, sh / 2, 1, 1], [-sw / 2, sh / 2, 0, 1]]) {
@@ -427,9 +471,10 @@ export function createStreetScene(config, renderer) {
   signGeo.computeVertexNormals();
   const signMesh = new THREE.Mesh(signGeo, new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.4, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
   signMesh.castShadow = true;
+  signMesh.frustumCulled = false;
   scene.add(signMesh);
 
-  // ── 풀포기(십자로 엇갈린 두 장): 보도 바깥 가장자리, 가로등 밑, 마당 안 ──
+  // ── 풀포기(십자로 엇갈린 두 장): 건물 밑동, 가로등 밑, 마당·공사장 안 ──
   const grassTex = canvasTexture(128, 128, drawGrass);
   const tuft = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const tuft2 = tuft.clone().rotateY(Math.PI / 2);
@@ -443,37 +488,67 @@ export function createStreetScene(config, renderer) {
   }
   const spots = [];
   const grass = rng(91);
-  const outerEdge = M.road + M.sidewalk - 0.15;
-  for (let i = 0; i < 70; i++) {
-    const along = (grass() < 0.5 ? -1 : 1) * (outerEdge + 0.2 + grass() * (A.halfWidth - outerEdge - 0.4));
-    const e = (grass() < 0.5 ? -1 : 1) * (outerEdge - grass() * 0.15);
-    spots.push(grass() < 0.5 ? [e, along] : [along, e]);
+  for (const b of M.buildings) {
+    // 건물 둘레(벽에서 0.12m 바깥)에 드문드문
+    for (let i = 0; i < 14; i++) {
+      const t = grass(), sideIdx = (grass() * 4) | 0, o = 0.12 + grass() * 0.1;
+      if (sideIdx === 0) spots.push([b.x - b.w / 2 + t * b.w, b.z + b.d / 2 + o]);
+      else if (sideIdx === 1) spots.push([b.x - b.w / 2 + t * b.w, b.z - b.d / 2 - o]);
+      else if (sideIdx === 2) spots.push([b.x - b.w / 2 - o, b.z - b.d / 2 + t * b.d]);
+      else spots.push([b.x + b.w / 2 + o, b.z - b.d / 2 + t * b.d]);
+    }
   }
-  for (const L of M.lamps) spots.push([L.x + 0.15, L.z + 0.1], [L.x - 0.12, L.z - 0.14]);
-  const yard = M.buildings.find((b) => b.style === 'yard');
-  if (yard) {
-    for (let i = 0; i < 26; i++) spots.push([yard.x + (grass() - 0.5) * (yard.w - 2), yard.z + (grass() - 0.5) * (yard.d - 2)]);
-  }
-  const tufts = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }), spots.length);
-  spots.forEach(([x, z], i) => {
+  for (const L of lamps) spots.push([L.x + 0.15, L.z + 0.1], [L.x - 0.12, L.z - 0.14]);
+  for (const b of yards) for (let i = 0; i < 26; i++) spots.push([b.x + (grass() - 0.5) * (b.w - 2), b.z + (grass() - 0.5) * (b.d - 2)]);
+  for (const L of M.lots || []) if (L.style === 'site') for (let i = 0; i < 12; i++) spots.push([L.x + (grass() - 0.5) * (L.w - 1), L.z + (grass() - 0.5) * (L.d - 1)]);
+  const inside = spots.filter(([x, z]) => inArena(x, z, 0.3));
+  const tufts = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }), Math.max(1, inside.length));
+  inside.forEach(([x, z], i) => {
     const k = 0.28 + grass() * 0.3, yaw = grass() * Math.PI;
     composeInto(tufts.instanceMatrix.array, i, x, 0, z, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2), k * 1.3, k, k * 1.3);
   });
+  tufts.count = inside.length;
   tufts.instanceMatrix.needsUpdate = true;
   tufts.frustumCulled = false;
   scene.add(tufts);
 
-  // ── 3-G: 재질 그림을 받으면 바닥 그림판(맵 안·밖)을 그 그림으로 다시 그린다. 받기 전·못 받으면 코드 무늬 그대로 ──
+  // ── 탈출 지점(4단계): 바닥의 초록 고리와 옅은 빛기둥 ──
+  let exitMesh = null;
+  if (config.mission) {
+    const E = config.mission.exit;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(E.radius - 0.18, E.radius, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x53e07f, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false, fog: false }),
+    );
+    ring.position.set(E.x, 0.03, E.z);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(E.radius * 0.92, E.radius * 0.92, 3.2, 32, 1, true).translate(0, 1.6, 0),
+      new THREE.MeshBasicMaterial({ color: 0x53e07f, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }),
+    );
+    beam.position.set(E.x, 0, E.z);
+    ring.renderOrder = 3; beam.renderOrder = 4;
+    scene.add(ring, beam);
+    exitMesh = { ring, beam };
+  }
+
+  // ── 3-G: 재질 그림을 받으면 바닥 재질에 입힌다. 받기 전·못 받으면 단색 그대로 ──
   const surfaces = { ready: false, used: false };
   if (M.surfaces) {
     loadSurfaces(M.surfaces.files).then((img) => {
       if (img) {
-        for (const [tex, draw] of [[floorTex, (c, w, h) => drawStreet(c, w, h, A, M, img)], [outTex, (c, w, h) => drawOutside(c, w, h, M, OUT, img)]]) {
-          const cv = tex.image, c = cv.getContext('2d');
-          c.setTransform(1, 0, 0, 1, 0, 0);
-          draw(c, cv.width, cv.height);
-          tex.needsUpdate = true;
-        }
+        const tex = (image) => {
+          const t = new THREE.Texture(image);
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.colorSpace = THREE.SRGBColorSpace;
+          t.anisotropy = aniso;
+          t.needsUpdate = true;
+          return t;
+        };
+        const asphalt = tex(img.asphalt), gravel = tex(img.gravel);
+        asphaltMat.map = asphalt; asphaltMat.color.set(0xffffff); asphaltMat.needsUpdate = true;
+        islandMat.map = tex(img.sidewalk); islandMat.color.set(0xffffff); islandMat.needsUpdate = true;
+        parkMat.map = asphalt; parkMat.color.set(0xb4b4b4); parkMat.needsUpdate = true;
+        siteMat.map = gravel; siteMat.color.set(0xc9b392); siteMat.needsUpdate = true;
         surfaces.used = true;
       }
       surfaces.ready = true;
@@ -482,9 +557,14 @@ export function createStreetScene(config, renderer) {
 
   const center = new THREE.Vector3();
   const snap = S.follow / 1024 * 4; // 그림자 지도를 몇 칸씩 끊어 옮겨 가장자리가 떨리지 않게 한다
+  let pulse = 0;
   return {
     scene,
     floor,
+    islands,
+    paintMesh,
+    decalMesh,
+    lotMeshes,
     surfaces,
     sun,
     hemi,
@@ -493,15 +573,23 @@ export function createStreetScene(config, renderer) {
     propsMesh,
     signMesh,
     tufts,
-    decor: { lamps: M.lamps.length, signs: M.signs.length, trees: trees.length, tufts: spots.length, outer: outer.length / 3 },
+    exitMesh,
+    lamps,
+    signs,
+    decor: { lamps: lamps.length, signs: signs.length, trees: trees.length, tufts: inside.length, outer: outer.length / 3, crossings: crossings.length, paint: gPaint.idx.length / 6, stains: gDecal.idx.length / 6 },
     // 화면을 그리기 직전에: 그림자 지도가 사수(와 조준 쪽) 근처를 덮게 해를 옮기고, 카메라 거리에 맞춰 안개를 정한다.
-    frame(px, pz, aimX, aimZ, camDist) {
+    frame(px, pz, aimX, aimZ, camDist, dt = 0) {
       center.set(Math.round((px + aimX * 2) / snap) * snap, 0, Math.round((pz + aimZ * 2) / snap) * snap);
       sun.target.position.copy(center);
       sun.position.copy(center).addScaledVector(sunDir, 40);
       if (camDist) {
         scene.fog.near = camDist + 8;
         scene.fog.far = camDist + 70;
+      }
+      if (exitMesh) {
+        pulse += dt;
+        exitMesh.ring.material.opacity = 0.65 + Math.sin(pulse * 3) * 0.25;
+        exitMesh.beam.material.opacity = 0.13 + Math.sin(pulse * 3) * 0.04;
       }
     },
   };

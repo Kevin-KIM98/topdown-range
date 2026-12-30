@@ -76,7 +76,8 @@ export function stepWeapon(w, dt, trigger, reloadPressed) {
         w.reloadDone = true;
       }
     }
-  } else if (reloadPressed && w.ammo < cfg.magazine) {
+  } else if ((reloadPressed && w.ammo < cfg.magazine) || (trigger && w.ammo === 0)) {
+    // 재장전 입력, 또는 빈 탄창에서 방아쇠를 당겼을 때(자동 재장전 — 4단계 15번, 영주 결정)
     w.reloading = true;
     w.reloadLeft = cfg.reloadTime;
     w.reloadStarted = true;

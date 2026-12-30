@@ -214,7 +214,7 @@ export function createUi(config, dom, settings) {
         shownState = state;
         dom.hud.classList.toggle('reloading', state === 'reloading');
         dom.hud.classList.toggle('empty', state === 'empty');
-        dom.reloadText.textContent = state === 'switching' ? '무기 교체 중' : state === 'reloading' ? '재장전 중' : state === 'empty' ? '탄 없음 · 재장전' : '';
+        dom.reloadText.textContent = state === 'switching' ? '무기 교체 중' : state === 'reloading' ? '재장전 중' : state === 'empty' ? '탄 없음 · 발사를 누르면 재장전' : '';
         dom.reloadBtn.classList.toggle('need', state === 'empty');
       }
       if (state === 'reloading') {

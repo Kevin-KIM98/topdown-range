@@ -18,6 +18,17 @@ function run(w, seconds, trigger, reload = false) {
   return shots;
 }
 
+// 탄창이 빌 때까지 당긴다(빈 탄창에서 계속 당기면 자동으로 재장전하므로, 비는 순간 멈춘다). 나간 탄 수를 돌려준다.
+function drain(w) {
+  let shots = 0;
+  for (let i = 0; i < 6000 && w.ammo > 0; i++) {
+    const s = stepWeapon(w, STEP, true, false);
+    for (let k = 0; k < s; k++) consumeSpread(w);
+    shots += s;
+  }
+  return shots;
+}
+
 test('분당 600발 = 1초에 10발', () => {
   assert.ok(Math.abs(shotInterval(W) - 0.1) < 1e-12);
   const w = createWeapon(W);
@@ -30,13 +41,22 @@ test('방아쇠를 당기는 순간 첫 발이 바로 나간다', () => {
   assert.equal(stepWeapon(w, STEP, true, false), 1);
 });
 
-test('30발을 쏘면 사격이 멈춘다', () => {
+test('30발을 쏘면 사격이 멈추고, 빈 탄창에서 방아쇠를 당기면 자동으로 재장전한다(4단계 15번)', () => {
   const w = createWeapon(W);
-  const shots = run(w, 10, true); // 10초 동안 계속 당김
-  assert.equal(shots, 30);
+  assert.equal(drain(w), 30);
   assert.equal(w.ammo, 0);
-  assert.equal(run(w, 2, true), 0, '탄이 없으면 더 나가지 않는다');
-  assert.equal(w.reloading, false, '자동으로 재장전되지 않는다');
+  assert.equal(w.reloading, false, '비는 순간에는 아직 재장전하지 않는다');
+  // 방아쇠를 놓고 있으면 그대로다.
+  assert.equal(run(w, 1, false), 0);
+  assert.equal(w.reloading, false);
+  // 당기면 재장전이 시작된다(그 스텝에는 탄이 나가지 않는다).
+  assert.equal(stepWeapon(w, STEP, true, false), 0);
+  assert.equal(w.reloading, true);
+  assert.equal(w.reloadStarted, true);
+  // 계속 당기고 있으면 1.6초 뒤 재장전이 끝나고 바로 다시 나간다.
+  assert.equal(run(w, 1.5, true), 0, '재장전 중에는 나가지 않는다');
+  assert.ok(run(w, 0.3, true) >= 1, '재장전이 끝나면 다시 나간다');
+  assert.equal(w.reloading, false);
 });
 
 test('30발을 다 쏘는 데 약 3초 걸린다', () => {
@@ -48,7 +68,7 @@ test('30발을 다 쏘는 데 약 3초 걸린다', () => {
 
 test('재장전은 1.6초 걸리고 끝나면 다시 30발', () => {
   const w = createWeapon(W);
-  run(w, 10, true);
+  drain(w);
   assert.equal(w.ammo, 0);
   stepWeapon(w, STEP, false, true);
   assert.equal(w.reloading, true);
@@ -60,7 +80,7 @@ test('재장전은 1.6초 걸리고 끝나면 다시 30발', () => {
   run(w, 0.1 + STEP, false);
   assert.equal(w.reloading, false, '1.6초가 지나면 끝');
   assert.equal(w.ammo, 30);
-  assert.equal(run(w, 10, true), 30, '재장전 후 다시 30발');
+  assert.equal(drain(w), 30, '재장전 후 다시 30발');
 });
 
 test('재장전 중에는 쏠 수 없다', () => {

@@ -78,6 +78,8 @@ function serve() {
   const order = await page.evaluate(() => window.__range.baseConfig.weapons.order);
   for (let i = 0; i < order.length; i++) {
     const before = await step(50);
+    // 그림은 무기를 바꾼 뒤에 받아 오므로 다 받을 때까지 잠깐 기다린다(못 받으면 아래 확인에서 실패로 남는다).
+    await page.waitForFunction(() => ['btn-weapon-img', 'weapon-img'].every((id) => document.getElementById(id).complete), null, { timeout: 20000 }).catch(() => {});
     const icon = await page.evaluate(() => ['btn-weapon-img', 'weapon-img'].map((id) => { const el = document.getElementById(id); return el.naturalWidth > 0 && getComputedStyle(el).display !== 'none'; }));
     await tap('#btn-fire');
     const after = await step(30);
@@ -133,6 +135,24 @@ function serve() {
   await tap('#btn-fire');
   b = await step(30);
   ok('조준경: 벽을 쏘면 화염·궤적이 보이고 탄흔이 남는다', b.shots > a.shots && b.flash > 0 && b.tracers > 0 && b.decals > a.decals, `탄흔 +${b.decals - a.decals}`);
+  // 화면에서: 탄이 닿은 곳이 십자선 한가운데(붉은 점)에 그려지는가. 줌 2배·4배 모두(폰에서 탄흔이 십자선 아래에 찍히던 것을 잡는다).
+  const onCross = async () => page.evaluate(() => {
+    const r = window.__range;
+    const q = document.querySelector('#scope .dot').getBoundingClientRect();
+    const p = r.scopeCam.worldToScreen(r.lastShot.x, r.lastShot.y, r.lastShot.z, { x: 0, y: 0 });
+    return { dx: p.x - (q.left + q.width / 2), dy: p.y - (q.top + q.height / 2), zoom: r.input.scope.zoom };
+  });
+  const c1 = await onCross();
+  await step(75);
+  await tap('#btn-zoom');
+  await step(6);
+  await tap('#btn-fire');
+  await step(30);
+  const c2 = await onCross();
+  await tap('#btn-zoom');
+  await step(75);
+  ok('조준경: 탄이 닿은 곳이 화면의 십자선 한가운데에 그려진다(줌 2배·4배)', Math.hypot(c1.dx, c1.dy) < 2.5 && Math.hypot(c2.dx, c2.dy) < 2.5 && c1.zoom !== c2.zoom,
+    `×${c1.zoom}: 가로 ${c1.dx.toFixed(1)}·세로 ${c1.dy.toFixed(1)}px, ×${c2.zoom}: 가로 ${c2.dx.toFixed(1)}·세로 ${c2.dy.toFixed(1)}px`);
   await shot('scope-wall');
 
   // 좀비를 10m 앞(트인 방향)에 세워 두고 부위별로 쏜다. 멈칫 시간을 길게 줘서 서 있게 한다.

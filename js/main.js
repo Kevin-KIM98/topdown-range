@@ -141,7 +141,7 @@ function buildSession(mapId) {
 
 // 규칙 쪽에서 일어난 일을 효과로 바꾼다.
 function handleEvents() {
-  const { world, effects, impacts, targetsView, explosions, zombiesView, followCam } = S;
+  const { world, effects, impacts, targetsView, explosions, zombiesView, followCam, shooter } = S;
   const player = world.player;
   const ev = world.events;
   const aimX = Math.cos(player.aim);

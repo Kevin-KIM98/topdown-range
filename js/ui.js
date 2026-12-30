@@ -58,6 +58,7 @@ export function createUi(config, dom, settings) {
   let mapFor = null; // 지금 지도가 그려 둔 맵(수치 묶음)
   let mapTime = 0;
   let mapScale = 1;
+  let stageInfo = null;
   function drawMapBase(cfg) {
     const A = cfg.arena, M = cfg.maps[cfg.mapId];
     const W = A.halfWidth * 2, H = A.front - A.back;
@@ -65,13 +66,18 @@ export function createUi(config, dom, settings) {
     mapBase.width = dom.minimap.width; mapBase.height = dom.minimap.height;
     const c = mapBase.getContext('2d');
     const X = (x) => (x + A.halfWidth) * mapScale, Z = (z) => (z - A.back) * mapScale;
-    c.fillStyle = '#6f6c66'; // 보도·빈 터
+    const GC = { grass: '#4d6a3d', cobble: '#5d5952', pavers: '#8a6450', dirt: '#8f7a5c', concrete: '#77797a', gravel: '#7a756b', site: '#7d6f5a', parking: '#3a3c40', asphalt: '#34363a', sidewalk: '#6f6c66', planks: '#6e5f4e' };
+    c.fillStyle = GC[(M.ground && M.ground.island) || 'sidewalk'] || '#6f6c66'; // 보도·빈 터(5단계: 장소마다 바닥이 다르다)
     c.fillRect(0, 0, W * mapScale, H * mapScale);
+    if (M.ground) for (const L of M.lots || []) {
+      c.fillStyle = GC[L.style] || '#6f6c66';
+      c.fillRect(X(L.x - L.w / 2), Z(L.z - L.d / 2), L.w * mapScale, L.d * mapScale);
+    }
     c.fillStyle = '#34363a'; // 차도
     for (const rx of M.roadsX || []) c.fillRect(X(rx - M.road), 0, M.road * 2 * mapScale, H * mapScale);
     for (const rz of M.roadsZ || []) c.fillRect(0, Z(rz - M.road), W * mapScale, M.road * 2 * mapScale);
     for (const b of M.buildings || []) {
-      c.fillStyle = b.style === 'yard' ? '#4f6b3c' : '#a39c90';
+      c.fillStyle = b.style === 'yard' ? '#3f5a30' : b.style === 'container' || b.style === 'warehouse' ? '#8c97a0' : b.style === 'stall' || b.style === 'tent' ? '#c9b48e' : '#a39c90';
       c.fillRect(X(b.x - b.w / 2), Z(b.z - b.d / 2), b.w * mapScale, b.d * mapScale);
     }
     c.fillStyle = '#23252a';
@@ -122,6 +128,8 @@ export function createUi(config, dom, settings) {
 
   return {
     get fps() { return fps; },
+    // 결과 화면에 스테이지 정보를 더한다: fn(mode) → { label, next, pending, newBest, allDone, total } 또는 null
+    setStageInfo(fn) { stageInfo = fn; },
 
     // 잠깐 떴다 사라지는 안내(예: "부착물은 2개까지")
     toast(text) {
@@ -253,9 +261,18 @@ export function createUi(config, dom, settings) {
         dom.result.classList.toggle('won', game.mode === 'won');
         dom.result.classList.toggle('lost', game.mode === 'lost');
         if (over) {
-          dom.resultTitle.textContent = game.mode === 'won' ? '탈출 성공' : '임무 실패';
-          dom.resultSub.textContent = game.mode === 'won' ? '퇴로를 확보하고 빠져나왔습니다' : `탈출 지점까지 ${Math.round(game.exitDist)}m를 남기고 쓰러졌습니다`;
-          dom.resultStats.textContent = `걸린 시간 ${clock(game.time)} · 은밀 제거 ${st.takedowns} · 들킨 횟수 ${st.spotted}`;
+          const won = game.mode === 'won';
+          // 5단계: 스테이지 임무면 main.js가 알려 준 것(스테이지 이름·새 기록·다음 스테이지)을 함께 보여 준다.
+          const stage = stageInfo ? stageInfo(game.mode) : null;
+          const allDone = won && stage && stage.allDone;
+          dom.result.classList.toggle('all-clear', !!allDone);
+          dom.resultStage.textContent = stage ? stage.label : '';
+          dom.resultTitle.textContent = allDone ? '모든 스테이지 완료' : won ? '탈출 성공' : '임무 실패';
+          dom.resultSub.textContent = allDone ? `스테이지 10개를 모두 빠져나왔습니다 · 가장 빠른 기록의 합 ${clock(stage.total)}`
+            : won ? (stage && stage.pending ? '퇴로를 확보했습니다 · 다음 스테이지는 준비 중입니다' : '퇴로를 확보하고 빠져나왔습니다')
+              : `탈출 지점까지 ${Math.round(game.exitDist)}m를 남기고 쓰러졌습니다`;
+          dom.resultStats.textContent = `걸린 시간 ${clock(game.time)}${won && stage && stage.newBest ? ' (새 기록)' : ''} · 은밀 제거 ${st.takedowns} · 들킨 횟수 ${st.spotted}`;
+          dom.next.classList.toggle('hidden', !(won && stage && stage.next));
         }
       }
       if (mission) {

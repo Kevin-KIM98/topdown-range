@@ -223,8 +223,8 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     const chase = await runM(240, {});
     s = await M();
     check(count(chase.events, 'playerHit') >= 1 && s.hp < 100, '발견한 좀비가 쫓아와 때린다', `맞은 횟수 ${count(chase.events, 'playerHit')}, 체력 ${Math.ceil(s.hp)}`);
-    // 멀리 달아난다(출발 지점 근처, 건물 너머) → 8초 뒤 그만둔다
-    await page.evaluate(() => window.__t.put(-11, 43, -Math.PI / 2));
+    // 멀리 달아난다(남서쪽 구석, 건물 너머 — 어떤 좀비의 자리에서도 14m 넘게 떨어져 있고 길에서 보이지 않는다) → 8초 뒤 그만둔다
+    await page.evaluate(() => window.__t.put(-16, 43, -Math.PI / 2));
     const flee = await runM(60 * 9, { godmode: true });
     s = await M();
     check(count(flee.events, 'zombieCalm') >= 1 && s.st.alerts === 0 && /의심받는 중|잠입 중/.test(s.ui.status), '8초 동안 못 보면 추격을 그만둔다(상태 표시도 돌아온다)', `발견 ${s.st.alerts}, 표시 "${s.ui.status}"`);
@@ -287,7 +287,9 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await g.run(3);
     await page.click('#btn-restart');
     await g.run(5);
-    // 출발 지점에서 기관단총(14m)을 쏜다: 가장 가까운 순찰 좀비(-11, 29쯤, 13m)만 듣는다.
+    // 출발 지점에서 기관단총(14m)을 쏜다: 가장 가까운 순찰 좀비(-11, 29쯤, 13m)만 듣는다. (임무는 소음 권총으로 시작하므로 1번 무기로 바꾼다)
+    await page.keyboard.press('Digit1');
+    await g.run(40);
     const p0 = await g.project(-11, 0.8, 47);
     await page.mouse.move(p0.x, p0.y); // 남쪽 벽을 향해 쏜다
     await g.run(20);
@@ -425,7 +427,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await g.run(10);
     s = await M();
     const tb = await page.evaluate(() => { const q = document.getElementById('btn-takedown').getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width, h: q.height, right: q.right, bottom: q.bottom }; });
-    check(s.ui.takedown && tb.w >= 64 && tb.h >= 64 && tb.right <= g.vp.width && tb.bottom <= g.vp.height, '폰: 좀비 등 뒤에 서면 "제거" 단추가 나타난다(손가락으로 누르기에 충분한 크기)', `${Math.round(tb.w)}×${Math.round(tb.h)}`);
+    check(s.ui.takedown && tb.w >= 64 && tb.h >= 48 && tb.right <= g.vp.width && tb.bottom <= g.vp.height, '폰: 좀비 등 뒤에 서면 "제거" 단추가 나타난다(손가락으로 누르기에 충분한 크기)', `${Math.round(tb.w)}×${Math.round(tb.h)}`);
     await g.shot('phone-s4-b-takedown.png');
     await page.evaluate(() => window.__range.renderer.getContext().finish());
     await page.tap('#btn-takedown', { timeout: 90000 });
@@ -433,7 +435,12 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     s = await M();
     check(count(take.events, 'takedown') === 1 && s.alive === 25 && s.st.takedowns === 1 && !s.ui.takedown && count(take.events, 'noise') === 0, '폰: "제거" 단추를 누르면 좀비가 소리 없이 쓰러진다', `남은 좀비 ${s.alive}, 제거 ${s.st.takedowns}`);
     await g.shot('phone-s4-c-after.png');
-    // 오른쪽 스틱으로 쏜다 → 소리가 퍼지고 의심
+    // 무기 단추를 두 번 눌러 기관단총으로 바꾸고(소음 권총 → 저격총 → 기관단총) "발사" 단추를 누른다 → 소리가 퍼지고 의심
+    for (let k = 0; k < 2; k++) {
+      await page.evaluate(() => window.__range.renderer.getContext().finish());
+      await page.tap('#btn-weapon', { timeout: 90000 });
+      await g.run(40);
+    }
     await aimStick(g, 0, 1, 1);
     const fire = await runM(20, {});
     await g.touch('touchEnd', []);

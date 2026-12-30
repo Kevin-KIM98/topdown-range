@@ -7,6 +7,8 @@
 //     --yaw     모델이 보는 방향을 돌린다(도). 결과는 +x를 보고, 발이 y = 0, 키가 1이 되게 맞춘다
 //     --preview 구운 자세를 한 줄로 세워 그린 그림(방향·모양 확인용. --side 를 붙이면 옆에서 본다)
 //     --range   구울 구간(초, "시작,끝"). 안 주면 걸음 한 바퀴를 찾아 그 구간만 굽는다
+//     --height  키 1로 삼을 원본 높이. 같은 모델의 다른 동작(달리기)을 구울 때, 먼저 구운 동작이 찍어 준 height 값을 넣어 크기를 똑같이 맞춘다
+//               (안 주면 이 동작에서 가장 높이 올라간 점이 키 1이 된다 — 몸을 숙인 동작은 그만큼 크게 구워진다)
 // 결과: assets/models/<이름>.json(자세별 꼭짓점·법선, 그림 좌표, 삼각형) + assets/models/<이름>.jpg(질감)
 // 로컬 서버가 8002번에 떠 있어야 한다(저장소의 three.js를 쓴다): python3 -m http.server 8002
 const { chromium } = require('playwright');
@@ -22,6 +24,7 @@ const TEX = Number(opt('tex', 1024));
 const YAW = Number(opt('yaw', 0));
 const CLIP = Number(opt('clip', 0));
 const PREVIEW = opt('preview', '');
+const HEIGHT = Number(opt('height', 0));
 
 // .glb를 읽는다(주인공 모델처럼 { gltf, bin } 꼴의 .json이면 .glb로 묶는다).
 function toGlb(file) {
@@ -66,7 +69,7 @@ function firstImage(glb) {
   page.on('pageerror', (e) => console.log('pageerror: ' + e.message));
   await page.goto('http://localhost:8002/index.html?start=practice&hero=0&post=0', { timeout: 90000 });
   await page.waitForFunction(() => window.__range && window.__range.renderer, null, { timeout: 90000 });
-  const out = await page.evaluate(async ({ b64, img, frames, texSize, yawDeg, clipIndex, wantPreview, side, range }) => {
+  const out = await page.evaluate(async ({ b64, img, frames, texSize, yawDeg, clipIndex, wantPreview, side, range, height }) => {
     const THREE = await import('three');
     const { GLTFLoader } = await import('/vendor/three/addons/loaders/GLTFLoader.js');
     window.__range.renderer.setAnimationLoop(null);
@@ -178,7 +181,7 @@ function firstImage(glb) {
     // ── 게임 좌표로 맞춘다: 보는 방향 +x, 발 y = 0, 키 1, 엉덩이가 원점 위 ──
     let minY = Infinity, maxY = -Infinity;
     for (let i = 1; i < P.length; i += 3) { if (P[i] < minY) minY = P[i]; if (P[i] > maxY) maxY = P[i]; }
-    const H = maxY - minY;
+    const H = height > 0 ? height : maxY - minY;
     // 제자리 동작인가: 엉덩이가 동작 동안 수평으로 얼마나 움직이는가(키에 견준 비율)
     let hx0 = Infinity, hx1 = -Infinity, hz0 = Infinity, hz1 = -Infinity;
     for (const h of hips) { hx0 = Math.min(hx0, h[0]); hx1 = Math.max(hx1, h[0]); hz0 = Math.min(hz0, h[2]); hz1 = Math.max(hz1, h[2]); }
@@ -279,7 +282,7 @@ function firstImage(glb) {
       model, jpg, preview,
       info: { meshes: meshes.length, verts: total, tris: IDX.length / 3, bones: bones.length, clip: clip.name, duration: clip.duration, cycles, baked: [t0, t1], clips: gltf.animations.map((a) => a.name), height: H, drift, moving, stride, feet: feet.map((b) => b.name), hips: hipsBone.name, boneInfo },
     };
-  }, { b64: glb.toString('base64'), img: image ? { mime: image.mime, data: image.data.toString('base64') } : null, frames: FRAMES, texSize: TEX, yawDeg: YAW, clipIndex: CLIP, wantPreview: !!PREVIEW, side: args.includes('--side'), range: opt('range', '') ? opt('range', '').split(',').map(Number) : null });
+  }, { b64: glb.toString('base64'), img: image ? { mime: image.mime, data: image.data.toString('base64') } : null, frames: FRAMES, texSize: TEX, yawDeg: YAW, clipIndex: CLIP, height: HEIGHT, wantPreview: !!PREVIEW, side: args.includes('--side'), range: opt('range', '') ? opt('range', '').split(',').map(Number) : null });
   await browser.close();
 
   const dir = path.join(__dirname, '..', 'assets', 'models');

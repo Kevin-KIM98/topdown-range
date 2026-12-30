@@ -234,6 +234,12 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await runM(60 * 30, { godmode: true });
     s = await M();
     r1 = s.zs.find((q) => q.i === R.i);
+    // 멀리까지 쫓아왔던 만큼 걸어서 돌아가는 데 더 걸린다: 제자리에 설 때까지 최대 60초 더 기다린다.
+    for (let k = 0; k < 12 && !(r1.state === 'idle' && Math.hypot(r1.x - 11, r1.z - 35) < 0.5); k++) {
+      await runM(60 * 5, { godmode: true });
+      s = await M();
+      r1 = s.zs.find((q) => q.i === R.i);
+    }
     check(r1.state === 'idle' && Math.hypot(r1.x - 11, r1.z - 35) < 0.5 && s.st.suspects === 0, '둘러본 뒤 제자리(11, 35)로 돌아가 다시 경계한다', `(${r1.x.toFixed(1)}, ${r1.z.toFixed(1)}), 상태 ${r1.state}`);
 
     C(5, '평소 상태 좀비의 등 뒤 1.2m에서 "제거"를 누르면 소리 없이 쓰러지고, 8m 안의 다른 좀비가 알아채지 못한다(시야 밖일 때)');

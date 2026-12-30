@@ -230,19 +230,19 @@ export const CONFIG = {
     types: {
       // 기관단총: 처음부터 레이저 조준기가 달려 있어 첫 발 퍼짐이 0.02 × 0.5 = 0.01이 된다(1·2단계와 같은 손맛).
       smg: {
-        name: '기관단총', magazine: 30, roundsPerMinute: 600, reloadTime: 1.6, range: 12, damage: 10,
+        name: '기관단총', icon: 'assets/weapons/smg.png', magazine: 30, roundsPerMinute: 600, reloadTime: 1.6, range: 12, damage: 10,
         spreadMin: 0.02, spreadMax: 0.09, spreadPerShot: 0.012, spreadRecover: 0.12, spreadRecoverDelay: 0.15,
         attachments: ['laser'],
       },
       rifle: {
-        name: '돌격소총', magazine: 25, roundsPerMinute: 420, reloadTime: 2.1, range: 18, damage: 20,
+        name: '돌격소총', icon: 'assets/weapons/rifle.png', magazine: 25, roundsPerMinute: 420, reloadTime: 2.1, range: 18, damage: 20,
         spreadMin: 0.004, spreadMax: 0.05, spreadPerShot: 0.009, spreadRecover: 0.1, spreadRecoverDelay: 0.2,
         shake: 1.4, flash: 1.25,
         attachments: [],
       },
       // 산탄총: 한 번에 8알, 알마다 ±0.11로 흩어진다. 연사해도 퍼짐은 커지지 않는다.
       shotgun: {
-        name: '산탄총', magazine: 6, roundsPerMinute: 75, reloadTime: 0.5, shellReload: true, range: 8, damage: 9, pellets: 8,
+        name: '산탄총', icon: 'assets/weapons/shotgun.png', magazine: 6, roundsPerMinute: 75, reloadTime: 0.5, shellReload: true, range: 8, damage: 9, pellets: 8,
         spreadMin: 0.11, spreadMax: 0.11, spreadPerShot: 0, spreadRecover: 0, spreadRecoverDelay: 0,
         hitSpanMin: 0.9, push: 0.5, shake: 3, flash: 2,
         attachments: [],

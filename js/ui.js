@@ -45,6 +45,7 @@ export function createUi(config, dom, settings) {
   let shownExpose = -1;
   let shownTakedown = null;
   let shownArrow = '';
+  for (const img of [dom.weaponImg, dom.weaponBtnImg]) if (img) img.addEventListener('error', () => img.classList.add('broken'));
   let shownScope = ''; // 조준경 단추·화면 상태(바뀌었는지 비교용)
   let hurtTimer = 0;
   const exitPt = { x: 0, y: 0 };
@@ -149,6 +150,13 @@ export function createUi(config, dom, settings) {
         shownWeapon = sig;
         dom.weaponName.textContent = w.cfg.name;
         dom.weaponBtnName.textContent = w.cfg.name;
+        // 무기 실사 그림(4단계 14번). 그림이 없거나 못 불러오면 이름만 보인다.
+        for (const img of [dom.weaponImg, dom.weaponBtnImg]) {
+          if (!img) continue;
+          img.classList.remove('broken');
+          if (w.cfg.icon) img.src = w.cfg.icon;
+          img.classList.toggle('none', !w.cfg.icon);
+        }
         const names = WS.wheel.filter((k) => w.has[k]).map((k) => WS.attachments[k].name);
         dom.weaponMods.textContent = names.length ? names.join(' · ') : '부착물 없음';
         dom.weaponMods.classList.toggle('none', names.length === 0);

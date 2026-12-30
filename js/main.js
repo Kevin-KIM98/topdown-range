@@ -52,6 +52,8 @@ const ui = createUi(CONFIG, {
   weaponName: $('weapon-name'),
   weaponMods: $('weapon-mods'),
   weaponBtnName: $('btn-weapon-name'),
+  weaponImg: $('weapon-img'),
+  weaponBtnImg: $('btn-weapon-img'),
   wheel: $('wheel'),
   wheelSlots: document.querySelectorAll('#wheel .slot'),
   wheelCount: $('wheel-count'),

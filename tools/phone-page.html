@@ -27,7 +27,7 @@
   <button id="btn-fire" type="button">발사</button>
   <button id="btn-reload" type="button">재장전</button>
   <button id="btn-grenade" type="button">수류탄 <b id="btn-grenade-count">4</b></button>
-  <button id="btn-weapon" type="button"><b id="btn-weapon-name">기관단총</b><span>길게 · 부착물</span></button>
+  <button id="btn-weapon" type="button"><img id="btn-weapon-img" alt=""><b id="btn-weapon-name">기관단총</b><span>길게 · 부착물</span></button>
 </div>
 
 <!-- 부착물 휠: 폰은 무기 버튼을 길게 누르면 버튼 둘레에, PC는 Q를 누르고 있으면 화면 가운데에 열린다 -->
@@ -44,6 +44,7 @@
 
 <div id="hud">
   <div id="health"><div class="bar"><i id="health-bar"></i></div><span id="health-num">100</span></div>
+  <img id="weapon-img" alt="">
   <div id="weapon-name"></div>
   <div id="weapon-mods"></div>
   <div id="ammo-row">

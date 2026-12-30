@@ -164,6 +164,18 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   pointer-events: none;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
+/* 지금 든 무기의 실사 그림(4단계 14번): 탄수 표시의 오른쪽 */
+#weapon-img {
+  position: absolute;
+  left: 150px;
+  bottom: 14px;
+  width: 128px;
+  height: 58px;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.55)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
+}
+#weapon-img.none, #weapon-img.broken, #btn-weapon-img.none, #btn-weapon-img.broken { display: none; }
 #weapon-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #9aa3ad; }
 #ammo { font-size: 30px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
 #ammo-max { font-size: 16px; font-weight: 600; color: #9aa3ad; margin-left: 2px; }
@@ -323,7 +335,7 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 #btn-takedown {
   position: fixed;
   right: calc(16px + env(safe-area-inset-right, 0px));
-  bottom: calc(392px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(412px + env(safe-area-inset-bottom, 0px));
   width: 92px;
   height: 54px;
   border-radius: 27px;
@@ -434,8 +446,8 @@ body.scoped #btn-takedown, body.scoped #minimap, body.scoped #crosshair, body.sc
   right: 22px;
   bottom: 334px;
   width: 76px;
-  height: 46px;
-  border-radius: 23px;
+  height: 66px;
+  border-radius: 18px;
   border: 2px solid rgba(120, 190, 255, 0.55);
   background: rgba(20, 22, 26, 0.6);
   color: #d6ebff;
@@ -444,6 +456,7 @@ body.scoped #btn-takedown, body.scoped #minimap, body.scoped #crosshair, body.sc
   touch-action: none;
   padding: 0;
 }
+#btn-weapon-img { display: block; width: 62px; height: 24px; margin: 0 auto 2px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.6)); }
 #btn-weapon b { display: block; font-size: 13px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
 #btn-weapon span { display: block; margin-top: 2px; font-size: 9px; font-weight: 600; line-height: 1.1; white-space: nowrap; color: #8fa9c2; }
 #btn-weapon.active { background: rgba(90, 160, 255, 0.4); }

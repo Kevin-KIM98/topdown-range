@@ -11,7 +11,8 @@ import { castRay, applySpread, hitHeight } from './ballistics.js';
 import { createGrenades, stepGrenades } from './grenades.js';
 import { createCraters, stepExplosions } from './explosions.js';
 import { createZombies, stepZombies, rayZombies, damageZombie } from './zombies.js';
-import { createGame, stepGame, startWaves, resetWorld } from './game.js';
+import { createGame, stepGame, startMission, resetWorld } from './game.js';
+import { createStealth, emitNoise, tryTakedown } from './stealth.js';
 import { createArsenal, stepArsenal } from './arsenal.js';
 
 export function createInput() {
@@ -24,7 +25,8 @@ export function createInput() {
     grenadeAiming: false, // 수류탄 조준 중(미리보기 표시용 — 규칙에는 영향 없음)
     grenadeThrow: false, // 이번 스텝에 수류탄을 던진다
     grenadeX: 0, grenadeZ: 0, // 던질 목표 지점
-    startWaves: false, // "웨이브 시작" 버튼
+    startMission: false, // 잠입 임무 시작(시작 화면의 "잠입 임무")
+    takedown: false, // 이번 스텝에 "제거"를 눌렀다(은밀 제거)
     restart: false, // 결과 화면의 "다시 하기" 버튼
     weaponSelect: -1, // 3-B: 이 번호의 무기로 바꾼다(-1 = 안 바꿈)
     weaponNext: 0, // 1 = 다음 무기, -1 = 이전 무기
@@ -46,6 +48,7 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
     craters: createCraters(config.limits.craters),
     zombies: createZombies(config),
     game: createGame(config),
+    stealth: createStealth(), // 4단계: 들킴 게이지·제거 대상·기록
     events: new EventQueue(192),
     stats: { shots: 0, hits: 0, explosions: 0 },
   };
@@ -135,7 +138,7 @@ export function stepWorld(world, input, dt) {
 
   // 3-A: 한 판의 흐름
   if (input.restart && (game.mode === 'won' || game.mode === 'lost')) resetWorld(world);
-  if (input.startWaves) startWaves(world);
+  if (input.startMission) startMission(world);
   const over = game.mode === 'won' || game.mode === 'lost';
   const inp = over ? frozenInput : input;
 
@@ -149,12 +152,21 @@ export function stepWorld(world, input, dt) {
   if (weapon.reloadStarted) events.push('reloadStart');
   if (weapon.reloadDone) events.push('reloadDone');
   for (let i = 0; i < shots; i++) fireShot(world);
+  // 4단계: 총소리는 멀리 퍼진다(무기마다 반경이 다르다). 은밀 제거는 소리가 없다.
+  const N = config.stealth.noise;
+  if (shots > 0) emitNoise(world, player.x, player.z, N[weapon.id] || N.smg);
+  if (inp.takedown) tryTakedown(world);
 
   // 2단계: 수류탄(투척·비행·폭발) → 터질 시각이 된 가스통 폭발(연쇄)
   stepGrenades(world, inp, dt);
   stepExplosions(world);
+  // 폭발 소리(수류탄·가스통·차): 이번 스텝에 터진 것마다.
+  for (let i = 0, n = events.count; i < n; i++) {
+    const e = events.items[i];
+    if (e.type === 'explosion') emitNoise(world, e.x, e.z, N.explosion);
+  }
 
-  // 3-A: 좀비(패배한 뒤에는 멈춘다. 쓰러진 좀비가 사라지는 것은 계속 진행한다) → 웨이브 진행·체력 회복
+  // 좀비(실패한 뒤에는 멈춘다) → 임무 진행(탈출 판정)·체력 회복
   if (game.mode !== 'lost') stepZombies(world, dt);
   stepGame(world, dt);
 }

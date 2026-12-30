@@ -88,7 +88,7 @@ export function explode(world, x, y, z, kind, source = -1) {
     }
   }
   // 웨이브 중에는 사수도 자기 폭발에 다친다(표적이 받는 피해의 일부).
-  if (world.game && world.game.mode === 'wave') {
+  if (world.game && world.game.mode === 'mission') {
     const d = Math.hypot(world.player.x - x, world.player.z - z);
     const dmg = Math.round(blastDamage(cfg.damage, R, d) * config.player.selfBlastRatio);
     if (dmg > 0) hurtPlayer(world, dmg, x, z);

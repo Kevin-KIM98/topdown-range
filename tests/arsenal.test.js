@@ -6,7 +6,7 @@ import { createWorld, createInput, stepWorld, aimLine } from '../js/sim/world.js
 import { computeStats, toggleAttachment, switchWeapon } from '../js/sim/arsenal.js';
 import { reloadProgress } from '../js/sim/weapon.js';
 import { spawnZombie } from '../js/sim/zombies.js';
-import { resetWorld, startWaves } from '../js/sim/game.js';
+import { resetWorld, startMission } from '../js/sim/game.js';
 import { createRng } from '../js/sim/rng.js';
 
 const STEP = CONFIG.sim.step;
@@ -216,7 +216,7 @@ test('돌격소총: 한 발 피해 20, 사거리 18m(15m 표적판에 닿는다)
 
 test('산탄총: 가까운 걷는 좀비(체력 60)는 한 번에 쓰러진다(9 × 8알 = 72)', () => {
   const world = armed(SHOTGUN);
-  startWaves(world);
+  startMission(world);
   world.game.queue = [];
   const zb = spawnZombie(world, 'walker', 0, -1.6);
   const log = run(world, STEP, { fire: true });
@@ -335,7 +335,7 @@ test('"다시 하기"를 하면 무기·탄·부착물이 모두 처음 상태�
 
 test('결과 화면(패배)에서는 무기 교체·부착물 조작을 받지 않는다', () => {
   const world = createWorld(CONFIG);
-  startWaves(world);
+  startMission(world);
   world.game.mode = 'lost';
   run(world, 0.5, {}, { weaponSelect: RIFLE, attachToggle: 0 });
   assert.equal(world.weapon.id, 'smg');

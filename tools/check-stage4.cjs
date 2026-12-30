@@ -104,17 +104,20 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
       const who = kind === 'phone' ? '폰' : 'PC';
       await g.freeze();
       await g.run(3);
-      C(1, '시작 화면에 "연습"과 "잠입 임무"가 있고, 웨이브 도전·맵 고르기는 없다. "잠입 임무"를 누르면 넓은 거리의 출발 지점에서 시작한다');
+      C(1, '시작 화면에 "연습"과 "잠입 임무"가 있고, 웨이브 도전·맵 고르기는 없다. "잠입 임무"에서 스테이지(6. 주택가 거리)를 고르면 넓은 거리의 출발 지점에서 시작한다');
       let s = await M();
       check(s.menu && s.ui.menuShown && s.ui.mission && s.ui.practice && !s.ui.wave && s.ui.chips === 0, `${who}: 시작 화면에 "잠입 임무"·"연습" 두 단추만 있다(웨이브 도전·맵 고르기 없음)`, `맵 고르기 ${s.ui.chips}개, 웨이브 단추 ${s.ui.wave}`);
       if (kind === 'phone') await g.shot('phone-s4-0-menu.png');
       await press('#btn-play-mission');
+      // 5단계: "잠입 임무"는 스테이지 고르기 화면을 연다. "전부 열기"를 켜고 6번(주택가 거리 = 4단계의 거리)을 고른다.
+      if (!(await page.evaluate(() => window.__range.progress.unlockAll))) await press('#btn-unlock');
+      await press('#stage-list [data-stage="5"]');
       await page.waitForFunction(() => window.__range.mapId === 'street' && window.__range.stage.surfaces.ready, null, { timeout: 60000 });
       await install(page);
       await g.run(5);
       s = await M();
       check(!s.menu && s.map === 'street' && s.mode === 'mission' && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.alive === 26 && s.hp === 100,
-        `${who}: "잠입 임무"를 누르면 거리의 출발 지점(-11, 42)에서 임무가 시작된다`, `맵 ${s.map}, 상태 ${s.mode}, 위치 (${s.px}, ${s.pz}), 좀비 ${s.alive}`);
+        `${who}: "잠입 임무" → 스테이지 6을 고르면 거리의 출발 지점(-11, 42)에서 임무가 시작된다`, `맵 ${s.map}, 상태 ${s.mode}, 위치 (${s.px}, ${s.pz}), 좀비 ${s.alive}`);
       if (kind === 'phone') await g.shot('phone-s4-1-start.png');
       // "메인" → "연습": 사격장, 좀비 없음
       await press('#btn-menu');

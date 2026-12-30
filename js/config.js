@@ -276,12 +276,12 @@ export const CONFIG = {
   // ── 4단계 15번: 저격 부위별 피해와 효과(조준경 사격에만 쓴다) ──
   // 범위는 좀비 키에 대한 비율, 팔의 자리는 걷는 좀비 기준 m(종류별 tall을 곱한다). 그려진 좀비 모양과 같다.
   hitZones: {
-    headFrom: 0.77, // 이 위는 머리
+    headFrom: 0.82, // 이 위는 머리(실사 모델의 목 높이. 16번에서 모델에 맞춰 0.77 → 0.82)
     headHalf: 0.22, // 머리의 좌우 반폭(m). 이보다 옆은 머리 옆을 스친 것으로 본다(안 맞음)
-    legsBelow: 0.34, // 이 아래는 다리
-    armFrom: 0.56, armTo: 0.77, // 팔이 있는 높이
-    armNear: [0.05, 0.26], armFar: [0.55, 0.2], // 앞으로 뻗은 팔: 어깨와 손의 자리(앞쪽 m, 옆쪽 m)
-    armThick: 0.11, // 팔의 굵기(판정 반폭 m)
+    legsBelow: 0.45, // 이 아래는 다리(모델의 허벅지 위쪽. 0.34 → 0.45)
+    armFrom: 0.6, armTo: 0.82, // 팔이 있는 높이(모델의 어깨·손 높이)
+    armNear: [0, 0.15], armFar: [0.45, 0.24], // 앞으로 뻗은 팔: 어깨와 손의 자리(앞쪽 m, 옆쪽 m)
+    armThick: 0.1, // 팔의 굵기(판정 반폭 m)
     // damage: 피해 배율, push: 밀리는 세기(zombie.bulletPush에 곱한다), stagger: 멈칫하는 시간(초)
     head: { name: '머리', damage: 3, push: 3.5, stagger: 0 },
     torso: { name: '몸통', damage: 1, push: 2.2, stagger: 0.3 },

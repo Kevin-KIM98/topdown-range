@@ -651,13 +651,13 @@ test('저격 부위별 피해: 머리는 3배(덩치도 한 발), 몸통 1배, �
   assert.ok(q.z < z0 - 0.1, `쓰러지며 뒤로 밀린다: ${z0} → ${q.z}`);
   // 몸통: 덩치는 150만 닳고 뒤로 밀리며 멈칫한다.
   ({ world, q } = setup('brute', 20));
-  r = shoot(world, q, 1.0);
+  r = shoot(world, q, 1.2);
   assert.deepEqual(r.hit, { zone: 'torso', damage: 150 });
   assert.equal(q.hp, 100);
   assert.ok(q.stagger >= HZ.torso.stagger - 2 * STEP && q.kz < 0, `멈칫 ${q.stagger}, 밀림 ${q.kz}`);
   // 들키지 않은 좀비: 몸통은 기습 2배(덩치도 한 발), 다리는 배율이 붙지 않는다.
   ({ world, q } = setup('brute', 20, false));
-  r = shoot(world, q, 1.0);
+  r = shoot(world, q, 1.2);
   assert.equal(r.hit.damage, 300);
   assert.equal(q.dying, true);
   ({ world, q } = setup('walker', 20, false));

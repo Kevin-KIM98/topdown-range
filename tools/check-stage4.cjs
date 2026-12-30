@@ -541,7 +541,8 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
       const q = w.zombies.list.find((z) => z.live && Math.abs(z.x + 11) < 0.5 && z.z < -5 && z.z > -20);
       for (const o of w.zombies.list) if (o.live && o !== q && Math.abs(o.x + 11) < 1.5 && o.z > q.z) { o.live = false; w.zombies.alive -= 1; }
       r.input.scope.yaw = Math.atan2(q.z - w.player.z, q.x - w.player.x);
-      r.input.scope.pitch = -0.02;
+      // 십자선을 좀비 몸통(키의 65%쯤)에 둔다. 16번에서 다리 범위가 키의 45% 아래로 넓어져, 고정 각도(-0.02)로는 50m에서 다리에 맞는다.
+      r.input.scope.pitch = Math.atan2(0.95 - r.config.scope.eyeHeight, Math.hypot(q.x - w.player.x, q.z - w.player.z));
       return { i: q.index, dist: Math.hypot(q.x - w.player.x, q.z - w.player.z), low: w.targets.solids.filter((s2) => s2.active && s2.kind !== 'wall' && s2.height < 1.45 && s2.minX < -10.5 && s2.maxX > -11.5 && s2.minZ > q.z && s2.maxZ < w.player.z).length };
     });
     await g.run(6);

@@ -166,7 +166,9 @@ function serve() {
   await tap('#btn-fire');
   await step(30);
   const c2 = await onCross();
-  await tap('#btn-zoom');
+  await tap('#btn-zoom'); // ×4 → ×8(9단계에서 더한 단계)
+  await step(6);
+  await tap('#btn-zoom'); // ×8 → ×2
   await step(75);
   ok('조준경: 탄이 닿은 곳이 화면의 십자선 한가운데에 그려진다(줌 2배·4배)', Math.hypot(c1.dx, c1.dy) < 2.5 && Math.hypot(c2.dx, c2.dy) < 2.5 && c1.zoom !== c2.zoom,
     `×${c1.zoom}: 가로 ${c1.dx.toFixed(1)}·세로 ${c1.dy.toFixed(1)}px, ×${c2.zoom}: 가로 ${c2.dx.toFixed(1)}·세로 ${c2.dy.toFixed(1)}px`);

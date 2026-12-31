@@ -183,8 +183,8 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     s = await M();
     const moved = s.zs.filter((q, i) => Math.hypot(q.x - z0[i].x, q.z - z0[i].z) > 1);
     const still = s.zs.filter((q, i) => Math.hypot(q.x - z0[i].x, q.z - z0[i].z) < 0.05);
-    check(count(idle.events, 'zombieSpawn') === 0 && moved.length === 11 && moved.every((q) => q.route) && still.length === 15 && still.every((q) => !q.route),
-      '10초 동안: 순찰 좀비 11마리는 움직이고 경계 좀비 15마리는 제자리에 있다(더 나오지 않는다)', `움직임 ${moved.length}, 제자리 ${still.length}`);
+    check(count(idle.events, 'zombieSpawn') === 0 && moved.length === 11 && moved.every((q) => q.route) && still.length === 25 && still.every((q) => !q.route),
+      '10초 동안: 순찰 좀비 11마리는 움직이고 경계 좀비 25마리는 제자리에 있다(더 나오지 않는다)', `움직임 ${moved.length}, 제자리 ${still.length}`);
     check(s.st.alerts === 0 && s.st.suspects === 0 && s.hp === 100 && near(s.exitDist, 87.8, 0.2), '출발 지점에 가만히 있으면 아무도 알아채지 못한다', `발견 ${s.st.alerts}, 의심 ${s.st.suspects}, 탈출 지점까지 ${s.exitDist.toFixed(1)}m`);
 
     C(4, '좀비의 등 뒤로 지나가면 들키지 않는다. 시야 부채꼴 안(가림 없음)에 머물면 게이지가 차서 발견되고, 엄폐물 뒤에서는 차지 않는다');
@@ -197,6 +197,9 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     s = await M();
     let r1 = s.zs.find((q) => q.i === R.i);
     check(s.px > 13 && r1.state === 'idle' && r1.gauge === 0 && s.st.alerts === 0, '등 뒤 3m를 가로질러 지나가도 들키지 않는다', `사수 x ${s.px.toFixed(1)}, 좀비 상태 ${r1.state}, 게이지 ${r1.gauge}`);
+    // 여기부터 세 장면은 이 좀비의 시야만 본다. 차 뒤는 이 좀비에게만 가려진 자리라 옆길의 순찰 좀비가 사수를 볼 수 있는데,
+    // 7단계부터는 그 좀비의 소리침(18m)에 이 좀비까지 깨어 버린다 → 이 장면들 동안만 소리침을 끄고(0m), 끝나면 되돌린다.
+    const scream0 = await page.evaluate(() => { const N = window.__range.world.config.stealth.noise, v = N.scream; N.scream = 0; return v; });
     // 정면 6m, 세워 둔 차(13.9, 30) 뒤 → 가려져 차지 않는다
     await page.evaluate(() => window.__t.put(13.9, 27.2, Math.PI / 2));
     await runM(150, {});
@@ -214,6 +217,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     s = await M();
     r1 = s.zs.find((q) => q.i === R.i);
     check(r1.state === 'alert' && count([...seen1.events, ...seen2.events], 'zombieAlert') >= 1 && s.st.spotted === 1, '머물러 있으면 발견된다', `상태 ${r1.state}, 들킨 횟수 ${s.st.spotted}`);
+    await page.evaluate((v) => { window.__range.world.config.stealth.noise.scream = v; }, scream0);
 
     C(10, '화면: 상태 표시, 탈출 방향 화살표, 작은 지도, ?·! 표시, 시야 부채꼴이 보인다. 폰 세로 화면에서 "제거" 단추가 눌린다');
     check(/^발견됨! · 탈출 지점까지 \d+m$/.test(s.ui.status) && /spotted/.test(s.ui.barClass) && s.marksA >= 1, '발견되면 상태 표시가 "발견됨!"으로 바뀌고 좀비 머리 위에 !가 뜬다', `${s.ui.status}, ! ${s.marksA}개`);
@@ -272,7 +276,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     s = await M();
     const gone = s.zs.find((q) => q.i === W.i);
     const tStart = take.events.find((e) => e.type === 'takedownStart'), tEnd = take.events.find((e) => e.type === 'takedown');
-    check(tStart && tEnd && Math.abs(tEnd.f - tStart.f - 36) <= 1 && (!gone || gone.dying) && s.st.takedowns === 1 && s.alive === 25, 'E를 누르면 0.6초(36프레임) 뒤 쓰러진다', tStart && tEnd ? `${tEnd.f - tStart.f}프레임, 남은 좀비 ${s.alive}` : '사건 없음');
+    check(tStart && tEnd && Math.abs(tEnd.f - tStart.f - 36) <= 1 && (!gone || gone.dying) && s.st.takedowns === 1 && s.alive === 35, 'E를 누르면 0.6초(36프레임) 뒤 쓰러진다', tStart && tEnd ? `${tEnd.f - tStart.f}프레임, 남은 좀비 ${s.alive}` : '사건 없음');
     check(count(take.events, 'noise') === 0, '소리가 나지 않는다');
     await page.evaluate(() => window.__t.put(-11, 43, -Math.PI / 2)); // 자리를 뜬다(쓰러진 좀비를 보러 오는 것과 구분)
     await runM(300, {});
@@ -448,7 +452,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await page.tap('#btn-takedown', { timeout: 90000 });
     const take = await runM(50, {});
     s = await M();
-    check(count(take.events, 'takedown') === 1 && s.alive === 25 && s.st.takedowns === 1 && !s.ui.takedown && count(take.events, 'noise') === 0, '폰: "제거" 단추를 누르면 좀비가 소리 없이 쓰러진다', `남은 좀비 ${s.alive}, 제거 ${s.st.takedowns}`);
+    check(count(take.events, 'takedown') === 1 && s.alive === 35 && s.st.takedowns === 1 && !s.ui.takedown && count(take.events, 'noise') === 0, '폰: "제거" 단추를 누르면 좀비가 소리 없이 쓰러진다', `남은 좀비 ${s.alive}, 제거 ${s.st.takedowns}`);
     await g.shot('phone-s4-c-after.png');
     // 무기 단추를 두 번 눌러 기관단총으로 바꾸고(소음 권총 → 저격총 → 기관단총) "발사" 단추를 누른다 → 소리가 퍼지고 의심
     for (let k = 0; k < 2; k++) {

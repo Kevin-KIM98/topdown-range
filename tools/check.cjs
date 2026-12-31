@@ -1263,7 +1263,7 @@ async function main() {
     check(pm.mode === 'mission' && pm.menu === false && pm.weapon === 'pistol' && dm.mode === 'mission' && dm.menu === false && dm.weapon === 'pistol', '그 실행에서 "메인" → "잠입 임무"로 들어갔다(소음 권총으로 시작)', `폰 ${JSON.stringify(pm)}, PC ${JSON.stringify(dm)}`);
     const pn = liveInfo.phoneStreet || {}, dn = liveInfo.desktopStreet || {};
     // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 가므로, 횟수는 "실제로 일어났는가"만 본다.)
-    check(pn.map === 'street' && pn.shots >= 2 && pn.explosions >= 1 && pn.zombies === 36 && dn.map === 'street' && dn.shots >= 2 && dn.explosions >= 1 && dn.zombies === 26,
+    check(pn.map === 'street' && pn.shots >= 2 && pn.explosions >= 1 && pn.zombies === 36 && dn.map === 'street' && dn.shots >= 2 && dn.explosions >= 1 && dn.zombies === 36,
       '그 실행에서 실제로 거리에서 쏘고 수류탄을 터뜨렸다(좀비 36마리 배치)', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
     check(allLogs.length === 0, '4단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }

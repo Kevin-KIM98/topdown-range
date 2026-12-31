@@ -116,8 +116,7 @@ function findAction(world) {
   const { roof, player: p } = world;
   if (p.climb > 0 || p.scoped || world.game.mode !== 'mission') return '';
   const U = roof.cfg.useRange;
-  const near = (c) => Math.hypot(c.x - p.x, c.z - p.z) <= U;
-  if (p.level === 0) return near(roof.door) ? 'up' : near(roof.ladderBase) ? 'ladderUp' : '';
+  if (p.level === 0) return Math.hypot(roof.door.x - p.x, roof.door.z - p.z) <= U ? 'up' : Math.hypot(roof.ladderBase.x - p.x, roof.ladderBase.z - p.z) <= U ? 'ladderUp' : '';
   const ds = Math.hypot(roof.stair.x - p.x, roof.stair.z - p.z), dl = Math.hypot(roof.ladderTop.x - p.x, roof.ladderTop.z - p.z);
   if (ds > U && dl > U) return '';
   return dl <= ds ? 'ladderDown' : 'down';

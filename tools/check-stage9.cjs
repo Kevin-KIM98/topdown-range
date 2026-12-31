@@ -253,8 +253,9 @@ function serve() {
     const e = s.log.find((x) => x.type === 'zombieStairs');
     if (e) back = e.t;
   }
-  ok('9. 사다리로 내려가면 옥상의 좀비는 사다리로 따라오지 못하고 계단으로 내려온다(3초 넘게 번다)', down.level === 0 && down.zs[0].level === 1 && back - tDown >= F.R.zombieClimb - 1.3 && s.zs[0].level === 0 && s.zs[0].state === 'alert',
-    `내려온 직후 좀비는 ${down.zs[0].level === 1 ? '옥상' : '땅'}, ${(back - tDown).toFixed(1)}초 뒤 문으로 나옴`);
+  const lead = back - tDown + F.R.ladderTime + 0.1; // 사다리를 타기 시작한 때부터 좀비가 문으로 나올 때까지
+  ok('9. 사다리로 내려가면 옥상의 좀비는 사다리로 따라오지 못하고 계단으로 내려온다(사다리를 탄 때부터 3초 넘게 번다)', down.level === 0 && down.zs[0].level === 1 && lead >= F.R.zombieClimb && s.zs[0].level === 0 && s.zs[0].state === 'alert',
+    `내려온 직후 좀비는 ${down.zs[0].level === 1 ? '옥상' : '땅'}, 사다리를 탄 지 ${lead.toFixed(1)}초 뒤(땅에 선 지 ${(back - tDown).toFixed(1)}초 뒤) 문으로 나옴`);
 
   // ── 10. 다른 무기는 아래를 맞히지 못한다 ──
   s = await run(0.5, `t.clear(); t.put(${F.edge.x}, ${F.edge.z}, 1); t.gun('smg'); r.world.player.aim = Math.PI / 2; window.__zi = t.spawn('walker', ${F.edge.x}, ${F.solid.maxZ + 4}, 90);`);

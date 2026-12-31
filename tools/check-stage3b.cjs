@@ -633,7 +633,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     const w0 = await B();
     await g.run(150);
     const w1 = await B();
-    check(!w0.menu && w0.mode === 'mission' && w0.map === 'street' && w1.alive === 26, 'PC: "잠입 임무" → 스테이지 6 → 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${w0.mode}, 맵 ${w0.map}, 좀비 ${w1.alive}마리`);
+    check(!w0.menu && w0.mode === 'mission' && w0.map === 'street' && w1.alive === 36, 'PC: "잠입 임무" → 스테이지 6 → 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${w0.mode}, 맵 ${w0.map}, 좀비 ${w1.alive}마리`);
     await g.shot('pc-s3b-wave.png');
 
     C(11, '게임 중 "메인" 버튼과 결과 화면의 "메인으로" 버튼으로 시작 화면에 돌아오고, 다시 들어가면 처음 상태다');
@@ -691,7 +691,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     await install(page); // 맵이 거리로 바뀌었다
     await g.run(150);
     s = await B();
-    check(!s.menu && s.touchShown && s.mode === 'mission' && s.map === 'street' && s.alive === 26, '폰: "잠입 임무" → 스테이지 6 → 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${s.mode}, 맵 ${s.map}, 좀비 ${s.alive}마리`);
+    check(!s.menu && s.touchShown && s.mode === 'mission' && s.map === 'street' && s.alive === 36, '폰: "잠입 임무" → 스테이지 6 → 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${s.mode}, 맵 ${s.map}, 좀비 ${s.alive}마리`);
     await g.shot('phone-s3b-f-wave.png');
 
     C(11, '게임 중 "메인" 버튼과 결과 화면의 "메인으로" 버튼으로 시작 화면에 돌아오고, 다시 들어가면 처음 상태다');

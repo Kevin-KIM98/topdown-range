@@ -95,18 +95,18 @@ test('뜸 들이는 사이 사수가 빠지면 빗나간다', () => {
   assert.ok(zb.live);
 });
 
-test('총알에 맞으면 체력이 줄고, 걷는 좀비는 6발에 쓰러져 사라진다 (완료 기준)', () => {
+test('총알에 맞으면 체력이 줄고, 걷는 좀비는 8발에 쓰러져 사라진다 (완료 기준. 7단계부터 체력 80)', () => {
   const { world, zb } = lone('walker', 0, -6);
   const log = run(world, 1.2, { fire: true });
   const hits = log.filter((e) => e.type === 'zombieHit');
-  assert.deepEqual(hits.map((e) => e.hp), [50, 40, 30, 20, 10, 0]);
+  assert.deepEqual(hits.map((e) => e.hp), [70, 60, 50, 40, 30, 20, 10, 0]);
   const die = log.find((e) => e.type === 'zombieDie');
   assert.ok(die);
   assert.equal(zb.dying, true);
   assert.equal(world.zombies.alive, 0);
-  assert.equal(log.filter((e) => e.type === 'shot').length > 6, true);
+  assert.equal(log.filter((e) => e.type === 'shot').length > 8, true);
   // 쓰러진 뒤에는 맞지 않는다(총알이 통과한다).
-  assert.equal(hits.length, 6);
+  assert.equal(hits.length, 8);
   // 쓰러진 순간부터 2.4초(쓰러지는 0.4초 + 누워 있는 2초) 뒤 사라진다.
   const since = () => (Math.round(world.time / STEP) - die.step) * STEP;
   run(world, Z.fallTime + Z.corpseTime - 0.1 - since());
@@ -115,8 +115,8 @@ test('총알에 맞으면 체력이 줄고, 걷는 좀비는 6발에 쓰러져 �
   assert.equal(zb.live, false, '2.4초가 지나면 사라진다');
 });
 
-test('종류별 체력: 뛰는 좀비 4발, 덩치 좀비 25발', () => {
-  for (const [type, shots] of [['runner', 4], ['brute', 25]]) {
+test('종류별 체력: 뛰는 좀비 6발, 덩치 좀비 25발', () => {
+  for (const [type, shots] of [['runner', 6], ['brute', 25]]) {
     const { world, zb } = lone(type, 0, -9);
     world.weapon.cfg = { ...CONFIG.weapon, spreadMax: 0.01, spreadPerShot: 0 }; // 빗나가지 않게
     let n = 0;
@@ -135,8 +135,8 @@ test('총알은 처음 닿은 좀비에서 멈춘다', () => {
   const { world, zb } = lone('walker', 0, -4);
   const back = spawnZombie(world, 'walker', 0, -6);
   run(world, STEP, { fire: true });
-  assert.equal(zb.hp, 50);
-  assert.equal(back.hp, 60, '뒤에 있는 좀비는 맞지 않는다');
+  assert.equal(zb.hp, 70);
+  assert.equal(back.hp, 80, '뒤에 있는 좀비는 맞지 않는다');
   // 조준선(레이저)도 좀비에서 끊긴다.
   const o = {};
   aimLine(world, o);
@@ -236,17 +236,17 @@ test('폭발 반경 안의 좀비는 거리에 따라 다치고 바깥으로 밀
   world.events.clear();
   explode(world, 0, 0.1, -10, 'grenade'); // 덩치에서 2m
   assert.equal(zb.hp, 250 - blastDamage(120, 3.5, 2));
-  assert.equal(far.hp, 60, '반경 밖은 그대로');
+  assert.equal(far.hp, 80, '반경 밖은 그대로');
   assert.ok(zb.kx > 0.5, '폭발 반대쪽(+x)으로 밀린다');
   const near = lone('walker', 1, -10);
   near.world.events.clear();
-  explode(near.world, 0, 0.1, -10, 'grenade'); // 1m: 피해 86 ≥ 체력 60
+  explode(near.world, 0, 0.1, -10, 'grenade'); // 1m: 피해 86 ≥ 체력 80
   assert.equal(near.zb.dying, true, '가까운 좀비는 한 번에 쓰러진다');
   // 가스통 폭발도 같다.
   const c = lone('walker', -1.6, -3.6, false);
   c.world.events.clear();
   explode(c.world, -1.6, 0.45, -5, 'canister'); // 1.4m → 피해 53
-  assert.equal(c.zb.hp, 60 - blastDamage(100, 3, 1.4));
+  assert.equal(c.zb.hp, 80 - blastDamage(100, 3, 1.4));
 });
 
 test('임무 중에는 자기 폭발에도 다친다(표적이 받는 피해의 절반)', () => {

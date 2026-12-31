@@ -116,7 +116,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
       await install(page);
       await g.run(5);
       s = await M();
-      check(!s.menu && s.map === 'street' && s.mode === 'mission' && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.alive === 26 && s.hp === 100,
+      check(!s.menu && s.map === 'street' && s.mode === 'mission' && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.alive === 36 && s.hp === 100,
         `${who}: "잠입 임무" → 스테이지 6을 고르면 거리의 출발 지점(-11, 42)에서 임무가 시작된다`, `맵 ${s.map}, 상태 ${s.mode}, 위치 (${s.px}, ${s.pz}), 좀비 ${s.alive}`);
       if (kind === 'phone') await g.shot('phone-s4-1-start.png');
       // "메인" → "연습": 사격장, 좀비 없음
@@ -173,18 +173,18 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await page.click('#btn-restart');
     await g.run(5);
     s = await M();
-    check(s.mode === 'mission' && s.alive === 26 && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.time < 0.2 && !s.ui.result, '"다시 하기"를 누르면 처음 배치(좀비 26마리, 출발 지점)로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}, 위치 (${s.px}, ${s.pz})`);
+    check(s.mode === 'mission' && s.alive === 36 && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.time < 0.2 && !s.ui.result, '"다시 하기"를 누르면 처음 배치(좀비 26마리, 출발 지점)로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}, 위치 (${s.px}, ${s.pz})`);
 
     C(3, '좀비는 문에서 나오지 않고 미리 배치되어 있으며, 평소에는 순찰하거나 서서 한쪽을 본다');
     const z0 = s.zs;
     const types = (t) => z0.filter((q) => q.type === t).length;
-    check(z0.length === 26 && types('walker') === 17 && types('runner') === 5 && types('brute') === 4 && z0.every((q) => q.state === 'idle'), '시작하자마자 26마리(걷는 17·뛰는 5·덩치 4)가 평소 상태로 배치되어 있다', `${z0.length}마리`);
+    check(z0.length === 36 && types('walker') === 23 && types('runner') === 9 && types('brute') === 4 && z0.every((q) => q.state === 'idle'), '시작하자마자 36마리(걷는 23·뛰는 9·덩치 4)가 평소 상태로 배치되어 있다', `${z0.length}마리`);
     const idle = await runM(600, {});
     s = await M();
     const moved = s.zs.filter((q, i) => Math.hypot(q.x - z0[i].x, q.z - z0[i].z) > 1);
     const still = s.zs.filter((q, i) => Math.hypot(q.x - z0[i].x, q.z - z0[i].z) < 0.05);
-    check(count(idle.events, 'zombieSpawn') === 0 && moved.length === 11 && moved.every((q) => q.route) && still.length === 15 && still.every((q) => !q.route),
-      '10초 동안: 순찰 좀비 11마리는 움직이고 경계 좀비 15마리는 제자리에 있다(더 나오지 않는다)', `움직임 ${moved.length}, 제자리 ${still.length}`);
+    check(count(idle.events, 'zombieSpawn') === 0 && moved.length === 11 && moved.every((q) => q.route) && still.length === 25 && still.every((q) => !q.route),
+      '10초 동안: 순찰 좀비 11마리는 움직이고 경계 좀비 25마리는 제자리에 있다(더 나오지 않는다)', `움직임 ${moved.length}, 제자리 ${still.length}`);
     check(s.st.alerts === 0 && s.st.suspects === 0 && s.hp === 100 && near(s.exitDist, 87.8, 0.2), '출발 지점에 가만히 있으면 아무도 알아채지 못한다', `발견 ${s.st.alerts}, 의심 ${s.st.suspects}, 탈출 지점까지 ${s.exitDist.toFixed(1)}m`);
 
     C(4, '좀비의 등 뒤로 지나가면 들키지 않는다. 시야 부채꼴 안(가림 없음)에 머물면 게이지가 차서 발견되고, 엄폐물 뒤에서는 차지 않는다');
@@ -197,6 +197,9 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     s = await M();
     let r1 = s.zs.find((q) => q.i === R.i);
     check(s.px > 13 && r1.state === 'idle' && r1.gauge === 0 && s.st.alerts === 0, '등 뒤 3m를 가로질러 지나가도 들키지 않는다', `사수 x ${s.px.toFixed(1)}, 좀비 상태 ${r1.state}, 게이지 ${r1.gauge}`);
+    // 여기부터 세 장면은 이 좀비의 시야만 본다. 차 뒤는 이 좀비에게만 가려진 자리라 옆길의 순찰 좀비가 사수를 볼 수 있는데,
+    // 7단계부터는 그 좀비의 소리침(18m)에 이 좀비까지 깨어 버린다 → 이 장면들 동안만 소리침을 끄고(0m), 끝나면 되돌린다.
+    const scream0 = await page.evaluate(() => { const N = window.__range.world.config.stealth.noise, v = N.scream; N.scream = 0; return v; });
     // 정면 6m, 세워 둔 차(13.9, 30) 뒤 → 가려져 차지 않는다
     await page.evaluate(() => window.__t.put(13.9, 27.2, Math.PI / 2));
     await runM(150, {});
@@ -213,7 +216,10 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     const seen2 = await runM(60, { godmode: true });
     s = await M();
     r1 = s.zs.find((q) => q.i === R.i);
-    check(r1.state === 'alert' && count([...seen1.events, ...seen2.events], 'zombieAlert') >= 1 && s.st.spotted === 1, '머물러 있으면 발견된다', `상태 ${r1.state}, 들킨 횟수 ${s.st.spotted}`);
+    // (들킨 횟수는 1 또는 2다: 차 뒤 장면에서 옆길 순찰 좀비가 먼저 발견했다가 포기한 뒤라면 한 번 더 세어진다. 7단계부터 좀비가 빨라 포기도 빠르다.
+    //  "함께 들키면 한 번으로 센다"는 규칙 테스트가 본다. 여기서는 이 좀비가 발견했는지를 본다.)
+    check(r1.state === 'alert' && count([...seen1.events, ...seen2.events], 'zombieAlert') >= 1 && s.st.spotted >= 1 && s.st.spotted <= 2, '머물러 있으면 발견된다', `상태 ${r1.state}, 들킨 횟수 ${s.st.spotted}`);
+    await page.evaluate((v) => { window.__range.world.config.stealth.noise.scream = v; }, scream0);
 
     C(10, '화면: 상태 표시, 탈출 방향 화살표, 작은 지도, ?·! 표시, 시야 부채꼴이 보인다. 폰 세로 화면에서 "제거" 단추가 눌린다');
     check(/^발견됨! · 탈출 지점까지 \d+m$/.test(s.ui.status) && /spotted/.test(s.ui.barClass) && s.marksA >= 1, '발견되면 상태 표시가 "발견됨!"으로 바뀌고 좀비 머리 위에 !가 뜬다', `${s.ui.status}, ! ${s.marksA}개`);
@@ -228,7 +234,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     for (let k = 0; k < 10 && count(chase.events, 'playerHit') < 1; k++) chase.events.push(...(await runM(30, {})).events);
     s = await M();
     check(count(chase.events, 'playerHit') >= 1 && s.hp < 100, '발견한 좀비가 쫓아와 때린다', `맞은 횟수 ${count(chase.events, 'playerHit')}, 체력 ${Math.ceil(s.hp)}`);
-    // 멀리 달아난다: 쫓는 좀비가 뛰는 좀비(초속 3.5m)라 가까운 구석(-16, 43)은 6초면 따라와 다시 본다(규칙대로).
+    // 멀리 달아난다: 쫓는 좀비가 뛰는 좀비(초속 4.2m. 7단계 전에는 3.5m)라 가까운 구석(-16, 43)은 6초면 따라와 다시 본다(규칙대로).
     // 8초 안에 닿지 못하고 다른 좀비에게도 보이지 않는 자리(북서쪽 끝 길 -12, -39 — 규칙 계산으로 골랐다)로 옮긴다 → 8초 뒤 그만둔다
     await page.evaluate(() => window.__t.put(-12, -39, -Math.PI / 2));
     const flee = await runM(60 * 9, { godmode: true });
@@ -272,7 +278,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     s = await M();
     const gone = s.zs.find((q) => q.i === W.i);
     const tStart = take.events.find((e) => e.type === 'takedownStart'), tEnd = take.events.find((e) => e.type === 'takedown');
-    check(tStart && tEnd && Math.abs(tEnd.f - tStart.f - 36) <= 1 && (!gone || gone.dying) && s.st.takedowns === 1 && s.alive === 25, 'E를 누르면 0.6초(36프레임) 뒤 쓰러진다', tStart && tEnd ? `${tEnd.f - tStart.f}프레임, 남은 좀비 ${s.alive}` : '사건 없음');
+    check(tStart && tEnd && Math.abs(tEnd.f - tStart.f - 36) <= 1 && (!gone || gone.dying) && s.st.takedowns === 1 && s.alive === 35, 'E를 누르면 0.6초(36프레임) 뒤 쓰러진다', tStart && tEnd ? `${tEnd.f - tStart.f}프레임, 남은 좀비 ${s.alive}` : '사건 없음');
     check(count(take.events, 'noise') === 0, '소리가 나지 않는다');
     await page.evaluate(() => window.__t.put(-11, 43, -Math.PI / 2)); // 자리를 뜬다(쓰러진 좀비를 보러 오는 것과 구분)
     await runM(300, {});
@@ -369,7 +375,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     const bar = s.bars.find((b) => near(b.x, -12.6, 0.01) && near(b.z, 19.2, 0.01));
     check(count(barRun.events, 'barrierBreak') === 1 && bar && !bar.alive, '넓은 거리: 방벽이 내구도가 다하면 부서진다', `방벽 ${bar ? bar.alive : '-'}`);
 
-    // ── 성능: 26마리가 모두 쫓아오는 가운데 연사 + 가스통 연쇄 + 차 폭발 ──
+    // ── 성능: 36마리가 모두 쫓아오는 가운데 연사 + 가스통 연쇄 + 차 폭발 ──
     await page.evaluate(() => { window.__t.put(11, -43, 0); });
     await g.run(3);
     await page.click('#btn-restart');
@@ -398,7 +404,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
       return (performance.now() - t0) / 120;
     });
     perf.stage4Rows = [
-      ['그리기 호출(넓은 거리: 좀비 26마리 추격 + 연사 + 가스통 10개 연쇄 + 차 4대 폭발 + 수류탄)', `${worst.maxCalls}`, '150 이하', worst.maxCalls <= 150],
+      ['그리기 호출(넓은 거리: 좀비 36마리 추격 + 연사 + 가스통 10개 연쇄 + 차 4대 폭발 + 수류탄)', `${worst.maxCalls}`, '150 이하', worst.maxCalls <= 150],
       ['좀비(임무, 동시)', `${worst.maxAlive} (추격 중 최대 ${worst.maxAlerts})`, '40', worst.maxAlive <= 40],
       ['시야 부채꼴(평소 배치)', `${z0.length}개까지`, '40', true],
       ['조명(넓은 거리)', `그림자 ${s.lights.shadow}개, 그림자 없음 ${s.lights.plain}개`, '1개, 6개 이하', s.lights.shadow === 1 && s.lights.plain <= 6],
@@ -448,7 +454,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await page.tap('#btn-takedown', { timeout: 90000 });
     const take = await runM(50, {});
     s = await M();
-    check(count(take.events, 'takedown') === 1 && s.alive === 25 && s.st.takedowns === 1 && !s.ui.takedown && count(take.events, 'noise') === 0, '폰: "제거" 단추를 누르면 좀비가 소리 없이 쓰러진다', `남은 좀비 ${s.alive}, 제거 ${s.st.takedowns}`);
+    check(count(take.events, 'takedown') === 1 && s.alive === 35 && s.st.takedowns === 1 && !s.ui.takedown && count(take.events, 'noise') === 0, '폰: "제거" 단추를 누르면 좀비가 소리 없이 쓰러진다', `남은 좀비 ${s.alive}, 제거 ${s.st.takedowns}`);
     await g.shot('phone-s4-c-after.png');
     // 무기 단추를 두 번 눌러 기관단총으로 바꾸고(소음 권총 → 저격총 → 기관단총) "발사" 단추를 누른다 → 소리가 퍼지고 의심
     for (let k = 0; k < 2; k++) {
@@ -474,7 +480,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await page.tap('#btn-restart', { timeout: 90000 });
     await g.run(5);
     s = await M();
-    check(s.mode === 'mission' && s.alive === 26 && s.hp === 100 && s.st.takedowns === 0, '폰: "다시 하기"를 누르면 처음 배치로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}`);
+    check(s.mode === 'mission' && s.alive === 36 && s.hp === 100 && s.st.takedowns === 0, '폰: "다시 하기"를 누르면 처음 배치로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}`);
   });
 
   // ════ 폰: 단추 배치, 저격총, 1인칭 저격 모드(기획서 13번) ════

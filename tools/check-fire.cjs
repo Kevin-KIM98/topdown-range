@@ -94,7 +94,7 @@ function serve() {
   // ── 2. 잠입 임무: 소음 권총으로 벽 → 탄흔 ──
   await open('?start=mission');
   let a = await step(10);
-  // 좀비 실사 모델(16번): 다 불러왔고, 26마리가 모델로 그려지고, 걸으면 자세가 바뀌며, 그리기 호출이 상한 안이다.
+  // 좀비 실사 모델(16번): 다 불러왔고, 36마리가 모델로 그려지고, 걸으면 자세가 바뀌며, 그리기 호출이 상한 안이다.
   await page.waitForFunction(() => { const m = window.__range.zombiesView.model; return m.failed || (m.ready && (m.run.ready || m.run.failed)); }, null, { timeout: 120000 }).catch(() => {});
   const zm = async () => page.evaluate(() => { const r = window.__range; return { ...r.zombiesView.model, drawn: r.zombiesView.drawn, alive: r.world.zombies.alive, old: r.zombiesView.meshes.walker.count, calls: r.renderer.info.render.calls }; });
   await step(4);
@@ -105,7 +105,7 @@ function serve() {
   const p1 = await posesNow();
   const changed = p0.filter((v, i) => v >= 0 && v !== p1[i]).length;
   const z1 = await zm();
-  ok('좀비가 실사 모델로 그려진다(26마리, 도형 좀비는 안 보임)', z1.ready && z1.drawn === z1.alive && z1.alive === 26 && z1.old === 0, `모델 ${z1.ready}, 그린 수 ${z1.drawn}/${z1.alive}, 자세 ${z1.frames}장 중 ${z1.poses}장 사용`);
+  ok('좀비가 실사 모델로 그려진다(36마리, 도형 좀비는 안 보임)', z1.ready && z1.drawn === z1.alive && z1.alive === 36 && z1.old === 0, `모델 ${z1.ready}, 그린 수 ${z1.drawn}/${z1.alive}, 자세 ${z1.frames}장 중 ${z1.poses}장 사용`);
   ok('순찰하는 좀비는 걸으면서 자세가 바뀌고, 서 있는 좀비는 그대로다', changed > 0 && changed < z1.alive, `2초 동안 자세가 바뀐 좀비 ${changed}/${z1.alive}`);
   ok('임무 화면의 그리기 호출이 150 이하다(필터·주인공·좀비 모델 켠 채)', Math.max(z0.calls, z1.calls) <= 150, `${Math.max(z0.calls, z1.calls)}번`);
   const wall = await page.evaluate(async () => {
@@ -211,9 +211,9 @@ function serve() {
     ok('조준경: 십자선을 좀비 몸통에 두고 쏘면 맞는다(걷는 좀비 한 발)', z.after.target.dying && z.after.texts.some((t) => t.startsWith('몸통')) && /hit/.test(z.after.mark), `글자 ${z.after.texts.join(',')}, 표시 "${z.after.mark}"`);
     await shot('scope-torso');
     z = await zone('walker', 1.9);
-    ok('조준경: 머리 위를 겨누면 좀비는 맞지 않는다', z.after.shots > z.before.shots && z.after.target.hp === 60);
+    ok('조준경: 머리 위를 겨누면 좀비는 맞지 않는다', z.after.shots > z.before.shots && z.after.target.hp === 80);
     z = await zone('walker', -0.6); // 5~7m 앞 바닥
-    ok('조준경: 발 앞 바닥을 겨누면 바닥에 자국이 남고 좀비는 맞지 않는다', z.after.target.hp === 60 && z.after.decals > z.before.decals, `탄흔 +${z.after.decals - z.before.decals}`);
+    ok('조준경: 발 앞 바닥을 겨누면 바닥에 자국이 남고 좀비는 맞지 않는다', z.after.target.hp === 80 && z.after.decals > z.before.decals, `탄흔 +${z.after.decals - z.before.decals}`);
     z = await zone('brute', 2.0);
     ok('조준경: 머리를 맞히면 덩치도 한 발에 쓰러진다', z.after.target.dying && z.after.texts.some((t) => t.startsWith('머리')), z.after.texts.join(','));
     await shot('scope-head');
@@ -247,7 +247,7 @@ function serve() {
       for (let i = 0; i < 20; i++) { t += 1000 / 60; r.frame(t); }
       return { ...r.zombiesView.model, drawn: r.zombiesView.drawn, alive: r.world.zombies.alive, time: r.world.time };
     });
-    ok('좀비 모델을 못 받으면 도형 좀비로 대신 보이고 멈추지 않는다', f.failed && !f.ready && f.drawn === f.alive && f.alive === 26 && f.time > 0 && errs.length === 0, `실패 표시 ${f.failed}, 그린 수 ${f.drawn}/${f.alive}${errs.length ? ', 오류 ' + errs[0] : ''}`);
+    ok('좀비 모델을 못 받으면 도형 좀비로 대신 보이고 멈추지 않는다', f.failed && !f.ready && f.drawn === f.alive && f.alive === 36 && f.time > 0 && errs.length === 0, `실패 표시 ${f.failed}, 그린 수 ${f.drawn}/${f.alive}${errs.length ? ', 오류 ' + errs[0] : ''}`);
     await page2.close();
   }
   // ── 5. 좀비 달리기 동작(17번): 뛰는 좀비가 쫓아올 때만 달리기 자세, 못 받으면 걷는 자세 ──

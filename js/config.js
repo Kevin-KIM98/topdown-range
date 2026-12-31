@@ -192,8 +192,8 @@ export const CONFIG = {
     types: {
       // speed: 쫓아올 때, patrol: 순찰할 때, investigate: 살피러 갈 때의 빠르기(m/s)
       // pushScale: 밀리는 정도(덩치는 총알에 밀리지 않는다 → 총알 쪽은 staggers=false로 막고, 폭발에만 조금 밀린다)
-      walker: { hp: 60, speed: 1.5, patrol: 0.8, investigate: 1.2, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
-      runner: { tall: 0.88, hp: 40, speed: 3.5, patrol: 1.0, investigate: 1.6, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
+      walker: { hp: 80, speed: 2.2, patrol: 0.8, investigate: 1.2, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
+      runner: { tall: 0.88, hp: 60, speed: 4.2, patrol: 1.0, investigate: 1.6, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
       brute: { tall: 1.55, hp: 250, speed: 1.0, patrol: 0.6, investigate: 0.8, damage: 25, attackInterval: 1.5, radius: 0.55, staggers: false, pushScale: 0.4 },
     },
     attackReach: 0.25, // 몸이 맞닿고 이 거리 이내면 공격
@@ -253,7 +253,7 @@ export const CONFIG = {
       pistol: {
         name: '소음 권총', icon: 'assets/weapons/pistol.png', magazine: 12, roundsPerMinute: 300, reloadTime: 1.3, range: 14, damage: 20,
         spreadMin: 0.006, spreadMax: 0.05, spreadPerShot: 0.014, spreadRecover: 0.14, spreadRecoverDelay: 0.12,
-        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3,
+        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3, // 60: 걷는 좀비(체력 80)는 한 발에 죽지 않고 깨어난다, 뛰는 좀비(60)는 한 발. 7단계 2-5에서 체력을 올리며 2 → 3
         attachments: [],
       },
       // 저격총(4단계 13번): 조준경(1인칭)으로 봐야 정확하다. 한 발 쏘고 1.5초. 소리가 크다(stealth.noise.sniper).
@@ -320,7 +320,9 @@ export const CONFIG = {
       knownRange: 16, // 사수가 좀비를 "본 적 있다"로 치는 거리(작은 지도에 표시)
     },
     // 소리가 들리는 반경(m)
-    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 26, explosion: 30, scream: 8 },
+    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 26, explosion: 30, scream: 18 }, // 7단계: 소리침 8 → 18m
+    screamChain: 2, // 7단계: 소리침이 번지는 횟수(발견한 좀비가 소리치고, 그 소리에 깬 좀비가 한 번 더 소리친다)
+    fightNoise: true, // 7단계: 쫓아오는 좀비가 있을 때 난 총소리·폭발을 들은 좀비는 살피러 오지 않고 바로 쫓아온다
     takedown: {
       range: 1.2, // 좀비와의 거리(중심끼리)가 이 안이고 등 뒤쪽이면 제거할 수 있다
       time: 0.6, // 제거 동작 시간(초)
@@ -610,6 +612,18 @@ export const CONFIG = {
           { type: 'walker', x: 11, z: -32, face: -90, route: [[11, -32], [11, -38.5]] },
           { type: 'walker', x: 8.6, z: -35.5, face: 90, sweep: true },
           { type: 'runner', x: -11, z: -37, face: 90 },
+          // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+          { type: 'runner', x: -4.6, z: 19.1, face: 93 },
+          { type: 'runner', x: -4, z: 18, face: 92 },
+          { type: 'walker', x: -2.7, z: 18.2, face: 92 },
+          { type: 'walker', x: -2.5, z: 19.6, face: 116 },
+          { type: 'walker', x: -3.7, z: 20.1, face: 128 },
+          // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+          { type: 'runner', x: 6.1, z: -27, face: -58 },
+          { type: 'runner', x: 4.7, z: -27.1, face: -98 },
+          { type: 'walker', x: 4.4, z: -28.4, face: -90 },
+          { type: 'walker', x: 5.6, z: -29.1, face: -92 },
+          { type: 'walker', x: 6.6, z: -28.3, face: -86 },
         ],
       },
       // ── 여기부터는 그림만(막지 않는다). 가로등·표지판·나무는 교차로와 마당에 맞춰 자동으로 놓는다 ──

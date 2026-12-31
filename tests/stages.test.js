@@ -16,18 +16,21 @@ const STEP = CONFIG.sim.step;
 const RAD = Math.PI / 180;
 
 // 기획서 2번 표: [맵 이름, 장소, 시간대, 가로, 세로, 걷는, 뛰는, 덩치, 좀비 시야(m)]
+// 좀비 수는 7단계(design/plan-stage7.md 2-2)에서 약 1.5배로 늘렸다: 12 · 16 · 20 · 24 · 27 · 36 · 32 · 36 · 40 · 40
 const TABLE = [
-  ['alley', '뒷골목', '낮', 30, 50, 8, 0, 0, 9],
-  ['market', '시장 골목', '낮', 34, 60, 9, 2, 0, 9],
-  ['park', '공원', '흐린 낮', 44, 64, 10, 2, 1, 9],
-  ['school', '학교', '늦은 오후', 48, 70, 11, 3, 2, 9],
-  ['garage', '주차장·정비소', '노을', 50, 70, 12, 4, 2, 9],
-  ['street', '주택가 거리', '낮', 54, 90, 17, 5, 4, 9],
-  ['site', '공사장', '안개', 50, 80, 13, 4, 5, 7],
-  ['hospital', '병원 앞', '밤', 50, 80, 15, 6, 3, 7],
-  ['factory', '공장 지대', '밤', 54, 86, 16, 8, 4, 7],
-  ['harbor', '항구 컨테이너 야적장', '새벽', 54, 90, 18, 8, 6, 9],
+  ['alley', '뒷골목', '낮', 30, 50, 11, 1, 0, 9],
+  ['market', '시장 골목', '낮', 34, 60, 12, 4, 0, 9],
+  ['park', '공원', '흐린 낮', 44, 64, 15, 4, 1, 9],
+  ['school', '학교', '늦은 오후', 48, 70, 17, 5, 2, 9],
+  ['garage', '주차장·정비소', '노을', 50, 70, 18, 7, 2, 9],
+  ['street', '주택가 거리', '낮', 54, 90, 23, 9, 4, 9],
+  ['site', '공사장', '안개', 50, 80, 19, 8, 5, 7],
+  ['hospital', '병원 앞', '밤', 50, 80, 24, 9, 3, 7],
+  ['factory', '공장 지대', '밤', 54, 86, 25, 11, 4, 7],
+  ['harbor', '항구 컨테이너 야적장', '새벽', 54, 90, 24, 10, 6, 9],
 ];
+// 7단계 전의 좀비 수(무리를 더하기 전)
+const BEFORE = { alley: 8, market: 11, park: 13, school: 16, garage: 18, street: 26, site: 22, hospital: 24, factory: 28, harbor: 32 };
 const READY = TABLE.filter(([id]) => CONFIG.maps[id] && CONFIG.maps[id].mission);
 
 function run(world, seconds, hold = {}, once = {}) {
@@ -71,6 +74,32 @@ for (const [id, name, time, W, D, walkers, runners, brutes, sight] of READY) {
     assert.ok(M.mission.zombies.length <= CONFIG.limits.zombies);
     assert.equal(cfg.stealth.vision.range, sight, '좀비 시야');
     assert.ok(cfg.canister.positions.length <= 16 && cfg.targets.layout.crates.length <= 40, '물체 수가 지나치지 않다');
+  });
+
+  test(`${label}: 7단계 — 더한 좀비는 3~5마리씩 무리 지어 서 있고, 출발 지점 12m·탈출 지점 10m 안에는 없다`, () => {
+    const Z = M.mission.zombies;
+    const still = Z.filter((z) => !z.route && !z.sweep);
+    // 무리: 서 있는 좀비 가운데 2.6m 안에 다른 서 있는 좀비가 있는 것들을 이어 묶는다.
+    const groups = [];
+    const seen = new Set();
+    for (const z of still) {
+      if (seen.has(z)) continue;
+      const g = [z]; seen.add(z);
+      for (let k = 0; k < g.length; k++) for (const o of still) if (!seen.has(o) && Math.hypot(o.x - g[k].x, o.z - g[k].z) <= 2.6) { g.push(o); seen.add(o); }
+      if (g.length >= 3) groups.push(g);
+    }
+    const inGroups = groups.reduce((n, g) => n + g.length, 0);
+    assert.equal(inGroups, Z.length - BEFORE[id], `무리로 선 좀비 ${inGroups}마리 = 더한 수`);
+    for (const g of groups) {
+      assert.ok(g.length >= 3 && g.length <= 5, `무리 크기 ${g.length}`);
+      assert.ok(g.some((z) => z.type === 'runner'), '무리마다 뛰는 좀비가 있다');
+      for (const z of g) {
+        assert.ok(Math.hypot(z.x - M.start.x, z.z - M.start.z) >= 12, `(${z.x}, ${z.z})가 출발 지점에서 12m 안`);
+        assert.ok(Math.hypot(z.x - M.mission.exit.x, z.z - M.mission.exit.z) >= 10, `(${z.x}, ${z.z})가 탈출 지점에서 10m 안`);
+      }
+      // 서로 겹치지 않는다(서 있는 자리에서 밀려나지 않게).
+      for (const a of g) for (const o of g) if (a !== o) assert.ok(Math.hypot(a.x - o.x, a.z - o.z) >= 1.0, '무리 안 좀비 사이가 1m 이상');
+    }
   });
 
   test(`${label}: 물체가 서로 겹치거나 맵 밖으로 나가지 않는다`, () => {

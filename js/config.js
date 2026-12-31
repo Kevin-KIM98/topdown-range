@@ -253,7 +253,7 @@ export const CONFIG = {
       pistol: {
         name: '소음 권총', icon: 'assets/weapons/pistol.png', magazine: 12, roundsPerMinute: 300, reloadTime: 1.3, range: 14, damage: 20,
         spreadMin: 0.006, spreadMax: 0.05, spreadPerShot: 0.014, spreadRecover: 0.14, spreadRecoverDelay: 0.12,
-        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3,
+        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 2, // 7단계: 3 → 2(걷는 좀비는 한 발에 죽지 않고 깨어난다)
         attachments: [],
       },
       // 저격총(4단계 13번): 조준경(1인칭)으로 봐야 정확하다. 한 발 쏘고 1.5초. 소리가 크다(stealth.noise.sniper).
@@ -320,7 +320,9 @@ export const CONFIG = {
       knownRange: 16, // 사수가 좀비를 "본 적 있다"로 치는 거리(작은 지도에 표시)
     },
     // 소리가 들리는 반경(m)
-    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 26, explosion: 30, scream: 8 },
+    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 26, explosion: 30, scream: 18 }, // 7단계: 소리침 8 → 18m
+    screamChain: 2, // 7단계: 소리침이 번지는 횟수(발견한 좀비가 소리치고, 그 소리에 깬 좀비가 한 번 더 소리친다)
+    fightNoise: true, // 7단계: 쫓아오는 좀비가 있을 때 난 총소리·폭발을 들은 좀비는 살피러 오지 않고 바로 쫓아온다
     takedown: {
       range: 1.2, // 좀비와의 거리(중심끼리)가 이 안이고 등 뒤쪽이면 제거할 수 있다
       time: 0.6, // 제거 동작 시간(초)

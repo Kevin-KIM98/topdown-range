@@ -130,9 +130,8 @@ function pathTo(world, q, tx, tz) {
   q.pathLen = tracePath(f, q.x, q.z, q.path);
 }
 
-// 발견 상태로 만든다. scream = 소리쳐 가까운 좀비도 부른다.
-export function setAlert(world, q, scream) {
-  if (!q.live || q.dying || q.state === 'alert') return;
+// 발견 상태로 만든다(소리침 없이, 한 마리만).
+function wake(world, q) {
   q.state = 'alert';
   q.task = 'chase';
   q.gauge = 1; q.peak = 0; q.lostFor = 0; q.takedown = -1;
@@ -140,14 +139,35 @@ export function setAlert(world, q, scream) {
   q.sees = true; q.search = false; q.lastSeenX = world.player.x; q.lastSeenZ = world.player.z;
   const e = world.events.push('zombieAlert');
   e.index = q.index; e.material = q.type; e.x = q.x; e.z = q.z;
-  if (!scream) return;
-  const r = world.config.stealth.noise.scream;
+}
+
+const screamers = []; // 소리칠 차례를 기다리는 좀비(매번 새로 만들지 않는다)
+const screamHops = [];
+
+// 발견 상태로 만든다. scream = 소리쳐 가까운 좀비도 부른다(true면 설정의 횟수만큼 번진다. 숫자를 주면 그 횟수만큼).
+// 7단계: 소리에 깬 좀비도 소리쳐서 무리가 한꺼번에 몰려온다(번지는 횟수 = stealth.screamChain).
+export function setAlert(world, q, scream) {
+  if (!q.live || q.dying || q.state === 'alert') return;
+  wake(world, q);
+  const S = world.config.stealth;
+  const hops = scream === true ? (S.screamChain || 1) : (scream | 0);
+  if (hops <= 0) return;
+  const r = S.noise.scream;
   const list = world.zombies.list;
-  for (let i = 0; i < list.length; i++) {
-    const o = list[i];
-    if (o === q || !o.live || o.dying || o.state === 'alert') continue;
-    if (Math.hypot(o.x - q.x, o.z - q.z) <= r) setAlert(world, o, false);
+  // 가까운 순서대로 번진다(먼저 깬 좀비가 먼저 소리친다).
+  screamers.length = 0; screamHops.length = 0;
+  screamers.push(q); screamHops.push(hops);
+  for (let k = 0; k < screamers.length; k++) {
+    const from = screamers[k], left = screamHops[k];
+    for (let i = 0; i < list.length; i++) {
+      const o = list[i];
+      if (!o.live || o.dying || o.state === 'alert') continue;
+      if (Math.hypot(o.x - from.x, o.z - from.z) > r) continue;
+      wake(world, o);
+      if (left > 1) { screamers.push(o); screamHops.push(left - 1); }
+    }
   }
+  screamers.length = 0;
 }
 
 // 의심 상태로 만들어 (x,z)를 살피러 보낸다.
@@ -166,15 +186,20 @@ export function setSuspect(world, q, x, z) {
 }
 
 // (x,z)에서 반경 radius까지 들리는 소리가 났다: 들은 좀비(평소·의심)가 그 자리를 살피러 온다.
+// 이미 쫓아오는 좀비가 있으면(싸움 중) 들은 좀비도 바로 쫓아온다(7단계).
 export function emitNoise(world, x, z, radius) {
   if (world.game.mode !== 'mission' || radius <= 0) return 0;
   const list = world.zombies.list;
   let heard = 0;
+  // 7단계: 쫓아오는 좀비가 한 마리라도 있을 때 난 소리인가(소리가 나기 전부터 싸움 중이었나).
+  let fight = false;
+  if (world.config.stealth.fightNoise) for (let i = 0; i < list.length; i++) if (list[i].live && !list[i].dying && list[i].state === 'alert') { fight = true; break; }
   for (let i = 0; i < list.length; i++) {
     const q = list[i];
     if (!q.live || q.dying || q.state === 'alert' || q.takedown >= 0) continue;
     if (Math.hypot(q.x - x, q.z - z) > radius) continue;
-    setSuspect(world, q, x, z);
+    if (fight) setAlert(world, q, false); // 싸움이 났다: 살피러 오지 않고 바로 쫓아온다(소리치지는 않는다)
+    else setSuspect(world, q, x, z);
     heard += 1;
   }
   const e = world.events.push('noise');

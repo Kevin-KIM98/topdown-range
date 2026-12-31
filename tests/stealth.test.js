@@ -295,20 +295,67 @@ test('수류탄 폭발 소리(30m)로 좀비를 다른 곳으로 유인할 수 �
   assert.equal(world.stealth.spotted, 0);
 });
 
-test('발견한 좀비는 소리쳐 8m 안의 좀비를 부르고, 쫓아와 때린다', () => {
+test('7단계: 발견한 좀비는 소리쳐 18m 안의 좀비를 부르고, 그 좀비들이 한 번 더 소리쳐 번진다(2번까지). 쫓아와 때린다', () => {
+  assert.deepEqual([S.noise.scream, S.screamChain, S.fightNoise], [18, 2, true]);
   const world = emptyMission();
-  const q = guard(world, 'walker', 0, 0, -90);
-  const friend = guard(world, 'walker', 6, 2, 90); // 8m 안, 등지고 있다
-  const stranger = guard(world, 'walker', 12, 2, 90); // 8m 밖
-  place(world, 0, -2.5);
+  const q = guard(world, 'walker', 0, -40, -90);
+  const friend = guard(world, 'walker', 6, -38, 90); // 발견한 좀비에게서 6m, 등지고 있다
+  const second = guard(world, 'walker', 0, -24, 90); // 16m: 첫 소리침에 깬다
+  const third = guard(world, 'walker', 0, -10, 90); // 30m: 첫 소리침 밖, 둘째 소리침(16m 좀비에게서 14m) 안
+  const fourth = guard(world, 'walker', 0, 4, 90); // 44m: 셋째로 번져야 닿는다 → 모른다
+  const stranger = guard(world, 'walker', 25, -40, 90); // 누구에게서도 18m 밖
+  place(world, 0, -42.5);
   const log = run(world, 1);
   assert.equal(q.state, 'alert');
   assert.equal(friend.state, 'alert', '소리를 듣고 함께 쫓는다');
+  assert.equal(second.state, 'alert', '18m 안');
+  assert.equal(third.state, 'alert', '소리에 깬 좀비가 한 번 더 소리쳐 번진다');
+  assert.equal(fourth.state, 'idle', '번지는 것은 2번까지');
   assert.equal(stranger.state, 'idle');
-  assert.equal(log.filter((e) => e.type === 'zombieAlert').length, 2);
+  assert.equal(log.filter((e) => e.type === 'zombieAlert').length, 4);
+  assert.equal(world.stealth.alerts, 4);
+  assert.ok(Math.abs(third.lastSeenX - world.player.x) < 0.01, '몰려오는 좀비도 발견 순간의 사수 자리를 안다');
   run(world, 4, {}, log);
   assert.ok(log.some((e) => e.type === 'playerHit'), '쫓아와 때린다');
   assert.equal(world.stealth.spotted, 1, '함께 들켜도 한 번으로 센다');
+});
+
+test('7단계: 쫓기는 중에 쏜 총소리를 들은 좀비는 바로 쫓아온다. 들키지 않았을 때의 총소리는 살피러만 온다', () => {
+  // 들키지 않았을 때: 기관단총 소리(14m)를 들은 좀비는 의심(살피러 옴).
+  let world = emptyMission();
+  run(world, STEP, { weaponSelect: 0 });
+  run(world, world.arsenal.cfg.switchTime + 0.1);
+  assert.equal(world.weapon.id, 'smg');
+  place(world, 0, 0);
+  let near = guard(world, 'walker', 0, 10, 90); // 10m 뒤, 등지고 있다
+  let far = guard(world, 'walker', 0, 20, 90); // 20m: 기관단총 소리 밖
+  run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 }); // 북쪽 허공에 쏜다
+  assert.equal(near.state, 'suspect', '살피러 온다');
+  assert.equal(far.state, 'idle');
+  assert.equal(world.stealth.alerts, 0);
+  // 쫓기는 중: 같은 총소리에 바로 쫓아온다(소리치지는 않는다 → 20m 좀비는 그대로).
+  world = emptyMission();
+  run(world, STEP, { weaponSelect: 0 });
+  run(world, world.arsenal.cfg.switchTime + 0.1);
+  place(world, 0, 0);
+  const chaser = spawnZombie(world, 'brute', -30, 0); // 배치 없이 세우면 바로 쫓는 좀비(멀리 있다)
+  assert.equal(chaser.state, 'alert');
+  near = guard(world, 'walker', 0, 10, 90);
+  far = guard(world, 'walker', 0, 31, 90); // 기관단총 소리 밖, 소리침 밖(가까운 좀비에게서 21m)
+  const log = run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
+  assert.equal(near.state, 'alert', '싸움 중의 총소리 → 바로 쫓아온다');
+  assert.equal(far.state, 'idle', '소리가 닿지 않은 좀비는 모른다');
+  assert.ok(log.some((e) => e.type === 'zombieAlert' && e.index === near.index));
+  // 소음 권총은 싸움 중에도 4m 안만 부른다.
+  world = emptyMission();
+  assert.equal(world.weapon.id, 'pistol');
+  place(world, 0, 0);
+  spawnZombie(world, 'brute', -30, 0);
+  const close = guard(world, 'walker', 0, 3.5, 90);
+  const mid = guard(world, 'walker', 22, 22, 90); // 누구에게서도 18m 밖, 권총 소리 밖
+  run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
+  assert.equal(close.state, 'alert');
+  assert.equal(mid.state, 'idle', '조용한 무기는 멀리 있는 좀비를 부르지 않는다');
 });
 
 // ── 6단계(design/plan-stage6.md 3번): 쫓기다가 숨으면 놓친다 ──
@@ -504,7 +551,7 @@ test('성능: 26마리 임무 한 스텝과 넓은 맵의 길 찾기가 충분�
 test('소음 권총: 네 번째 무기, 잠입 임무는 소음 권총으로 시작한다. 소리는 4m까지만 퍼진다', () => {
   assert.deepEqual(CONFIG.weapons.order.slice(0, 4), ['smg', 'rifle', 'shotgun', 'pistol']);
   const P = CONFIG.weapons.types.pistol;
-  assert.deepEqual([P.magazine, P.roundsPerMinute, P.damage, P.range, P.reloadTime, P.sneakDamage, S.noise.pistol], [12, 300, 20, 14, 1.3, 3, 4]);
+  assert.deepEqual([P.magazine, P.roundsPerMinute, P.damage, P.range, P.reloadTime, P.sneakDamage, S.noise.pistol], [12, 300, 20, 14, 1.3, 2, 4]);
   const world = emptyMission();
   assert.equal(world.weapon.id, 'pistol');
   place(world, 0, 30);
@@ -524,26 +571,38 @@ test('소음 권총: 네 번째 무기, 잠입 임무는 소음 권총으로 시
   assert.equal(createWorld(CONFIG).weapon.id, 'smg');
 });
 
-test('소음 권총: 들키지 않은 걷는·뛰는 좀비는 한 발에 쓰러진다(피해 3배). 덩치와 발견 상태 좀비는 아니다', () => {
-  for (const type of ['walker', 'runner']) {
+test('소음 권총(7단계): 들키지 않은 뛰는 좀비는 한 발에 쓰러진다(피해 2배). 걷는 좀비는 한 발에 죽지 않고 깨어난다. 덩치와 발견 상태 좀비도 아니다', () => {
+  {
     const world = emptyMission();
     place(world, 0, 10);
-    const q = guard(world, type, 0, 4, -90); // 6m 앞, 등지고 있다
+    const q = guard(world, 'runner', 0, 4, -90); // 6m 앞, 등지고 있다
     const other = guard(world, 'walker', 0, -2, -90); // 쏘는 자리에서 12m, 쓰러지는 자리에서 6m(등지고 있다)
     const log = run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
     assert.equal(log.filter((e) => e.type === 'shot').length, 1);
-    assert.equal(q.dying, true, `${type}: 한 발에 쓰러진다`);
+    assert.equal(q.dying, true, '뛰는 좀비(체력 40): 한 발에 쓰러진다');
     assert.equal(log.some((e) => e.type === 'zombieAlert'), false, '소리쳐 부르지 못한다');
     run(world, 3);
     assert.equal(other.state, 'idle', '6m 떨어져 등진 좀비는 모른다');
     assert.equal(world.stealth.spotted, 0);
   }
-  // 덩치: 60만 깎이고 발견된다.
+  {
+    // 걷는 좀비(체력 60): 40만 깎이고 깨어나 소리친다 → 가까운 좀비도 온다.
+    const world = emptyMission();
+    place(world, 0, 10);
+    const q = guard(world, 'walker', 0, 4, -90);
+    const other = guard(world, 'walker', 0, -2, -90);
+    run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
+    assert.equal(q.dying, false);
+    assert.equal(q.hp, 20);
+    assert.equal(q.state, 'alert', '한 발에 안 죽고 깨어난다');
+    assert.equal(other.state, 'alert', '깨어난 좀비가 소리쳐 부른다');
+  }
+  // 덩치: 40만 깎이고 발견된다.
   let world = emptyMission();
   place(world, 0, 10);
   const brute = guard(world, 'brute', 0, 4, -90);
   run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
-  assert.equal(brute.hp, 250 - 60);
+  assert.equal(brute.hp, 250 - 40);
   assert.equal(brute.state, 'alert');
   // 발견 상태 좀비: 20씩(걷는 좀비 3발).
   world = emptyMission();

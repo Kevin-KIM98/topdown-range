@@ -15,6 +15,7 @@ import { createImpacts } from './render/impacts.js';
 import { createDamageNumbers } from './render/damage-numbers.js';
 import { createExplosionsView } from './render/explosions.js';
 import { createZombiesView } from './render/zombies.js';
+import { createRoofView } from './render/roof.js';
 import { createPost } from './render/post.js';
 import { createInput } from './input.js';
 import { createUi } from './ui.js';
@@ -44,6 +45,7 @@ const input = createInput(CONFIG, {
   grenade: $('btn-grenade'),
   weapon: $('btn-weapon'),
   takedown: $('btn-takedown'),
+  climb: $('btn-climb'),
   fire: $('btn-fire'),
   scope: $('scope'),
   scopeBtn: $('btn-scope'),
@@ -84,6 +86,11 @@ const ui = createUi(CONFIG, {
   exitDist: $('exit-dist'),
   minimap: $('minimap'),
   takedown: $('btn-takedown'),
+  climb: $('btn-climb'),
+  climbText: $('climb-text'),
+  climbSub: $('climb-sub'),
+  veil: $('climb-veil'),
+  veilText: $('climb-veil-text'),
   resultStats: $('result-stats'),
   resultStage: $('result-stage'),
   next: $('btn-next'),
@@ -143,6 +150,7 @@ function buildSession(mapId) {
     impacts: createImpacts(config, scene, world.targets.solids),
     explosions: createExplosionsView(config, scene, world),
     zombiesView: createZombiesView(config, scene, world, { model: useHero }),
+    roofView: createRoofView(config, scene, world.roof), // 9단계: 저격 건물의 문·계단실·사다리·난간
   };
   S.zombiesView.setCamera(followCam.camera);
   post.setLook({ ...CONFIG.post, ...(CONFIG.maps[mapId].post || {}) });
@@ -232,9 +240,23 @@ function handleEvent(e, world, aimX, aimZ, breakable) {
         // 15번: 맞은 부위와 피해를 그 자리에 띄운다.
         if (e.zone) damageNumbers.spawn(e.x, e.y, e.z, `${CONFIG.hitZones[e.zone].name} ${Math.round(e.damage)}`, e.hp <= 0 || e.zone === 'head');
         break;
-      case 'zombieDie':
-        impacts.onZombieDie(e);
-        zombiesView.addStain(e.x, e.z, e.material);
+      case 'zombieDie': {
+        // 9단계: 옥상에서 쓰러진 좀비는 효과도 옥상 높이에서 난다.
+        const zy = roofY(world, e.index);
+        impacts.onZombieDie(e, zy);
+        zombiesView.addStain(e.x, e.z, e.material, zy);
+        break;
+      }
+      // 9단계: 옥상
+      case 'zombieStairs':
+        impacts.onEmerge(e, roofY(world, e.index)); // 좀비가 계단에서 나온다: 문 앞에 먼지
+        followCam.addShake(0.15);
+        break;
+      case 'climbEnd':
+        if (e.index === 1 && !roofTipShown) { roofTipShown = true; ui.toast('옥상: 가장자리에 서면 아래에서 보입니다'); }
+        break;
+      case 'grenadeBlocked':
+        ui.toast('옥상에서는 수류탄을 던질 수 없습니다');
         break;
       case 'zombieSpawn':
         // 8단계: 증원으로 나온 좀비는 나온 자리에 먼지가 인다(처음부터 서 있는 좀비는 아니다).
@@ -285,6 +307,9 @@ function handleEvent(e, world, aimX, aimZ, breakable) {
     }
   }
 }
+
+let roofTipShown = false; // 옥상 안내는 한 번만 띄운다
+const roofY = (world, index) => (world.roof && index >= 0 && world.zombies.list[index] && world.zombies.list[index].level === 1 ? world.roof.height : 0);
 
 // ── 시작 화면(메인): 떠 있는 동안 게임은 멈춰 있다 ─────────────────────
 // "연습"은 사격장, "잠입 임무"는 거리에서 한다(맵은 모드가 정한다).
@@ -426,7 +451,7 @@ let last = performance.now();
 let acc = 0;
 
 function frame(now) {
-  const { world, stage, followCam, shooter, targetsView, effects, impacts, explosions, zombiesView } = S;
+  const { world, stage, followCam, shooter, targetsView, effects, impacts, explosions, zombiesView, roofView } = S;
   const player = world.player;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -435,7 +460,7 @@ function frame(now) {
   let steps = 0;
   if (menuOpen) acc = 0; // 시작 화면: 시간이 가지 않는다
   while (acc >= STEP && steps < CONFIG.sim.maxStepsPerFrame) {
-    input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight);
+    input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight + player.y);
     simInput.autoAim = settings.autoAim; // 6단계: 자동 조준(손 조준·저격총·조준경일 때는 규칙 쪽에서 뺀다)
     stepWorld(world, simInput, STEP);
     handleEvents();
@@ -462,9 +487,16 @@ function frame(now) {
   const speed = menuOpen ? 0 : Math.hypot(vx, vz);
   shooter.animate(dt, speed, speed > 0 ? (vx * aimX + vz * aimZ) / speed : 0);
   effects.setMuzzleY(shooter.muzzleY);
-  shooter.update(px, pz, player.aim, effects.recoil, world.weapon, world.arsenal.switchLeft / CONFIG.weapons.switchTime);
+  const py = player.y; // 9단계: 옥상·사다리 위의 높이
+  shooter.update(px, pz, player.aim, effects.recoil, world.weapon, world.arsenal.switchLeft / CONFIG.weapons.switchTime, py);
   targetsView.update(dt);
   aimLine(world, laserEnd);
+  // 9단계: 옥상에서 조준경 없이 겨누면 탄이 허공으로 간다. 조준선·조준점은 옥상 둘레(8m)까지만 그린다.
+  if (player.level === 1 && !player.scoped && !laserEnd.hit && laserEnd.dist > 8) {
+    laserEnd.dist = 8;
+    laserEnd.x = px + Math.cos(player.aim) * (8 + CONFIG.player.muzzleForward);
+    laserEnd.z = pz + Math.sin(player.aim) * (8 + CONFIG.player.muzzleForward);
+  }
   const mf = CONFIG.player.muzzleForward - effects.recoil;
   effects.frame(px + aimX * mf, pz + aimZ * mf, aimX, aimZ, laserEnd.dist, laserEnd.hit, settings, world.weapon.cfg.laser);
   impacts.frame();
@@ -472,12 +504,14 @@ function frame(now) {
   zombiesView.frame(a);
   // 조준경(1인칭 저격 모드): 사수의 눈높이에서 시선 방향을 본다. 사수 모델은 감춘다.
   const scoped = player.scoped;
-  if (scoped) scopeCam.update(px, pz, input.scope.yaw, input.scope.pitch, input.scope.zoom);
+  if (scoped) scopeCam.update(px, pz, input.scope.yaw, input.scope.pitch, input.scope.zoom, py);
   const view = scoped ? scopeCam : followCam;
-  shooter.group.visible = !scoped;
+  shooter.group.visible = !scoped && !(player.inside > 0); // 계단을 오르내리는 동안에는 건물 안이라 보이지 않는다
+  roofView.frame(world.time);
   zombiesView.setCamera(view.camera);
   stage.frame(px, pz, aimX, aimZ, scoped ? 34 : followCam.dist, dt); // 거리: 해 그림자 범위가 사수를 따라가고, 안개를 카메라 거리에 맞춘다
-  followCam.update(dt, px, pz, aimX, aimZ, settings.shake);
+  // 계단을 오르내리는 동안(화면이 어두운 2초)에는 카메라가 먼저 도착 층의 높이로 옮겨 간다.
+  followCam.update(dt, px, pz, aimX, aimZ, settings.shake, player.inside > 0 && world.roof ? (player.climbTo === 1 ? world.roof.height : 0) : py);
   damageNumbers.frame(dt, view);
 
   // 조준점 위치: PC는 마우스가 가리키는 곳, 폰은 조준선이 닿는 곳
@@ -519,6 +553,7 @@ window.__range = {
   get impacts() { return S.impacts; },
   get explosions() { return S.explosions; },
   get zombiesView() { return S.zombiesView; },
+  get roofView() { return S.roofView; },
   get menuOpen() { return menuOpen; },
   get missionWanted() { return missionWanted; },
   openMenu, startGame, selectMap,

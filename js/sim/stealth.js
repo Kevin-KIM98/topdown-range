@@ -231,7 +231,12 @@ export function stepAwareness(world, dt) {
   for (let i = 0; i < list.length; i++) {
     const q = list[i];
     if (!q.live || q.dying) continue;
-    if (q.inside > 0) { q.sees = false; q.blocked = false; continue; } // 9단계: 계단 안에서는 아무것도 못 본다
+    // 9단계: 계단 안에서는 아무것도 못 본다. 사수를 쫓아 올라오는(내려오는) 중이면 쫓는 것으로 센다("발견됨!"이 이어진다).
+    if (q.inside > 0) {
+      q.sees = false; q.blocked = false;
+      if (q.state === 'alert') { st.alerts += 1; if (!q.search) { st.chasers += 1; seen += 1; } }
+      continue;
+    }
     const dx = player.x - q.x, dz = player.z - q.z;
     const d = Math.hypot(dx, dz);
 

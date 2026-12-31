@@ -48,7 +48,8 @@ export class FollowCamera {
     this.kickZ -= dz * amount;
   }
 
-  update(dt, px, pz, aimX, aimZ, shakeOn) {
+  // py = 사수가 서 있는 높이(9단계: 옥상). 카메라가 그만큼 따라 올라가 사수가 화면의 같은 자리에 온다.
+  update(dt, px, pz, aimX, aimZ, shakeOn, py = 0) {
     const c = this.cfg;
     let tx = px + aimX * c.lead;
     const tz = pz + aimZ * c.lead;
@@ -56,12 +57,13 @@ export class FollowCamera {
     const limit = Math.max(0, this.arenaHalf - this.viewHalf);
     tx = Math.max(-limit, Math.min(limit, tx));
     if (!this.started) {
-      this.target.set(tx, 0, tz);
+      this.target.set(tx, py, tz);
       this.started = true;
     } else {
       const k = 1 - Math.exp(-c.followRate * dt);
       this.target.x += (tx - this.target.x) * k;
       this.target.z += (tz - this.target.z) * k;
+      this.target.y += (py - this.target.y) * (1 - Math.exp(-6 * dt));
     }
 
     this.trauma = Math.max(0, this.trauma - c.shakeDecay * dt);
@@ -79,7 +81,7 @@ export class FollowCamera {
     const cam = this.camera;
     cam.position.set(
       this.target.x + ox + this.offsetDir.x * this.dist,
-      this.offsetDir.y * this.dist,
+      this.target.y + this.offsetDir.y * this.dist,
       this.target.z + oz + this.offsetDir.z * this.dist,
     );
     cam.updateMatrixWorld();
@@ -138,14 +140,14 @@ export class ScopeCamera {
     this.camera.updateProjectionMatrix();
   }
 
-  update(px, pz, yaw, pitch, zoom) {
+  update(px, pz, yaw, pitch, zoom, py = 0) {
     const cam = this.camera;
     if (zoom !== this.zoom) {
       this.zoom = zoom;
       cam.fov = (Math.atan(Math.tan((this.cfg.fov * Math.PI) / 360) / zoom) * 360) / Math.PI;
       cam.updateProjectionMatrix();
     }
-    const y = this.cfg.eyeHeight;
+    const y = this.cfg.eyeHeight + py; // 9단계: 옥상에서는 눈높이가 그만큼 높다
     cam.position.set(px, y, pz);
     const p = pitch + this.kick;
     const c = Math.cos(p);

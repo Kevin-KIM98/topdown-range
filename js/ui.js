@@ -48,6 +48,9 @@ export function createUi(config, dom, settings) {
   let shownReinforce = false;
   let shownExpose = -1;
   let shownTakedown = null;
+  let shownClimb = null; // 9단계: 오르내리기 단추에 지금 적힌 것
+  let shownVeil = null;
+  const CLIMB = { up: ['올라가기', '옥상'], down: ['내려가기', '계단'], ladderUp: ['사다리', '오르기'], ladderDown: ['사다리', '내려가기'] };
   let shownArrow = '';
   for (const img of [dom.weaponImg, dom.weaponBtnImg]) if (img) img.addEventListener('error', () => img.classList.add('broken'));
   let shownScope = ''; // 조준경 단추·화면 상태(바뀌었는지 비교용)
@@ -83,6 +86,14 @@ export function createUi(config, dom, settings) {
         : b.style === 'stall' || b.style === 'tent' ? '#c9b48e' : b.style === 'pile' || b.style === 'mound' ? '#8a7a5e' : '#a39c90';
       c.fillRect(X(b.x - b.w / 2), Z(b.z - b.d / 2), b.w * mapScale, b.d * mapScale);
     }
+    // 9단계: 저격 건물은 초록 테두리로 표시한다.
+    if (M.roof) {
+      const rb = (M.buildings || []).find((o) => o.x === M.roof.x && o.z === M.roof.z);
+      if (rb) {
+        c.strokeStyle = '#58ff9a'; c.lineWidth = 2.5;
+        c.strokeRect(X(rb.x - rb.w / 2) + 1, Z(rb.z - rb.d / 2) + 1, rb.w * mapScale - 2, rb.d * mapScale - 2);
+      }
+    }
     c.fillStyle = '#23252a';
     for (const car of M.cars || []) {
       const w = car.along === 'x' ? M.car.length : M.car.width, d = car.along === 'x' ? M.car.width : M.car.length;
@@ -100,9 +111,20 @@ export function createUi(config, dom, settings) {
       map.beginPath(); map.arc(X(E.x), Z(E.z), 7, 0, Math.PI * 2); map.fill();
       map.strokeStyle = '#0c2a14'; map.lineWidth = 2; map.stroke();
     }
-    // 좀비: 본 적 있는 것만(평소 흰색, 의심 노랑, 발견 빨강)
+    // 9단계: 저격 건물의 문(네모)과 사다리(줄 세 개)
+    const rf = world.roof;
+    if (rf) {
+      map.fillStyle = '#58ff9a'; map.strokeStyle = '#0c2a14'; map.lineWidth = 1.5;
+      map.fillRect(X(rf.door.x) - 4, Z(rf.door.z) - 4, 8, 8); map.strokeRect(X(rf.door.x) - 4, Z(rf.door.z) - 4, 8, 8);
+      const lx = X(rf.ladderBase.x), lz = Z(rf.ladderBase.z);
+      map.strokeStyle = '#ffd24a'; map.lineWidth = 2;
+      map.beginPath();
+      for (const o of [-3.5, 0, 3.5]) { map.moveTo(lx - 4, lz + o); map.lineTo(lx + 4, lz + o); }
+      map.stroke();
+    }
+    // 좀비: 본 적 있는 것만(평소 흰색, 의심 노랑, 발견 빨강). 계단을 오르내리는 중인 좀비는 그리지 않는다.
     for (const q of world.zombies.list) {
-      if (!q.live || q.dying || !q.known) continue;
+      if (!q.live || q.dying || !q.known || q.inside > 0) continue;
       map.fillStyle = q.state === 'alert' ? '#ff4a3a' : q.state === 'suspect' ? '#ffd23a' : '#e9e9e9';
       map.beginPath(); map.arc(X(q.x), Z(q.z), q.type === 'brute' ? 5 : 3.5, 0, Math.PI * 2); map.fill();
     }
@@ -285,7 +307,11 @@ export function createUi(config, dom, settings) {
         // (작은 지도와 겹치지 않게 글 길이는 예전과 비슷하게 둔다)
         const hiding = level === '' && st.hidden;
         const head = lost ? '놓침' : level === 'spotted' ? '발견됨!' : level === 'suspect' ? '의심받는 중' : hiding ? '숨음' : '잠입 중';
-        const text = `${head} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
+        // 9단계: 옥상에 있으면 "옥상"을 앞에 붙인다(가장자리에 서 있으면 아래에서 보인다는 것도).
+        const P = world.player;
+        const up = world.roof && P.level === 1 && !(P.climb > 0);
+        const where = !up ? '' : Math.min(P.x - world.roof.solid.minX, world.roof.solid.maxX - P.x, P.z - world.roof.solid.minZ, world.roof.solid.maxZ - P.z) <= world.roof.cfg.edge ? '옥상 가장자리 · ' : '옥상 · ';
+        const text = up ? `${where}${head}` : `${head} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
         if (text !== shownStatus) { shownStatus = text; dom.missionStatus.textContent = text; }
         if (level !== shownLevel) {
           shownLevel = level;
@@ -314,6 +340,20 @@ export function createUi(config, dom, settings) {
         dom.zoomBtn.classList.toggle('hidden', !scoped);
         if (scope) dom.zoomText.textContent = `×${scope.zoom}`;
         document.body.classList.toggle('scoped', scoped);
+      }
+      // 9단계: 오르내리기 단추(문·계단실·사다리 앞에서만)와, 계단을 오르내리는 동안의 가림막
+      const act = mission && world.roof && !scoped ? world.roof.action : '';
+      if (act !== shownClimb) {
+        shownClimb = act;
+        if (dom.climb) {
+          dom.climb.classList.toggle('hidden', act === '');
+          if (act) { dom.climbText.textContent = CLIMB[act][0]; dom.climbSub.textContent = CLIMB[act][1]; }
+        }
+      }
+      const veil = mission && world.player.inside > 0 ? (world.player.climbTo === 1 ? '계단을 올라가는 중…' : '계단을 내려가는 중…') : '';
+      if (veil !== shownVeil) {
+        shownVeil = veil;
+        if (dom.veil) { dom.veil.classList.toggle('on', veil !== ''); if (veil) dom.veilText.textContent = veil; }
       }
       // 은밀 제거 단추: 제거할 수 있을 때만
       const canTake = mission && st.target >= 0;
@@ -374,7 +414,7 @@ export function createUi(config, dom, settings) {
       }
 
       // 조준점: 지금 퍼짐만큼 벌어진다(조준한 거리에서 탄이 흩어지는 폭을 화면 픽셀로 환산).
-      const y = config.player.muzzleHeight;
+      const y = config.player.muzzleHeight + (world.player.y || 0); // 9단계: 옥상에서는 그만큼 높다
       followCam.worldToScreen(cross.x, y, cross.z, a);
       const side = Math.tan(w.spread) * Math.max(0.5, cross.dist);
       // 조준 방향에 수직인 쪽으로 side만큼 떨어진 점

@@ -18,6 +18,7 @@
 <canvas id="view"></canvas>
 <div id="dmg-layer"></div>
 <div id="hurt"></div>
+<div id="climb-veil"><span id="climb-veil-text"></span></div>
 <!-- 1인칭 저격 모드(4단계 13번): 조준경 테두리와 십자선. 켜져 있는 동안 화면을 끌면 시선이 돈다 -->
 <div id="scope"><i class="v"></i><i class="h"></i><i class="dot"></i></div>
 
@@ -74,6 +75,7 @@
 <div id="exit-arrow" class="hidden"><i></i><span id="exit-dist"></span></div>
 <canvas id="minimap" class="hidden" width="216" height="360"></canvas>
 <button id="btn-takedown" class="hidden" type="button"><b>제거</b><span>E</span></button>
+<button id="btn-climb" class="hidden" type="button"><b id="climb-text">올라가기</b><i id="climb-sub">옥상</i><span>C</span></button>
 <!-- 저격총을 들었을 때만: 조준경 단추(PC는 V), 조준경을 볼 때만: 줌 단추(PC는 휠·X) -->
 <button id="btn-scope" class="hidden" type="button"><b>조준경</b><span>V</span></button>
 <button id="btn-zoom" class="hidden" type="button"><b id="zoom-text">×2</b><span>줌</span></button>

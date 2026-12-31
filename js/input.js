@@ -30,7 +30,7 @@ export function createInput(config, dom) {
     const k = radPerPixel();
     scope.yaw += dx * k;
     const max = (SC.pitchMax * Math.PI) / 180;
-    scope.pitch = Math.max(-max, Math.min(max, scope.pitch - dy * k));
+    scope.pitch = Math.max(-pitchDown, Math.min(max, scope.pitch - dy * k));
   };
   const nextZoom = (dir) => {
     scope.zoomIndex = (scope.zoomIndex + dir + SC.zooms.length) % SC.zooms.length;
@@ -52,8 +52,11 @@ export function createInput(config, dom) {
   // 3-A: "웨이브 시작"과 "다시 하기" 버튼(누르면 다음 스텝에 한 번 전달)
   let missionLatch = false; // 잠입 임무 시작(시작 화면에서 고르면 켜진다)
   let takedownLatch = false; // 은밀 제거("제거" 단추, E·F)
+  let climbLatch = false; // 9단계: 저격 건물 오르내리기("올라가기·내려가기·사다리" 단추, C)
+  let pitchDown = (config.scope.pitchMax * Math.PI) / 180; // 조준경으로 내려다볼 수 있는 각도(옥상에서는 더 깊다)
   let restartLatch = false;
   dom.takedown.addEventListener('pointerdown', (e) => { e.preventDefault(); takedownLatch = true; });
+  if (dom.climb) dom.climb.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); climbLatch = true; });
   dom.restart.addEventListener('click', () => { restartLatch = true; });
   const gpt = { x: 0, z: 0 };
 
@@ -357,6 +360,7 @@ export function createInput(config, dom) {
     if (e.code.startsWith('Key')) keys[e.code] = true;
     if (e.code === 'KeyR' && !e.repeat) reloadLatch = true;
     if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) takedownLatch = true;
+    if (e.code === 'KeyC' && !e.repeat) climbLatch = true;
     if (e.code === 'KeyV' && !e.repeat) scopeLatch = true;
     if (e.code === 'KeyX' && !e.repeat && scope.on) nextZoom(1);
     if (e.code === 'KeyG' && !e.repeat) pcAimKey = true;
@@ -410,7 +414,7 @@ export function createInput(config, dom) {
     scope, // 조준경의 시선(yaw·pitch)과 줌 — 화면 쪽이 읽는다
     // 쌓여 있는 한 번짜리 입력을 모두 버린다(시작 화면이 떠 있는 동안 누른 것들).
     flush() {
-      reloadLatch = false; fireLatch = false; fireTap = false; fireBtn.id = -1; missionLatch = false; takedownLatch = false; scopeLatch = false; restartLatch = false;
+      reloadLatch = false; fireLatch = false; fireTap = false; fireBtn.id = -1; missionLatch = false; takedownLatch = false; climbLatch = false; scopeLatch = false; restartLatch = false;
       selectLatch = -1; nextLatch = 0; attachLatch = -1; throwPending = null;
       wbtn.id = -1;
       closeWheel(false);
@@ -433,7 +437,10 @@ export function createInput(config, dom) {
         scope.on = !!player.scoped;
         lookId = -1;
         if (scope.on) {
-          scope.yaw = player.aim; scope.pitch = ((SC.startPitch || 0) * Math.PI) / 180;
+          // 9단계: 옥상에서는 아래를 내려다보는 각도에서 시작한다.
+          const onRoof = player.level === 1 && config.roof;
+          pitchDown = ((onRoof ? config.roof.scopeDown : SC.pitchMax) * Math.PI) / 180;
+          scope.yaw = player.aim; scope.pitch = (((onRoof ? config.roof.scopeStart : SC.startPitch) || 0) * Math.PI) / 180;
           if (mode === 'mouse') { try { const pr = dom.scope.requestPointerLock && dom.scope.requestPointerLock(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* 잠금이 안 돼도 A·D로 돌릴 수 있다 */ } }
         } else if (document.pointerLockElement) { try { document.exitPointerLock(); } catch { /* 무시 */ } }
       }
@@ -444,7 +451,7 @@ export function createInput(config, dom) {
         const ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
         scope.yaw += kx * turn;
         const max = (SC.pitchMax * Math.PI) / 180;
-        scope.pitch = Math.max(-max, Math.min(max, scope.pitch + ky * turn));
+        scope.pitch = Math.max(-pitchDown, Math.min(max, scope.pitch + ky * turn));
       }
       out.scopeToggle = scopeLatch;
       scopeLatch = false;
@@ -522,6 +529,8 @@ export function createInput(config, dom) {
       };
       out.startMission = missionLatch;
       out.takedown = takedownLatch;
+      out.climb = climbLatch;
+      climbLatch = false;
       out.restart = restartLatch;
       missionLatch = false;
       takedownLatch = false;

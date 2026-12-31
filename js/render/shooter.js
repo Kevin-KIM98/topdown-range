@@ -185,6 +185,16 @@ export function createShooter(config, opts = {}) {
     }
   }
 
+  // 9단계: 소음기(저격총). 총구 끝에 끼운 검은 원통 — 도형 총·실사 총 모두에 보인다.
+  const suppressor = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.034, 0.034, 0.26, 10).rotateZ(Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.5, metalness: 0.45 }),
+  );
+  suppressor.castShadow = true;
+  suppressor.visible = false;
+  guns.add(suppressor);
+  const SUPPRESSOR_LENGTH = 0.22; // 총구가 이만큼 더 앞으로 나온다(실사 총)
+
   const group = new THREE.Group();
   group.add(body, arms, guns);
 
@@ -241,11 +251,12 @@ export function createShooter(config, opts = {}) {
     parts,
     real, // 실사 총 모델(불러온 것만)
     // 실사 총 모델을 든 무기의 총구가 규칙의 총구보다 얼마나 앞에 있는가(m). 총구 화염·궤적을 그릴 때 쓴다.
-    muzzleAhead(id) { return real[id] ? config.gunModels[id].ahead || 0 : 0; },
+    muzzleAhead(id) { return real[id] ? (config.gunModels[id].ahead || 0) + (WS.types[id].silenced ? SUPPRESSOR_LENGTH : 0) : 0; },
     get ready() { return ready; }, // 모델을 다 불러왔는가(또는 쓰지 않는가)
+    suppressor, // 9단계: 저격총 소음기(점검용)
     get hero() { return hero; },
     get loadError() { return loadError; },
-    get muzzleY() { return muzzleY; },
+    get muzzleY() { return muzzleY + group.position.y; }, // 세계 기준 높이(9단계: 옥상에 서 있으면 그만큼 높다)
     // 주인공 모델의 걷는 동작을 진행한다. speed = 이동 속도(m/s), along = 조준 방향으로 가는 정도(-1 뒤로 ~ 1 앞으로)
     animate(dt, speed, along) {
       if (!hero) return;
@@ -258,12 +269,12 @@ export function createShooter(config, opts = {}) {
       // 총을 두 손 높이에 맞춘다(걸을 때 손이 오르내리는 만큼 총도 따라 움직인다).
       if (hero.right && hero.left) {
         const y = (hero.right.getWorldPosition(hand).y + hero.left.getWorldPosition(hand).y) / 2 + H.gunLift;
-        muzzleY = y;
+        muzzleY = y - group.position.y;
       }
     },
     // kick: 반동으로 총이 뒤로 밀린 거리(m), weapon: 지금 든 무기, swap: 교체 진행(1 → 0, 0이면 교체 중 아님)
-    update(x, z, aim, kick, weapon, swap) {
-      group.position.set(x, 0, z);
+    update(x, z, aim, kick, weapon, swap, y = 0) {
+      group.position.set(x, y, z);
       group.rotation.y = -aim;
       arms.position.x = -kick;
       // 교체하는 동안 총을 내렸다가 올린다.
@@ -281,6 +292,11 @@ export function createShooter(config, opts = {}) {
           parts[id].base.visible = on && !real[id];
           if (real[id]) real[id].visible = on;
           for (let i = 0; i < WS.wheel.length; i++) parts[id][WS.wheel[i]].visible = on && (bits & (1 << i)) !== 0;
+        }
+        suppressor.visible = !!WS.types[weapon.id].silenced;
+        if (suppressor.visible) {
+          const G = real[weapon.id] ? config.gunModels[weapon.id] : null;
+          suppressor.position.set(tip + (G ? (G.ahead || 0) + 0.11 : 0.17), gy + (G ? G.lift || 0 : 0.01), 0);
         }
       }
     },

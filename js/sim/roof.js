@@ -246,6 +246,8 @@ export function stepRoofZombie(world, q, dt) {
       const at = q.level === 1 ? roof.stair : roof.door;
       q.x = at.x; q.z = at.z; q.prevX = q.x; q.prevZ = q.z;
       q.kx = 0; q.kz = 0;
+      // 문에서 걸어 나온다(화면용: 벽 쪽에서 작게 시작한다). 옥상에서는 계단실에서 옥상 안쪽으로, 땅에서는 문 바깥으로.
+      q.emerge = roof.cfg.emergeTime; q.emergeX = roof.door.nx * (q.level === 1 ? -1 : 1); q.emergeZ = roof.door.nz * (q.level === 1 ? -1 : 1);
       if (q.level === 0 && q.state !== 'alert') {
         // 쫓기를 그만두고 내려왔다 → 제자리(순찰 지점)로 돌아간다.
         q.task = 'return'; q.taskTime = 0;

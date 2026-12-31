@@ -347,10 +347,10 @@ test('9단계: 옥상에서 시야를 끊으면(안쪽으로 물러나면) 좀�
   run(world, 3);
   assert.equal(q.state, 'alert');
   assert.equal(q.lastSeenLevel, 1, '옥상에서 봤다');
-  // 사수는 사다리로 내려가 건물 북쪽 멀리로 빠진다(좀비는 못 봤다).
+  // 사수는 멀리(출발 자리, 20m 밖)로 빠진다(좀비는 못 봤다).
   const p = world.player;
   p.level = 0; p.y = 0;
-  place(world, r.ladderBase.x, world.config.arena.back + 2);
+  place(world, world.config.player.startX, world.config.player.startZ);
   const log = run(world, 40);
   const stairs = log.filter((e) => e.type === 'zombieStairs');
   assert.equal(stairs.length, 2, '올라갔다가 내려온다');
@@ -416,7 +416,7 @@ test('9단계: 땅에서 쫓기다 문으로 들어가면 보던 좀비는 따�
   world = mission();
   r = world.roof;
   place(world, r.door.x, r.door.z);
-  q = guard(world, 'walker', r.ladderBase.x, r.ladderBase.z - 3, 90);
+  q = guard(world, 'walker', ...freeSpot(world, r.solid.x - r.door.nx * 8, r.solid.z - r.door.nz * 8.5, 0.3), 90); // 건물 반대편
   setAlert(world, q, false); // 사수가 문 앞에 있다는 것만 안다
   run(world, 0.3);
   assert.equal(q.sees, false, '건물에 가려 보지는 못한다');

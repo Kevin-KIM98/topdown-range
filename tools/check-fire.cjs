@@ -41,7 +41,8 @@ function serve() {
   const shot = async (name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `fire-${name}.png`) }); };
 
   const open = async (query) => {
-    await page.goto(url + 'index.html' + query, { timeout: 120000 });
+    // 8단계 증원은 끈 채로 본다(check-stage8.cjs가 따로 확인한다).
+    await page.goto(url + 'index.html' + query + (query ? '&' : '?') + 'reinforce=0', { timeout: 120000 });
     await page.waitForFunction(() => window.__range && window.__range.shooter.ready && window.__range.shooter.real.sniper, null, { timeout: 120000 });
     await page.evaluate(() => { window.__now = 0; });
   };
@@ -165,7 +166,9 @@ function serve() {
   await tap('#btn-fire');
   await step(30);
   const c2 = await onCross();
-  await tap('#btn-zoom');
+  await tap('#btn-zoom'); // ×4 → ×8(9단계에서 더한 단계)
+  await step(6);
+  await tap('#btn-zoom'); // ×8 → ×2
   await step(75);
   ok('조준경: 탄이 닿은 곳이 화면의 십자선 한가운데에 그려진다(줌 2배·4배)', Math.hypot(c1.dx, c1.dy) < 2.5 && Math.hypot(c2.dx, c2.dy) < 2.5 && c1.zoom !== c2.zoom,
     `×${c1.zoom}: 가로 ${c1.dx.toFixed(1)}·세로 ${c1.dy.toFixed(1)}px, ×${c2.zoom}: 가로 ${c2.dx.toFixed(1)}·세로 ${c2.dy.toFixed(1)}px`);
@@ -238,7 +241,7 @@ function serve() {
     const errs = [];
     page2.on('pageerror', (e) => errs.push(e.message));
     await page2.route('**/assets/models/zombie.json', (r) => r.abort());
-    await page2.goto(url + 'index.html?start=mission', { timeout: 120000 });
+    await page2.goto(url + 'index.html?start=mission&reinforce=0', { timeout: 120000 });
     await page2.waitForFunction(() => window.__range && window.__range.zombiesView && window.__range.zombiesView.model.failed, null, { timeout: 120000 }).catch(() => {});
     const f = await page2.evaluate(() => {
       const r = window.__range;
@@ -257,7 +260,7 @@ function serve() {
     const errs = [];
     pg.on('pageerror', (e) => errs.push(e.message));
     if (blockRun) await pg.route('**/assets/models/zombie-run.json', (r) => r.abort());
-    await pg.goto(url + 'index.html?start=mission', { timeout: 120000 });
+    await pg.goto(url + 'index.html?start=mission&reinforce=0', { timeout: 120000 });
     await pg.waitForFunction(() => { const v = window.__range && window.__range.zombiesView; return v && v.model.ready && (v.model.run.ready || v.model.run.failed); }, null, { timeout: 120000 }).catch(() => {});
     const out = await pg.evaluate(() => {
       const r = window.__range, w = r.world, v = r.zombiesView, list = w.zombies.list;

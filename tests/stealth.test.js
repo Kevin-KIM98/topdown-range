@@ -22,6 +22,7 @@ function emptyMission(clear = true) {
   const config = { ...CITY, mission: { exit: M.mission.exit, zombies: [] } };
   const world = createWorld(config, createRng(4));
   if (clear) for (const s of world.targets.solids) if (s.kind !== 'wall') s.active = false;
+  world.reinforce.enabled = false; // 8단계 증원은 tests/reinforce.test.js에서 따로 본다(여기서는 규칙 하나씩)
   startMission(world);
   world.events.clear();
   return world;
@@ -623,7 +624,7 @@ test('소음 권총(7단계): 들키지 않은 뛰는 좀비는 한 발에 쓰�
 test('저격총: 다섯 번째 무기. 조준경은 저격총을 들었을 때만 켜지고, 보는 동안에는 이동하지 못한다', () => {
   assert.equal(CONFIG.weapons.order[4], 'sniper');
   const W = CONFIG.weapons.types.sniper;
-  assert.deepEqual([W.magazine, W.roundsPerMinute, W.damage, W.range, W.reloadTime, W.scopeSpread, S.noise.sniper], [5, 40, 150, 60, 2.6, 0.001, 26]);
+  assert.deepEqual([W.magazine, W.roundsPerMinute, W.damage, W.range, W.reloadTime, W.scopeSpread, S.noise.sniper], [5, 40, 150, 120, 2.6, 0.001, 8]); // 9단계: 사거리 120m, 소음기(8m)
   const world = emptyMission();
   place(world, 0, 30);
   // 소음 권총으로는 켜지지 않는다.
@@ -740,7 +741,7 @@ test('저격총: 조준경 사격은 조준점이 가리키는 곳에 맞는다(
   q.live = false; world.zombies.alive -= 1;
   const runner = guard(world, 'runner', -9.4, 20, -90);
   shot = shoot(world, Math.atan2(1.7 - eye, 20));
-  assert.equal(shot.hit, false);
+  assert.notEqual(shot.material, 'flesh'); // 머리 위로 넘어가 맵 끝의 벽에 맞는다(9단계: 사거리 120m)
   assert.equal(runner.hp, 60);
   // 낮은 엄폐물(상자 0.9m): 수평으로 쏘면 넘기고, 상자를 겨누면 상자가 맞는다(옆면), 상자 위를 내려다보면 윗면에 맞는다.
   const withCrate = () => {
@@ -869,15 +870,15 @@ test('저격 부위별 피해: 머리는 3배(덩치도 한 발), 몸통 1배, �
   assert.equal(log.some((e) => e.type === 'zombieHit'), true);
 });
 
-test('저격총: 소리(26m)에 주변 좀비가 쏜 자리로 온다. 좀비에게 맞으면 조준경에서 나온다', () => {
+test('저격총: 소음기를 달아 소리가 8m까지만 닿는다(9단계). 들은 좀비는 쏜 자리로 온다. 좀비에게 맞으면 조준경에서 나온다', () => {
   const world = emptyMission();
   place(world, 0, 30);
-  const near = guard(world, 'walker', 0, 6, -90); // 24m
-  const far = guard(world, 'walker', 0, 2, -90); // 28m
+  const near = guard(world, 'walker', 0, 23, -90); // 7m
+  const far = guard(world, 'walker', 0, 20, -90); // 10m
   run(world, 0.6, { weaponSelect: 4 });
   run(world, 0.1, { scopeToggle: true });
   const log = run(world, 0.1, { fire: true, aiming: true, aimX: 1, aimZ: 0 });
-  assert.equal(log.find((e) => e.type === 'noise').radius, 26);
+  assert.equal(log.find((e) => e.type === 'noise').radius, 8);
   assert.equal(near.state, 'suspect');
   assert.equal(far.state, 'idle');
   // 맞으면 나온다.

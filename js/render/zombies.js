@@ -72,6 +72,7 @@ function stainTexture() {
 // opts.model = 실사 좀비 모델을 쓸 것인가. 불러오는 동안, 그리고 못 불러왔을 때는 도형 좀비가 그대로 보인다.
 export function createZombiesView(config, scene, world, opts = {}) {
   const Z = config.zombie;
+  const EMERGE = (config.reinforce && config.reinforce.emergeTime) || 0.5; // 8단계: 벽에서 나오는 시간
   const L = config.limits;
   const A = config.arena;
   const color = new THREE.Color();
@@ -355,11 +356,11 @@ export function createZombiesView(config, scene, world, opts = {}) {
     setCamera(camera) { camQ.x = camera.quaternion.x; camQ.y = camera.quaternion.y; camQ.z = camera.quaternion.z; camQ.w = camera.quaternion.w; },
 
     // 쓰러진 자리에 얼룩을 남긴다.
-    addStain(x, z, type) {
+    addStain(x, z, type, y = 0) {
       const i = stainRing.next();
       const size = Z.stainSize * (type === 'brute' ? 1.6 : 1) * (0.85 + Math.random() * 0.4);
       const yaw = Math.random() * Math.PI * 2;
-      composeInto(stainMesh.instanceMatrix.array, i, x, 0.016 + i * 0.0003, z, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2), size, 1, size);
+      composeInto(stainMesh.instanceMatrix.array, i, x, y + 0.016 + i * 0.0003, z, 0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2), size, 1, size);
       const c = 0.8 + Math.random() * 0.4;
       stainMesh.setColorAt(i, color.setRGB(0.2 * c, 0.34 * c, 0.14 * c));
       stainMesh.count = stainRing.used;
@@ -387,7 +388,8 @@ export function createZombiesView(config, scene, world, opts = {}) {
       lastNow = now;
       for (let i = 0; i < list.length; i++) {
         const z = list[i];
-        if (!z.live) continue;
+        if (!z.live || z.inside > 0) continue; // 9단계: 계단을 오르내리는 중에는 보이지 않는다
+        const by = z.level === 1 && world.roof ? world.roof.height : 0; // 옥상에 올라온 좀비
         const x = z.prevX + (z.x - z.prevX) * alpha;
         const zz = z.prevZ + (z.z - z.prevZ) * alpha;
         const tall = Z.types[z.type].tall || 1;
@@ -453,21 +455,33 @@ export function createZombiesView(config, scene, world, opts = {}) {
           if (z.takedown >= 0) lean = 0.5; // 뒤에서 붙잡혔다
           // 4단계: 시야 부채꼴과 머리 위 표시
           if (calmView && z.takedown < 0) {
-            const hy = 1.95 * HEAD[z.type];
+            const hy = 1.95 * HEAD[z.type] + by;
             if (z.state === 'alert') {
               composeInto(alertMesh.instanceMatrix.array, nAlert++, x, hy, zz, camQ.x, camQ.y, camQ.z, camQ.w, 0.75, 0.75, 0.75);
             } else {
               // 들킴 게이지가 찰수록 흰색 → 노랑 → 주황. 은폐물에서 끊어 그린다(6단계).
               const g = Math.min(1, z.gauge);
-              if (z.state === 'suspect') writeFan(cones, x, zz, z.facing, 1.6, 1.25 - g * 0.6, 0.2);
-              else writeFan(cones, x, zz, z.facing, 1 + g * 0.6, 1 - g * 0.1, 1 - g * 0.9);
-              cones += 1;
+              // 시야 부채꼴은 땅의 좀비만 그린다(옥상의 좀비는 머리 위 표시만).
+              if (by === 0) {
+                if (z.state === 'suspect') writeFan(cones, x, zz, z.facing, 1.6, 1.25 - g * 0.6, 0.2);
+                else writeFan(cones, x, zz, z.facing, 1 + g * 0.6, 1 - g * 0.1, 1 - g * 0.9);
+                cones += 1;
+              }
               if (z.state === 'suspect') composeInto(suspectMesh.instanceMatrix.array, nSuspect++, x, hy, zz, camQ.x, camQ.y, camQ.z, camQ.w, 0.75, 0.75, 0.75);
             }
           }
         }
+        // 8단계: 증원으로 나오는 좀비는 벽 쪽에서 작게 시작해 걸어 나오며 제 크기가 된다.
+        let px = x, pz = zz;
+        if (z.emerge > 0 && !z.dying) {
+          const k = 1 - Math.min(1, z.emerge / EMERGE);
+          size *= 0.35 + 0.65 * k;
+          px -= z.emergeX * (1 - k) * 0.6;
+          pz -= z.emergeZ * (1 - k) * 0.6;
+          lean = -0.35 * (1 - k);
+        }
         pose(-(z.facing + (z.spin || 0)), lean, sway);
-        composeInto(mesh.instanceMatrix.array, slot, x, y, zz, q.x, q.y, q.z, q.w, size, size * scaleY, size);
+        composeInto(mesh.instanceMatrix.array, slot, px, y + by, pz, q.x, q.y, q.z, q.w, size, size * scaleY, size);
         // 맞은 직후에는 잠깐 밝게 번쩍인다.
         const flash = now - z.hitAt < 0.07 && !z.dying;
         // 은밀 제거할 수 있는 좀비는 살짝 초록빛으로 밝힌다.
@@ -496,13 +510,14 @@ export function createZombiesView(config, scene, world, opts = {}) {
       const lock = world.autoAim && world.autoAim.index >= 0 ? list[world.autoAim.index] : null;
       lockMesh.visible = !!(lock && lock.live && !lock.dying);
       if (lockMesh.visible) {
+        const ly = lock.level === 1 && world.roof ? world.roof.height : 0;
         const lx = lock.prevX + (lock.x - lock.prevX) * alpha, lz = lock.prevZ + (lock.z - lock.prevZ) * alpha;
         const size = (lock.radius + 0.42) * 2 * (1 + Math.sin(now * 6) * 0.05);
-        lockMesh.position.set(lx, 0.07, lz);
+        lockMesh.position.set(lx, ly + 0.07, lz);
         lockMesh.rotation.y = now * 1.4;
         lockMesh.scale.set(size, 1, size);
         const marked = lock.state !== 'idle' && lock.takedown < 0; // ?·! 표시가 이미 떠 있다
-        lockMark.position.set(lx, 1.95 * HEAD[lock.type] + (marked ? 0.62 : 0.05) + Math.sin(now * 6) * 0.04, lz);
+        lockMark.position.set(lx, ly + 1.95 * HEAD[lock.type] + (marked ? 0.62 : 0.05) + Math.sin(now * 6) * 0.04, lz);
         lockMark.quaternion.set(camQ.x, camQ.y, camQ.z, camQ.w);
         lockMark.scale.set(0.42, 0.42, 0.42);
       }

@@ -107,6 +107,9 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(30, 50),
     start: { x: -12, z: 22 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    // 카메라가 남쪽에서 북쪽을 보므로 북쪽 벽은 가려진다: 문은 남쪽 벽, 사다리는 동·서·남쪽 벽에 둔다.
+    roof: { x: -3, z: -4.5, door: ['s', 1], ladder: ['w', -2.5] },
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     camera: CAMERA,
     ground: { island: 'cobble', curb: false, paint: false },
@@ -183,6 +186,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(34, 60),
     start: { x: 0, z: 27.5 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: 8.5, z: -15, door: ['s', -1.5], ladder: ['w', -4] },
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     camera: CAMERA,
     ground: { island: 'cobble', curb: false, paint: false },
@@ -272,6 +277,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(44, 64),
     start: { x: 0, z: 29.5 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: 17.5, z: -27, door: ['s', 0], ladder: ['e', -0.5] },
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -365,6 +372,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(48, 70),
     start: { x: -3, z: 32.5 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: -6, z: -7, door: ['s', 4], ladder: ['w', -2] },
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -465,6 +474,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(50, 70),
     start: { x: -22, z: 32.5 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: -13, z: -21, door: ['s', -2.5], ladder: ['e', -5] },
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -576,6 +587,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(50, 80),
     start: { x: 20, z: 37 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: 18, z: -22, door: ['s', 0], ladder: ['w', -0.5] },
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -694,6 +707,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(50, 80),
     start: { x: 0, z: 38.5 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: 0, z: -34, door: ['s', 0], ladder: ['w', 0] },
     road: 4, sidewalk: 2, roadsX: [0], roadsZ: [2],
     pathCell: 0.5,
     camera: CAMERA,
@@ -803,6 +818,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(54, 86),
     start: { x: 0, z: 41 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: 16.5, z: -19, door: ['s', 0], ladder: ['e', -4] },
     road: 4, sidewalk: 2, roadsX: [0], roadsZ: [0],
     pathCell: 0.5,
     camera: CAMERA,
@@ -922,6 +939,8 @@ export const STAGE_MAPS = {
     destructible: true,
     arena: ARENA(54, 90),
     start: { x: 0, z: 42 },
+    // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+    roof: { x: 2, z: -6, door: ['e', 0], ladder: ['s', -3] }, // 컨테이너 위(좁다: 어디에 서도 가장자리)
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,

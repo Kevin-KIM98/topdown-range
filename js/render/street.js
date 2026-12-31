@@ -447,6 +447,7 @@ export function createStreetScene(config, renderer) {
   // 옥상 설비: 높은 건물은 실외기 3대·환기구 2개·옥상 출입구, 가게는 실외기 2대
   for (const b of M.buildings) {
     if (b.style !== 'tall' && b.style !== 'shop') continue;
+    if (M.roof && b.x === M.roof.x && b.z === M.roof.z) continue; // 9단계: 저격 건물의 옥상은 비워 둔다(걸어 다니는 자리)
     const y = b.height;
     const units = b.style === 'shop' ? [[-1.8, -1.5], [1.6, 1.2]] : [[-2.2, -2.4], [-0.9, -2.4], [2.3, 1.8]];
     for (const [ux, uz] of units) {

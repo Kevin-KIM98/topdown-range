@@ -574,7 +574,8 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     check(tgt.dist > 40 && (!hitZ || hitZ.dying) && count(shotRun.events, 'zombieDie') === 1, `조준경으로 쏘면 ${tgt.dist.toFixed(0)}m 밖의 좀비가 한 발에 쓰러진다`, `거리 ${tgt.dist.toFixed(1)}m, 사이의 낮은 엄폐물 ${tgt.low}개`);
 
     C(17, '저격총 소리(26m)에 주변 좀비가 쏜 자리로 온다');
-    check(nz && nz.radius === 26 && s.st.suspects >= 1 && s.zs.filter((q) => q.state === 'suspect').every((q) => Math.hypot(q.x + 11, q.z - 42) <= 27), '저격총 소리가 26m까지 퍼져 반경 안의 좀비가 의심 상태가 된다', nz ? `반경 ${nz.radius}m, 의심 ${s.st.suspects}마리` : '소리 없음');
+    // 9단계에서 저격총에 소음기를 달아 소리가 8m로 줄었다(영주 요청). 8m 안의 좀비가 듣고 9m 밖은 모르는 것은 9단계 점검(tools/check-stage9.cjs)이 본다.
+    check(nz && nz.radius === 8 && s.zs.filter((q) => q.state === 'suspect').every((q) => Math.hypot(q.x + 11, q.z - 42) <= 9), '저격총 소리는 소음기를 달아 8m까지만 퍼진다(9단계). 8m 밖의 좀비는 의심하지 않는다', nz ? `반경 ${nz.radius}m, 의심 ${s.st.suspects}마리` : '소리 없음');
 
     C(16, '조준경으로 쏘면 십자선 방향의 좀비가 맞는다(40m 밖에서도). 낮은 엄폐물 위로 지나가고 건물은 막는다. 다시 누르면 원래 화면으로 돌아온다');
     // 건물은 막는다: 오른쪽(동쪽)을 보면 출발 지점 옆 건물(가게, x -5~5)이 가로막는다.

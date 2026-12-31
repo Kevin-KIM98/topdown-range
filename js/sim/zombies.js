@@ -5,6 +5,7 @@
 import { pushOutCircle } from './player.js';
 import { hurtPlayer } from './game.js';
 import { createField, computeField, fieldDirection, clearLine } from './pathfield.js';
+import { addRoofFields, stepRoofZombie, clampRoof, playerLevel } from './roof.js';
 import { addStealthFields, clearStealth, initPost, stepAwareness, stepCalm, setAlert } from './stealth.js';
 
 export function createZombies(config) {
@@ -32,6 +33,10 @@ export function createZombies(config) {
       limp: false, // 다리를 맞아 절뚝거린다
       spin: 0, // 팔을 맞아 몸이 돌아간 각도(금방 돌아온다. 화면용)
       zone: '', // 마지막으로 맞은 부위
+      // 8단계: 증원으로 나온 좀비
+      emerge: 0, // 벽에서 나오는 중인 남은 시간(이 동안은 움직이지도 때리지도 못한다. 맞기는 한다)
+      emergeX: 0, emergeZ: 0, // 나오는 방향(벽 바깥쪽)
+      reinforced: false,
     })),
     alive: 0, // 살아서 움직이는 수(쓰러진 것 제외)
     spawned: 0,
@@ -42,7 +47,7 @@ export function createZombies(config) {
     aux: { small: createField(config, 0.35), large: createField(config, 0.55) },
     fieldAge: Infinity, // 길을 마지막으로 계산한 뒤 지난 시간
   };
-  for (const q of zs.list) addStealthFields(q);
+  for (const q of zs.list) { addStealthFields(q); addRoofFields(q); }
   return zs;
 }
 
@@ -52,6 +57,13 @@ export function resetZombies(zs) {
   zs.spawned = 0;
   zs.killed = 0;
   zs.fieldAge = Infinity;
+}
+
+// 벽·표적 안으로 들어가지 않게 밀어낸다. 옥상 위의 좀비(9단계)는 난간 안쪽에 둔다.
+function collide(world, q) {
+  if (q.level === 1 && world.roof) { clampRoof(world.roof, q, q.radius); return; }
+  const solids = world.targets.solids;
+  for (let k = 0; k < solids.length; k++) if (solids[k].active) pushOutCircle(q, q.radius, solids[k], push);
 }
 
 // (x,z)에 좀비를 내보낸다. 빈 칸이 없으면 null.
@@ -75,6 +87,8 @@ export function spawnZombie(world, type, x, z, post = null) {
   slot.deadFor = 0;
   slot.hitAt = -1;
   slot.armL = false; slot.armR = false; slot.limp = false; slot.spin = 0; slot.zone = '';
+  slot.emerge = 0; slot.emergeX = 0; slot.emergeZ = 0; slot.reinforced = false;
+  slot.level = 0; slot.inside = 0; slot.insideTo = 0;
   clearStealth(slot, world.time);
   if (post) initPost(slot, post);
   zs.alive += 1;
@@ -136,14 +150,16 @@ export function zombieHeight(cfg, q) {
 // 직선 (ox,oz)+(dx,dz)*t 가 처음 닿는 좀비를 찾는다(쓰러진 것은 통과). out = { zombie, t }
 // oy·slope를 주면 높이까지 본다(조준경 사격): 그 거리에서 탄의 높이가 좀비 키 안에 있어야 맞는다.
 // 높이까지 볼 때는 맞은 부위도 적는다: out.zone(head|torso|arm|leg), out.side(팔의 좌우: -1 왼쪽, 1 오른쪽). hz = config.hitZones
-export function rayZombies(zs, ox, oz, dx, dz, maxT, out, oy = 0, slope = null, hz = null) {
+// level(9단계): 0·1을 주면 그 층의 좀비만 본다(-1 = 모두). roofY = 옥상 높이(옥상 위 좀비의 발 높이).
+export function rayZombies(zs, ox, oz, dx, dz, maxT, out, oy = 0, slope = null, hz = null, level = -1, roofY = 0) {
   out.zombie = null;
   out.t = maxT;
   out.zone = ''; out.side = 0;
   if (zs.alive === 0) return false;
   for (let i = 0; i < zs.list.length; i++) {
     const q = zs.list[i];
-    if (!q.live || q.dying) continue;
+    if (!q.live || q.dying || q.inside > 0) continue;
+    if (level >= 0 && q.level !== level) continue;
     // 원과 직선의 교차
     const fx = q.x - ox;
     const fz = q.z - oz;
@@ -156,7 +172,7 @@ export function rayZombies(zs, ox, oz, dx, dz, maxT, out, oy = 0, slope = null, 
     if (t < 0 || t >= out.t) continue;
     let zone = '', side = 0;
     if (slope !== null) {
-      const y = oy + slope * along; // 몸 한가운데를 지날 때의 높이
+      const y = oy + slope * along - (q.level === 1 ? roofY : 0); // 몸 한가운데를 지날 때의 높이(발에서부터)
       const H = zombieHeight(zs.cfg, q);
       if (y < 0 || y > H + 0.03) continue; // 머리 위로 넘어가거나 발밑 바닥에 박힌다
       if (hz) {
@@ -210,8 +226,11 @@ export function stepZombies(world, dt) {
       if (!q.live || q.dying || q.state !== 'alert') continue;
       if (q.radius > zs.fields.small.radius) large = true; else small = true;
     }
-    if (small) computeField(zs.fields.small, solids, A, player.x, player.z);
-    if (large) computeField(zs.fields.large, solids, A, player.x, player.z);
+    // 9단계: 사수가 옥상에 있으면(올라가는 중 포함) 땅의 좀비는 그 건물의 문으로 몰려간다.
+    const up = world.roof && playerLevel(world) === 1;
+    const fx = up ? world.roof.door.x : player.climb > 0 ? player.climbX : player.x, fz = up ? world.roof.door.z : player.climb > 0 ? player.climbZ : player.z;
+    if (small) computeField(zs.fields.small, solids, A, fx, fz);
+    if (large) computeField(zs.fields.large, solids, A, fx, fz);
   }
 
   for (let i = 0; i < list.length; i++) {
@@ -232,13 +251,21 @@ export function stepZombies(world, dt) {
         q.kx *= decay;
         q.kz *= decay;
         if (Math.abs(q.kx) + Math.abs(q.kz) < 0.02) { q.kx = 0; q.kz = 0; }
-        for (let k = 0; k < solids.length; k++) {
-          const s = solids[k];
-          if (s.active) pushOutCircle(q, q.radius, s, push);
-        }
+        collide(world, q);
       }
       continue;
     }
+
+    // 9단계: 계단을 오르내리는 중이거나 층을 옮기러 가는 중이면 그 움직임만 한다.
+    if (world.roof && stepRoofZombie(world, q, dt)) {
+      if (q.inside > 0) continue;
+      q.x += q.kx * dt; q.z += q.kz * dt; q.kx *= decay; q.kz *= decay;
+      collide(world, q);
+      continue;
+    }
+
+    // 8단계: 벽에서 나오는 중에는 서 있기만 한다.
+    if (q.emerge > 0) { q.emerge -= dt; if (q.emerge < 1e-9) q.emerge = 0; continue; }
 
     // 평소·의심 상태: 순찰·살피기만 한다(공격하지 않는다). 밀려남·겹침 처리는 아래에서 똑같이 받는다.
     // 6단계: 쫓다가 사수를 놓친 좀비도 여기로 온다(마지막으로 본 자리로 간다. 때리려던 동작은 마저 한다).
@@ -248,21 +275,21 @@ export function stepZombies(world, dt) {
       q.z += q.kz * dt;
       q.kx *= decay;
       q.kz *= decay;
-      for (let k = 0; k < solids.length; k++) {
-        const s = solids[k];
-        if (s.active) pushOutCircle(q, q.radius, s, push);
-      }
+      collide(world, q);
       continue;
     }
 
     const T = Z.types[q.type];
-    const toX = player.x - q.x;
-    const toZ = player.z - q.z;
+    // 9단계: 사수와 같은 층이면 사수를, 사수가 옥상에 있으면 문 앞을 향한다. 층이 다르거나 사수가 오르내리는 중이면 때리지 못한다.
+    const same = !world.roof || (q.level === player.level && !(player.climb > 0));
+    const goX = same || q.level === 1 ? player.x : world.roof.door.x, goZ = same || q.level === 1 ? player.z : world.roof.door.z;
+    const toX = goX - q.x;
+    const toZ = goZ - q.z;
     const dist = Math.hypot(toX, toZ) || 1e-6;
     const dirX = toX / dist;
     const dirZ = toZ / dist;
     const reach = q.radius + player.radius + Z.attackReach;
-    const inReach = dist <= reach;
+    const inReach = same && dist <= reach;
     q.facing = Math.atan2(dirZ, dirX);
 
     // 공격: 닿을 거리에 오면 뜸을 들였다가 때린다. 그사이 사수가 빠지면 빗나간다.
@@ -271,7 +298,7 @@ export function stepZombies(world, dt) {
       if (q.windup <= 1e-9) {
         q.windup = -1;
         // 팔을 맞은 좀비는 약하게 때린다(15번).
-        if (dist <= reach + Z.attackSlack) hurtPlayer(world, T.damage * config.hitZones.arm.attack[(q.armL ? 1 : 0) + (q.armR ? 1 : 0)], q.x, q.z);
+        if (same && dist <= reach + Z.attackSlack) hurtPlayer(world, T.damage * config.hitZones.arm.attack[(q.armL ? 1 : 0) + (q.armR ? 1 : 0)], q.x, q.z);
       }
     } else if (inReach && q.stagger <= 0 && world.time >= q.nextAttackAt - 1e-9) {
       q.windup = Z.attackWindup;
@@ -286,7 +313,7 @@ export function stepZombies(world, dt) {
       q.stagger -= dt;
     } else if (!inReach) {
       let mx = dirX, mz = dirZ;
-      if (!clearLine(solids, q.x, q.z, player.x, player.z, q.radius + 0.02)) {
+      if (q.level === 0 && !clearLine(solids, q.x, q.z, goX, goZ, q.radius + 0.02)) {
         const field = q.radius > zs.fields.small.radius ? zs.fields.large : zs.fields.small;
         if (fieldDirection(field, q.x, q.z, way)) { mx = way.x; mz = way.z; }
       }
@@ -301,10 +328,7 @@ export function stepZombies(world, dt) {
     q.kz *= decay;
 
     // 벽·표적 안으로 들어가지 않게 밀어낸다.
-    for (let k = 0; k < solids.length; k++) {
-      const s = solids[k];
-      if (s.active) pushOutCircle(q, q.radius, s, push);
-    }
+    collide(world, q);
   }
 
   // 좀비끼리 겹치지 않게 서로 밀어낸다.
@@ -313,7 +337,7 @@ export function stepZombies(world, dt) {
     if (!a.live || a.dying) continue;
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j];
-      if (!b.live || b.dying) continue;
+      if (!b.live || b.dying || b.level !== a.level || b.inside > 0 || a.inside > 0) continue;
       let dx = b.x - a.x;
       let dz = b.z - a.z;
       const min = a.radius + b.radius;
@@ -332,13 +356,13 @@ export function stepZombies(world, dt) {
   const r = A.halfWidth;
   for (let i = 0; i < list.length; i++) {
     const q = list[i];
-    if (!q.live || q.dying) continue;
+    if (!q.live || q.dying || q.inside > 0) continue;
     const dx = q.x - player.x;
     const dz = q.z - player.z;
     const min = q.radius + player.radius;
     const d = Math.hypot(dx, dz);
-    if (d < min && d > 1e-6) { q.x = player.x + (dx / d) * min; q.z = player.z + (dz / d) * min; }
-    for (let k = 0; k < solids.length; k++) if (solids[k].active) pushOutCircle(q, q.radius, solids[k], push);
+    if (q.level === player.level && !(player.inside > 0) && d < min && d > 1e-6) { q.x = player.x + (dx / d) * min; q.z = player.z + (dz / d) * min; }
+    collide(world, q);
     q.x = Math.max(-r + q.radius, Math.min(r - q.radius, q.x));
     q.z = Math.max(A.back + q.radius, Math.min(A.front - q.radius, q.z));
   }

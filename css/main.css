@@ -298,6 +298,19 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 /* 6단계: 은폐물 뒤에 숨어 있을 때(초록), 쫓기다가 시야를 끊었을 때(주황) */
 #mission-bar.hiding #mission-status { color: #a9f0c0; background: rgba(20, 60, 40, 0.8); }
 #mission-bar.spotted.lost #mission-status { color: #fff; background: rgba(170, 100, 20, 0.88); }
+/* 8단계: 숨어 있던 좀비가 나오는 동안 깜빡인다 */
+#reinforce-tag {
+  padding: 2px 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: rgba(200, 30, 24, 0.9);
+  animation: reinforce-blink 0.7s steps(2, start) infinite;
+}
+#reinforce-tag.hidden { display: none; }
+@keyframes reinforce-blink { to { opacity: 0.35; } }
 /* 들킴 게이지: 좀비 시야 안에 있으면 차오른다 */
 #expose { width: 120px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
 #expose i { display: block; width: 0; height: 100%; background: #ffd23a; }
@@ -357,6 +370,44 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   cursor: pointer;
   animation: takedown-pulse 0.8s ease-in-out infinite;
 }
+/* 9단계: 저격 건물 오르내리기 단추(문·계단실·사다리 앞에서만): "제거" 단추의 왼쪽 */
+#btn-climb {
+  position: fixed;
+  right: calc(118px + env(safe-area-inset-right, 0px));
+  bottom: calc(412px + env(safe-area-inset-bottom, 0px));
+  min-width: 104px;
+  height: 54px;
+  padding: 0 14px;
+  border-radius: 27px;
+  border: 3px solid rgba(255, 210, 74, 0.95);
+  background: rgba(64, 48, 8, 0.88);
+  color: #fff6d8;
+  font-family: inherit;
+  touch-action: none;
+  pointer-events: auto;
+  animation: climb-pulse 1.1s ease-in-out infinite;
+}
+#btn-climb.hidden { display: none; }
+#btn-climb b { display: block; font-size: 16px; font-weight: 800; line-height: 1.1; }
+#btn-climb i { display: block; font-style: normal; font-size: 11px; font-weight: 700; color: #ffe08a; }
+#btn-climb span { position: absolute; right: 8px; top: 4px; font-size: 10px; font-weight: 700; color: #ffe08a; }
+body:not(.mouse) #btn-climb span { display: none; }
+body.scoped #btn-climb { display: none !important; }
+@keyframes climb-pulse { 50% { box-shadow: 0 0 0 8px rgba(255, 210, 74, 0.22); } }
+/* 계단을 오르내리는 동안: 화면이 잠깐 어두워진다(건물 안) */
+#climb-veil {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  background: rgba(6, 8, 10, 0.78);
+  transition: opacity 0.25s ease-out;
+}
+#climb-veil.on { opacity: 1; }
+#climb-veil span { color: #e8ecf1; font-size: 17px; font-weight: 800; letter-spacing: 0.02em; }
 #btn-takedown b { font-size: 18px; font-weight: 800; }
 #btn-takedown span { margin-left: 6px; font-size: 11px; font-weight: 700; color: #9fe6b5; }
 body:not(.mouse) #btn-takedown span { display: none; }

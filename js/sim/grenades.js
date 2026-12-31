@@ -91,6 +91,8 @@ export function throwGrenade(world, tx, tz) {
   const { config, grenades: g, player, events } = world;
   const G = config.grenade;
   if (g.count <= 0 || g.cooldown > 1e-9) return false;
+  // 9단계: 옥상에서는(오르내리는 중에도) 던지지 못한다.
+  if (player.level === 1 || player.climb > 0) { events.push('grenadeBlocked'); return false; }
   const slot = g.active.find((s) => !s.live);
   if (!slot) return false;
 

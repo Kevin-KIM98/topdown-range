@@ -1144,7 +1144,7 @@ async function main() {
       await t('touchEnd', []);
       await page.tap('#btn-grenade');
       await page.waitForTimeout(4500);
-      liveInfo.phoneStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode, noticed: r.world.stealth.suspects + r.world.stealth.alerts }; });
+      liveInfo.phoneStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, reinforced: r.world.reinforce ? r.world.reinforce.spawned : 0, mode: r.world.game.mode, noticed: r.world.stealth.suspects + r.world.stealth.alerts }; });
     } else {
       await page.mouse.move(400, 150);
       await page.keyboard.down('KeyW');
@@ -1221,7 +1221,7 @@ async function main() {
       // 이 서버는 화면을 느리게 그려 게임 시간이 천천히 간다: 정해진 시간만 기다리지 않고 터질 때까지 기다린다(최대 1분).
       await page.waitForFunction(() => window.__range.world.stats.explosions >= 1, null, { timeout: 60000 }).catch(() => {});
       await page.waitForTimeout(500);
-      liveInfo.desktopStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, mode: r.world.game.mode, noticed: r.world.stealth.suspects + r.world.stealth.alerts }; });
+      liveInfo.desktopStreet = await page.evaluate(() => { const r = window.__range; return { map: r.mapId, shots: r.world.stats.shots, explosions: r.world.stats.explosions, zombies: r.world.zombies.spawned, reinforced: r.world.reinforce ? r.world.reinforce.spawned : 0, mode: r.world.game.mode, noticed: r.world.stealth.suspects + r.world.stealth.alerts }; });
     }
     liveInfo[kind] = await page.evaluate(() => {
       const r = window.__range;
@@ -1265,8 +1265,9 @@ async function main() {
     check(pm.mode === 'mission' && pm.menu === false && pm.weapon === 'pistol' && dm.mode === 'mission' && dm.menu === false && dm.weapon === 'pistol', '그 실행에서 "메인" → "잠입 임무"로 들어갔다(소음 권총으로 시작)', `폰 ${JSON.stringify(pm)}, PC ${JSON.stringify(dm)}`);
     const pn = liveInfo.phoneStreet || {}, dn = liveInfo.desktopStreet || {};
     // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 가므로, 횟수는 "실제로 일어났는가"만 본다.)
-    check(pn.map === 'street' && pn.shots >= 2 && pn.explosions >= 1 && pn.zombies === 36 && dn.map === 'street' && dn.shots >= 2 && dn.explosions >= 1 && dn.zombies === 36,
-      '그 실행에서 실제로 거리에서 쏘고 수류탄을 터뜨렸다(좀비 36마리 배치)', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
+    // 8단계: 이 실행은 기본 설정이라 총소리에 들키면 증원이 나온다 → 처음 배치는 "나온 수 − 증원 수"로 본다.
+    check(pn.map === 'street' && pn.shots >= 2 && pn.explosions >= 1 && pn.zombies - pn.reinforced === 36 && dn.map === 'street' && dn.shots >= 2 && dn.explosions >= 1 && dn.zombies - dn.reinforced === 36,
+      '그 실행에서 실제로 거리에서 쏘고 수류탄을 터뜨렸다(처음 배치 36마리, 들킨 뒤 나온 증원은 빼고 센다)', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
     check(allLogs.length === 0, '4단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 

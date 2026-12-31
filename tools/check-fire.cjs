@@ -211,9 +211,9 @@ function serve() {
     ok('조준경: 십자선을 좀비 몸통에 두고 쏘면 맞는다(걷는 좀비 한 발)', z.after.target.dying && z.after.texts.some((t) => t.startsWith('몸통')) && /hit/.test(z.after.mark), `글자 ${z.after.texts.join(',')}, 표시 "${z.after.mark}"`);
     await shot('scope-torso');
     z = await zone('walker', 1.9);
-    ok('조준경: 머리 위를 겨누면 좀비는 맞지 않는다', z.after.shots > z.before.shots && z.after.target.hp === 60);
+    ok('조준경: 머리 위를 겨누면 좀비는 맞지 않는다', z.after.shots > z.before.shots && z.after.target.hp === 80);
     z = await zone('walker', -0.6); // 5~7m 앞 바닥
-    ok('조준경: 발 앞 바닥을 겨누면 바닥에 자국이 남고 좀비는 맞지 않는다', z.after.target.hp === 60 && z.after.decals > z.before.decals, `탄흔 +${z.after.decals - z.before.decals}`);
+    ok('조준경: 발 앞 바닥을 겨누면 바닥에 자국이 남고 좀비는 맞지 않는다', z.after.target.hp === 80 && z.after.decals > z.before.decals, `탄흔 +${z.after.decals - z.before.decals}`);
     z = await zone('brute', 2.0);
     ok('조준경: 머리를 맞히면 덩치도 한 발에 쓰러진다', z.after.target.dying && z.after.texts.some((t) => t.startsWith('머리')), z.after.texts.join(','));
     await shot('scope-head');

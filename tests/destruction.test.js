@@ -126,7 +126,7 @@ test('차 폭발: 주변 상자·좀비가 거리에 따라 다치고, 웨이브
   const log = run(world, STEP);
   assert.ok(log.some((e) => e.type === 'explosion' && e.material === 'car'));
   assert.equal(near.hp, 250 - blastDamage(160, 4.5, 3.5));
-  assert.equal(far.hp, 60, '반경 4.5m 밖은 다치지 않는다');
+  assert.equal(far.hp, 80, '반경 4.5m 밖은 다치지 않는다');
   assert.equal(hpBefore - world.player.hp, Math.round(blastDamage(160, 4.5, 2.9) * CONFIG.player.selfBlastRatio), '사수는 절반만 다친다');
   // 연습 상태에서는 사수가 다치지 않는다
   const w2 = createWorld(NEON, createRng(1));

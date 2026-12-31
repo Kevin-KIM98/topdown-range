@@ -23,10 +23,10 @@ test('성능 상한이 기획서와 같다', () => {
   });
 });
 
-test('3-A 수치가 기획서와 같다', () => {
+test('3-A 수치가 기획서와 같다(걷는·뛰는 좀비의 체력·쫓는 속도는 7단계 2-5에서 올렸다)', () => {
   const T = CONFIG.zombie.types;
-  assert.deepEqual([T.walker.hp, T.walker.speed, T.walker.damage, T.walker.attackInterval, T.walker.radius], [60, 1.5, 10, 1.0, 0.35]);
-  assert.deepEqual([T.runner.hp, T.runner.speed, T.runner.damage, T.runner.attackInterval, T.runner.radius], [40, 3.5, 8, 0.8, 0.30]);
+  assert.deepEqual([T.walker.hp, T.walker.speed, T.walker.damage, T.walker.attackInterval, T.walker.radius], [80, 2.2, 10, 1.0, 0.35]);
+  assert.deepEqual([T.runner.hp, T.runner.speed, T.runner.damage, T.runner.attackInterval, T.runner.radius], [60, 4.2, 8, 0.8, 0.30]);
   assert.deepEqual([T.brute.hp, T.brute.speed, T.brute.damage, T.brute.attackInterval, T.brute.radius], [250, 1.0, 25, 1.5, 0.55]);
   assert.deepEqual([CONFIG.zombie.attackReach, CONFIG.zombie.attackWindup, CONFIG.zombie.staggerTime, CONFIG.zombie.corpseTime], [0.25, 0.35, 0.12, 2.0]);
   assert.equal(CONFIG.waves, undefined, '웨이브는 4단계에서 잠입 임무로 바뀌었다');

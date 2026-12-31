@@ -150,7 +150,25 @@ function serve() {
   await tap('#btn-fire');
   s = await step(20);
   ok('7. 들키지 않은 걷는 좀비는 소음 권총 한 발에 죽지 않고 깨어난다(뛰는 좀비는 한 발)', walkerHp === 20 && walkerState === 'alert' && !walkerDying && (z(s, rn).dying || z(s, rn).state === 'gone') && s.alerts === 0,
-    `걷는 좀비: 체력 60 → ${walkerHp}, ${walkerState} / 뛰는 좀비: ${z(s, rn).dying || z(s, rn).state === 'gone' ? '쓰러짐' : '살아 있음'}`);
+    `걷는 좀비: 체력 80 → ${walkerHp}, ${walkerState} / 뛰는 좀비: ${z(s, rn).dying || z(s, rn).state === 'gone' ? '쓰러짐' : '살아 있음'}`);
+
+  // ── 11(2-5). 빠르고 튼튼해진 좀비 ──
+  const types = await page.evaluate(() => { const T = window.__range.config.zombie.types; return ['walker', 'runner', 'brute'].map((k) => [T[k].hp, T[k].speed, T[k].patrol, T[k].damage].join('/')).join(' · '); });
+  // 9m 앞에서 사수를 보고 곧장 쫓아오는 속도를 잰다: 0.5초 뒤부터 1초 동안 간 거리.
+  const speedOf = async (type) => {
+    let v = await step(3, `t.clear(); t.gun('pistol'); r.settings.autoAim = false; t.put(-13, 23, ${N}); const i = t.spawn('${type}', -4, 23, 180); t.alert(i); return i;`);
+    const id = v.made;
+    v = await step(30, `r.world.player.hp = 100;`);
+    const a = z(v, id);
+    v = await step(60, `r.world.player.hp = 100;`);
+    const b = z(v, id);
+    return Math.hypot(b.x - a.x, b.z - a.z);
+  };
+  const vW = await speedOf('walker'), vR = await speedOf('runner'), vB = await speedOf('brute');
+  await step(2, 'r.settings.autoAim = true;');
+  ok('11. 걷는 좀비는 초당 2.2m·체력 80, 뛰는 좀비는 초당 4.2m·체력 60으로 쫓아온다(순찰 속도·공격력·덩치는 그대로)',
+    types === '80/2.2/0.8/10 · 60/4.2/1/8 · 250/1/0.6/25' && Math.abs(vW - 2.2) < 0.15 && Math.abs(vR - 4.2) < 0.25 && Math.abs(vB - 1.0) < 0.1,
+    `수치(체력/쫓는 속도/순찰 속도/공격력) ${types} — 잰 속도: 걷는 ${vW.toFixed(2)}, 뛰는 ${vR.toFixed(2)}, 덩치 ${vB.toFixed(2)}m/s`);
 
   // ── 6. 몰려온 무리도 숨으면 놓친다 ──
   s = await step(3, `t.clear(); t.gun('pistol'); t.put(-5, 24.5, ${N}); const ids = [[3, 24.5], [4.2, 23.6], [5.4, 24.5], [4.2, 22.4]].map((p) => t.spawn('walker', p[0], p[1], 0)); t.alert(ids[0], true); return ids;`);

@@ -226,16 +226,19 @@ test('돌격소총: 한 발 피해 20, 사거리 18m(15m 표적판에 닿는다)
   assert.equal(run(smg, STEP, { fire: true }).some((e) => e.type === 'boardHit'), false);
 });
 
-test('산탄총: 가까운 걷는 좀비(체력 60)는 한 번에 쓰러진다(9 × 8알 = 72)', () => {
-  const world = armed(SHOTGUN);
-  startMission(world);
-  switchWeapon(world, SHOTGUN); world.arsenal.switchLeft = 0; // 임무는 소음 권총으로 시작하므로 산탄총으로 다시 든다
-  const zb = spawnZombie(world, 'walker', 0, -1.6);
-  const log = run(world, STEP, { fire: true });
-  const hits = log.filter((e) => e.type === 'zombieHit');
-  assert.ok(hits.length >= 7, `맞은 알 ${hits.length}`);
-  assert.equal(hits[0].damage, 9);
-  assert.equal(zb.dying, true);
+test('산탄총: 가까운 뛰는 좀비(체력 60)는 한 번에 쓰러진다(9 × 8알 = 72). 걷는 좀비(7단계부터 체력 80)는 한 번에는 안 쓰러진다', () => {
+  for (const type of ['runner', 'walker']) {
+    const world = armed(SHOTGUN);
+    startMission(world);
+    switchWeapon(world, SHOTGUN); world.arsenal.switchLeft = 0; // 임무는 소음 권총으로 시작하므로 산탄총으로 다시 든다
+    const zb = spawnZombie(world, type, 0, -1.6);
+    const log = run(world, STEP, { fire: true });
+    const hits = log.filter((e) => e.type === 'zombieHit');
+    assert.ok(hits.length >= 7, `${type}: 맞은 알 ${hits.length}`);
+    assert.equal(hits[0].damage, 9);
+    if (type === 'runner') assert.equal(zb.dying, true);
+    else { assert.equal(zb.dying, false); assert.equal(zb.hp, 80 - 9 * hits.length); }
+  }
 });
 
 test('부착물: 달고 떼기, 2개를 넘겨 달 수 없다', () => {

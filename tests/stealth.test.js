@@ -379,7 +379,7 @@ test('6단계: 쫓기다가 은폐물 뒤로 시야를 끊으면, 좀비는 마�
   place(world, ...HIDE);
   assert.ok(!sightClear(world.targets.solids, q.x, q.z, ...HIDE), '건물에 가려진다');
   const z0 = q.z;
-  const log = run(world, 2);
+  const log = run(world, 1); // 걷는 좀비는 초당 2.2m로 온다(7단계): 1초면 아직 가는 중
   assert.equal(q.state, 'alert', '아직 찾는 중');
   assert.ok(q.search && !q.sees);
   assert.ok(Math.abs(q.lastSeenX - seenX) < 0.01 && Math.abs(q.lastSeenZ - seenZ) < 0.01, '마지막으로 본 자리를 기억한다');
@@ -391,7 +391,7 @@ test('6단계: 쫓기다가 은폐물 뒤로 시야를 끊으면, 좀비는 마�
   while (q.state === 'alert' && world.time - t0 < 10) run(world, 0.1, {}, log);
   assert.equal(q.state, 'suspect');
   assert.equal(q.task, 'look');
-  assert.ok(world.time - t0 + 2 < S.loseTime, `8초보다 일찍 그만둔다: ${(world.time - t0 + 2).toFixed(1)}초`);
+  assert.ok(world.time - t0 + 1 < S.loseTime, `8초보다 일찍 그만둔다: ${(world.time - t0 + 1).toFixed(1)}초`);
   assert.ok(Math.hypot(q.x - seenX, q.z - seenZ) <= 1.0, '마지막으로 본 자리에 와 있다');
   assert.ok(log.some((e) => e.type === 'zombieCalm'));
   assert.equal(world.stealth.alerts, 0, '"발견됨!"이 풀린다');
@@ -551,7 +551,7 @@ test('성능: 36마리 임무 한 스텝과 넓은 맵의 길 찾기가 충분�
 test('소음 권총: 네 번째 무기, 잠입 임무는 소음 권총으로 시작한다. 소리는 4m까지만 퍼진다', () => {
   assert.deepEqual(CONFIG.weapons.order.slice(0, 4), ['smg', 'rifle', 'shotgun', 'pistol']);
   const P = CONFIG.weapons.types.pistol;
-  assert.deepEqual([P.magazine, P.roundsPerMinute, P.damage, P.range, P.reloadTime, P.sneakDamage, S.noise.pistol], [12, 300, 20, 14, 1.3, 2, 4]);
+  assert.deepEqual([P.magazine, P.roundsPerMinute, P.damage, P.range, P.reloadTime, P.sneakDamage, S.noise.pistol], [12, 300, 20, 14, 1.3, 3, 4]);
   const world = emptyMission();
   assert.equal(world.weapon.id, 'pistol');
   place(world, 0, 30);
@@ -571,7 +571,7 @@ test('소음 권총: 네 번째 무기, 잠입 임무는 소음 권총으로 시
   assert.equal(createWorld(CONFIG).weapon.id, 'smg');
 });
 
-test('소음 권총(7단계): 들키지 않은 뛰는 좀비는 한 발에 쓰러진다(피해 2배). 걷는 좀비는 한 발에 죽지 않고 깨어난다. 덩치와 발견 상태 좀비도 아니다', () => {
+test('소음 권총(7단계): 들키지 않은 뛰는 좀비는 한 발에 쓰러진다(피해 3배 = 60). 걷는 좀비는 한 발에 죽지 않고 깨어난다. 덩치와 발견 상태 좀비도 아니다', () => {
   {
     const world = emptyMission();
     place(world, 0, 10);
@@ -579,14 +579,14 @@ test('소음 권총(7단계): 들키지 않은 뛰는 좀비는 한 발에 쓰�
     const other = guard(world, 'walker', 0, -2, -90); // 쏘는 자리에서 12m, 쓰러지는 자리에서 6m(등지고 있다)
     const log = run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
     assert.equal(log.filter((e) => e.type === 'shot').length, 1);
-    assert.equal(q.dying, true, '뛰는 좀비(체력 40): 한 발에 쓰러진다');
+    assert.equal(q.dying, true, '뛰는 좀비(체력 60): 한 발에 쓰러진다');
     assert.equal(log.some((e) => e.type === 'zombieAlert'), false, '소리쳐 부르지 못한다');
     run(world, 3);
     assert.equal(other.state, 'idle', '6m 떨어져 등진 좀비는 모른다');
     assert.equal(world.stealth.spotted, 0);
   }
   {
-    // 걷는 좀비(체력 60): 40만 깎이고 깨어나 소리친다 → 가까운 좀비도 온다.
+    // 걷는 좀비(체력 80): 60만 깎이고 깨어나 소리친다 → 가까운 좀비도 온다.
     const world = emptyMission();
     place(world, 0, 10);
     const q = guard(world, 'walker', 0, 4, -90);
@@ -597,26 +597,26 @@ test('소음 권총(7단계): 들키지 않은 뛰는 좀비는 한 발에 쓰�
     assert.equal(q.state, 'alert', '한 발에 안 죽고 깨어난다');
     assert.equal(other.state, 'alert', '깨어난 좀비가 소리쳐 부른다');
   }
-  // 덩치: 40만 깎이고 발견된다.
+  // 덩치: 60만 깎이고 발견된다.
   let world = emptyMission();
   place(world, 0, 10);
   const brute = guard(world, 'brute', 0, 4, -90);
   run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
-  assert.equal(brute.hp, 250 - 40);
+  assert.equal(brute.hp, 250 - 60);
   assert.equal(brute.state, 'alert');
-  // 발견 상태 좀비: 20씩(걷는 좀비 3발).
+  // 발견 상태 좀비: 20씩(걷는 좀비 4발).
   world = emptyMission();
   place(world, 0, 10);
   const awake = spawnZombie(world, 'walker', 0, 4); // 배치 없이 세우면 바로 쫓는 좀비
   run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
-  assert.equal(awake.hp, 40);
+  assert.equal(awake.hp, 60);
   // 다른 무기는 기습 배율이 없다(기관단총 10).
   world = emptyMission();
   place(world, 0, 10);
   const q2 = guard(world, 'walker', 0, 4, -90);
   run(world, 0.5, { weaponSelect: 0 });
   run(world, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
-  assert.equal(q2.hp, 50);
+  assert.equal(q2.hp, 70);
   assert.equal(q2.state, 'alert');
 });
 
@@ -689,7 +689,7 @@ test('저격총: 조준경으로 쏘면 40m 밖의 좀비도 한 발에 맞고, 
   run(w3, 0.6, { weaponSelect: 4 });
   w3.weapon.spread = 0; // 퍼짐 없이 정면으로 한 발만 본다(조준경 없이는 원래 잘 안 맞는다)
   const l3 = run(w3, 0.05, { fire: true, aiming: true, aimX: 0, aimZ: -1 });
-  assert.equal(q3.hp, 60, '조준경 없이 쏜 탄은 3m 앞의 상자에 막힌다');
+  assert.equal(q3.hp, 80, '조준경 없이 쏜 탄은 3m 앞의 상자에 막힌다');
   assert.ok(l3.some((e) => e.type === 'crateBreak' || e.type === 'crateHit'), '상자가 대신 맞는다');
 });
 
@@ -720,14 +720,14 @@ test('저격총: 조준경 사격은 조준점이 가리키는 곳에 맞는다(
   ({ world, q } = setup());
   shot = shoot(world, Math.atan2(2.4 - eye, 20));
   assert.equal(shot.hit, false);
-  assert.equal(q.hp, 60);
+  assert.equal(q.hp, 80);
   // 좀비보다 앞의 바닥(10m 앞)을 겨누면 바닥에 맞고 좀비는 멀쩡하다. 명중 수에는 넣지 않는다.
   ({ world, q } = setup());
   shot = shoot(world, Math.atan2(-eye, 10));
   assert.equal(shot.material, 'ground');
   assert.equal(shot.ny, 1);
   assert.ok(Math.abs(shot.z - 30) < 0.05 && shot.y === 0, `바닥에 닿은 곳 z ${shot.z}`);
-  assert.equal(q.hp, 60);
+  assert.equal(q.hp, 80);
   assert.equal(world.stats.hits, 0);
   // 덩치(키 2.28m)는 2.0m를 겨눠도 맞는다. 뛰는 좀비(키 1.29m)는 1.7m를 겨누면 넘어간다.
   ({ world, q } = setup());
@@ -741,7 +741,7 @@ test('저격총: 조준경 사격은 조준점이 가리키는 곳에 맞는다(
   const runner = guard(world, 'runner', -9.4, 20, -90);
   shot = shoot(world, Math.atan2(1.7 - eye, 20));
   assert.equal(shot.hit, false);
-  assert.equal(runner.hp, 40);
+  assert.equal(runner.hp, 60);
   // 낮은 엄폐물(상자 0.9m): 수평으로 쏘면 넘기고, 상자를 겨누면 상자가 맞는다(옆면), 상자 위를 내려다보면 윗면에 맞는다.
   const withCrate = () => {
     const w = emptyMission(false);
@@ -818,27 +818,27 @@ test('저격 부위별 피해: 머리는 3배(덩치도 한 발), 몸통 1배, �
   ({ world, q } = setup('walker', 20, false));
   r = shoot(world, q, 0.3);
   assert.deepEqual(r.hit, { zone: 'leg', damage: 37.5 });
-  assert.equal(q.hp, 22.5);
+  assert.equal(q.hp, 42.5);
   assert.equal(q.limp, true);
   assert.equal(q.state, 'alert', '맞고 살아남으면 쫓아온다');
   assert.ok(q.stagger >= HZ.leg.stagger - 2 * STEP, '고꾸라져 멈춘다');
-  // 다리를 맞은 좀비는 0.4배로 느리다(걷는 좀비 1.5 → 0.6m/s).
+  // 다리를 맞은 좀비는 0.4배로 느리다(걷는 좀비 2.2 → 0.88m/s).
   run(world, 1.0); // 멈칫이 끝나길 기다린다
   const d0 = Math.hypot(q.x - world.player.x, q.z - world.player.z);
   run(world, 2.0);
   const moved = d0 - Math.hypot(q.x - world.player.x, q.z - world.player.z);
-  assert.ok(Math.abs(moved - 1.5 * HZ.leg.slow * 2) < 0.15, `2초 동안 ${moved}m`);
-  // 뛰는 좀비도 다리를 맞으면 살아남아(40 → 2.5) 절뚝거린다.
+  assert.ok(Math.abs(moved - 2.2 * HZ.leg.slow * 2) < 0.15, `2초 동안 ${moved}m`);
+  // 뛰는 좀비도 다리를 맞으면 살아남아(60 → 22.5) 절뚝거린다.
   ({ world, q } = setup('runner', 20));
   r = shoot(world, q, 0.25);
   assert.equal(r.hit.zone, 'leg');
-  assert.equal(q.hp, 2.5);
+  assert.equal(q.hp, 22.5);
   assert.equal(q.limp, true);
   // 팔: 마주 보는 좀비의 앞으로 뻗은 팔(옆 0.24m, 높이 0.95m). 그 팔을 못 쓴다 → 때리는 피해 절반.
   ({ world, q } = setup('walker', 8));
   r = shoot(world, q, 0.95, 0.24);
   assert.deepEqual(r.hit, { zone: 'arm', damage: 37.5 });
-  assert.equal(q.hp, 22.5);
+  assert.equal(q.hp, 42.5);
   assert.equal((q.armL ? 1 : 0) + (q.armR ? 1 : 0), 1);
   assert.ok(Math.abs(q.spin) > 1, '맞은 쪽으로 몸이 돌아간다');
   run(world, 0.1, { scopeToggle: true }); // 조준경에서 나와 기다린다: 걸어와서 때린다
@@ -855,7 +855,7 @@ test('저격 부위별 피해: 머리는 3배(덩치도 한 발), 몸통 1배, �
   assert.equal(shoot(world, q, 0.95, 0).hit.zone, 'torso');
   ({ world, q } = setup('walker', 8));
   assert.equal(shoot(world, q, 1.3, 0.3).hit, null);
-  assert.equal(q.hp, 60);
+  assert.equal(q.hp, 80);
   // 조준경 없이 쏘면 부위를 따지지 않는다(위에서 보는 화면의 규칙 그대로).
   const w2 = emptyMission();
   place(w2, -9.4, 40);

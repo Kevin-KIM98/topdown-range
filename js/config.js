@@ -192,8 +192,8 @@ export const CONFIG = {
     types: {
       // speed: 쫓아올 때, patrol: 순찰할 때, investigate: 살피러 갈 때의 빠르기(m/s)
       // pushScale: 밀리는 정도(덩치는 총알에 밀리지 않는다 → 총알 쪽은 staggers=false로 막고, 폭발에만 조금 밀린다)
-      walker: { hp: 60, speed: 1.5, patrol: 0.8, investigate: 1.2, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
-      runner: { tall: 0.88, hp: 40, speed: 3.5, patrol: 1.0, investigate: 1.6, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
+      walker: { hp: 80, speed: 2.2, patrol: 0.8, investigate: 1.2, damage: 10, attackInterval: 1.0, radius: 0.35, staggers: true, pushScale: 1 },
+      runner: { tall: 0.88, hp: 60, speed: 4.2, patrol: 1.0, investigate: 1.6, damage: 8, attackInterval: 0.8, radius: 0.30, staggers: true, pushScale: 1 },
       brute: { tall: 1.55, hp: 250, speed: 1.0, patrol: 0.6, investigate: 0.8, damage: 25, attackInterval: 1.5, radius: 0.55, staggers: false, pushScale: 0.4 },
     },
     attackReach: 0.25, // 몸이 맞닿고 이 거리 이내면 공격
@@ -253,7 +253,7 @@ export const CONFIG = {
       pistol: {
         name: '소음 권총', icon: 'assets/weapons/pistol.png', magazine: 12, roundsPerMinute: 300, reloadTime: 1.3, range: 14, damage: 20,
         spreadMin: 0.006, spreadMax: 0.05, spreadPerShot: 0.014, spreadRecover: 0.14, spreadRecoverDelay: 0.12,
-        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 2, // 7단계: 3 → 2(걷는 좀비는 한 발에 죽지 않고 깨어난다)
+        shake: 0.45, flash: 0.3, push: 0.6, sneakDamage: 3, // 60: 걷는 좀비(체력 80)는 한 발에 죽지 않고 깨어난다, 뛰는 좀비(60)는 한 발. 7단계 2-5에서 체력을 올리며 2 → 3
         attachments: [],
       },
       // 저격총(4단계 13번): 조준경(1인칭)으로 봐야 정확하다. 한 발 쏘고 1.5초. 소리가 크다(stealth.noise.sniper).

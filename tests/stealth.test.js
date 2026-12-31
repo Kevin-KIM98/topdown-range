@@ -81,14 +81,14 @@ test('거리: 출발 지점에서 탈출 지점까지 걸어갈 길이 있다(�
   assert.ok(Math.hypot(E.x - M.start.x, E.z - M.start.z) > 80, '출발과 탈출은 맵의 반대쪽 끝');
 });
 
-test('임무를 시작하면 좀비 26마리가 정해진 자리에 평소 상태로 서 있다(문에서 나오지 않는다)', () => {
+test('임무를 시작하면 좀비 36마리가 정해진 자리에 평소 상태로 서 있다(문에서 나오지 않는다)', () => {
   const world = createWorld(CITY, createRng(1));
   const log = run(world, STEP, { startMission: true });
   assert.equal(world.game.mode, 'mission');
-  assert.equal(world.zombies.alive, 26);
-  assert.equal(log.filter((e) => e.type === 'zombieSpawn').length, 26);
+  assert.equal(world.zombies.alive, 36);
+  assert.equal(log.filter((e) => e.type === 'zombieSpawn').length, 36);
   const count = (t) => M.mission.zombies.filter((z) => z.type === t).length;
-  assert.deepEqual([count('walker'), count('runner'), count('brute')], [17, 5, 4]);
+  assert.deepEqual([count('walker'), count('runner'), count('brute')], [23, 9, 4]);
   const live = world.zombies.list.filter((q) => q.live);
   assert.ok(live.every((q) => q.state === 'idle'));
   M.mission.zombies.forEach((z, i) => {
@@ -519,7 +519,7 @@ test('탈출 지점에 도착하면 성공(걸린 시간·제거 수·들킨 횟
   assert.equal(world.zombies.alive, 0);
   assert.deepEqual([world.player.x, world.player.z], [M.start.x, M.start.z]);
   run(world, STEP, { startMission: true });
-  assert.equal(world.zombies.alive, 26);
+  assert.equal(world.zombies.alive, 36);
   assert.equal(world.game.time < 0.1, true);
   assert.deepEqual([world.stealth.takedowns, world.stealth.spotted], [0, 0]);
   // 실패: 덩치에게 맞아 쓰러진다.
@@ -531,7 +531,7 @@ test('탈출 지점에 도착하면 성공(걸린 시간·제거 수·들킨 횟
   assert.ok(lost.some((e) => e.type === 'gameLost'));
 });
 
-test('성능: 26마리 임무 한 스텝과 넓은 맵의 길 찾기가 충분히 빠르다', () => {
+test('성능: 36마리 임무 한 스텝과 넓은 맵의 길 찾기가 충분히 빠르다', () => {
   const world = createWorld(CITY, createRng(3));
   run(world, STEP, { startMission: true });
   // 모두 쫓게 만든 최악의 경우(길 찾기 표를 0.2초마다 다시 만든다)

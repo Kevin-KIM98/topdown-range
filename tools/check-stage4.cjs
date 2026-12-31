@@ -116,7 +116,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
       await install(page);
       await g.run(5);
       s = await M();
-      check(!s.menu && s.map === 'street' && s.mode === 'mission' && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.alive === 26 && s.hp === 100,
+      check(!s.menu && s.map === 'street' && s.mode === 'mission' && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.alive === 36 && s.hp === 100,
         `${who}: "잠입 임무" → 스테이지 6을 고르면 거리의 출발 지점(-11, 42)에서 임무가 시작된다`, `맵 ${s.map}, 상태 ${s.mode}, 위치 (${s.px}, ${s.pz}), 좀비 ${s.alive}`);
       if (kind === 'phone') await g.shot('phone-s4-1-start.png');
       // "메인" → "연습": 사격장, 좀비 없음
@@ -173,12 +173,12 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await page.click('#btn-restart');
     await g.run(5);
     s = await M();
-    check(s.mode === 'mission' && s.alive === 26 && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.time < 0.2 && !s.ui.result, '"다시 하기"를 누르면 처음 배치(좀비 26마리, 출발 지점)로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}, 위치 (${s.px}, ${s.pz})`);
+    check(s.mode === 'mission' && s.alive === 36 && near(s.px, -11, 1e-6) && near(s.pz, 42, 1e-6) && s.time < 0.2 && !s.ui.result, '"다시 하기"를 누르면 처음 배치(좀비 26마리, 출발 지점)로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}, 위치 (${s.px}, ${s.pz})`);
 
     C(3, '좀비는 문에서 나오지 않고 미리 배치되어 있으며, 평소에는 순찰하거나 서서 한쪽을 본다');
     const z0 = s.zs;
     const types = (t) => z0.filter((q) => q.type === t).length;
-    check(z0.length === 26 && types('walker') === 17 && types('runner') === 5 && types('brute') === 4 && z0.every((q) => q.state === 'idle'), '시작하자마자 26마리(걷는 17·뛰는 5·덩치 4)가 평소 상태로 배치되어 있다', `${z0.length}마리`);
+    check(z0.length === 36 && types('walker') === 23 && types('runner') === 9 && types('brute') === 4 && z0.every((q) => q.state === 'idle'), '시작하자마자 36마리(걷는 23·뛰는 9·덩치 4)가 평소 상태로 배치되어 있다', `${z0.length}마리`);
     const idle = await runM(600, {});
     s = await M();
     const moved = s.zs.filter((q, i) => Math.hypot(q.x - z0[i].x, q.z - z0[i].z) > 1);
@@ -369,7 +369,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     const bar = s.bars.find((b) => near(b.x, -12.6, 0.01) && near(b.z, 19.2, 0.01));
     check(count(barRun.events, 'barrierBreak') === 1 && bar && !bar.alive, '넓은 거리: 방벽이 내구도가 다하면 부서진다', `방벽 ${bar ? bar.alive : '-'}`);
 
-    // ── 성능: 26마리가 모두 쫓아오는 가운데 연사 + 가스통 연쇄 + 차 폭발 ──
+    // ── 성능: 36마리가 모두 쫓아오는 가운데 연사 + 가스통 연쇄 + 차 폭발 ──
     await page.evaluate(() => { window.__t.put(11, -43, 0); });
     await g.run(3);
     await page.click('#btn-restart');
@@ -398,7 +398,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
       return (performance.now() - t0) / 120;
     });
     perf.stage4Rows = [
-      ['그리기 호출(넓은 거리: 좀비 26마리 추격 + 연사 + 가스통 10개 연쇄 + 차 4대 폭발 + 수류탄)', `${worst.maxCalls}`, '150 이하', worst.maxCalls <= 150],
+      ['그리기 호출(넓은 거리: 좀비 36마리 추격 + 연사 + 가스통 10개 연쇄 + 차 4대 폭발 + 수류탄)', `${worst.maxCalls}`, '150 이하', worst.maxCalls <= 150],
       ['좀비(임무, 동시)', `${worst.maxAlive} (추격 중 최대 ${worst.maxAlerts})`, '40', worst.maxAlive <= 40],
       ['시야 부채꼴(평소 배치)', `${z0.length}개까지`, '40', true],
       ['조명(넓은 거리)', `그림자 ${s.lights.shadow}개, 그림자 없음 ${s.lights.plain}개`, '1개, 6개 이하', s.lights.shadow === 1 && s.lights.plain <= 6],
@@ -474,7 +474,7 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     await page.tap('#btn-restart', { timeout: 90000 });
     await g.run(5);
     s = await M();
-    check(s.mode === 'mission' && s.alive === 26 && s.hp === 100 && s.st.takedowns === 0, '폰: "다시 하기"를 누르면 처음 배치로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}`);
+    check(s.mode === 'mission' && s.alive === 36 && s.hp === 100 && s.st.takedowns === 0, '폰: "다시 하기"를 누르면 처음 배치로 임무가 다시 시작된다', `상태 ${s.mode}, 좀비 ${s.alive}`);
   });
 
   // ════ 폰: 단추 배치, 저격총, 1인칭 저격 모드(기획서 13번) ════

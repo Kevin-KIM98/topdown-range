@@ -161,6 +161,11 @@ export const STAGE_MAPS = {
         { type: 'walker', x: 4, z: -8, face: 90, route: [[4, -8.5], [4, -0.5]] },
         { type: 'walker', x: -12, z: -6, face: -90, route: [[-12, -3], [-12, -9]] },
         { type: 'walker', x: 0, z: -12.6, face: 0, route: [[-7, -12.6], [5.5, -12.6]] },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 1.8, z: 3.1, face: 144 },
+        { type: 'walker', x: 0.4, z: 3.3, face: 114 },
+        { type: 'walker', x: 0.2, z: 1.9, face: 116 },
+        { type: 'walker', x: 1.6, z: 1.7, face: 111 },
       ],
     },
     surfaces: { files: files('cobble', 'concrete', 'dirt', 'brick', 'plaster', 'gravel', 'grass', 'planks', 'container'), tile: TILE },
@@ -244,6 +249,12 @@ export const STAGE_MAPS = {
         // 샛길
         { type: 'walker', x: -8.5, z: -12, face: 0, sweep: true },
         { type: 'runner', x: 8.5, z: -6.5, face: 180 },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -13.8, z: -19.9, face: -126 },
+        { type: 'runner', x: -15, z: -20.5, face: -93 },
+        { type: 'walker', x: -14.8, z: -21.8, face: -128 },
+        { type: 'walker', x: -13.5, z: -22, face: -129 },
+        { type: 'walker', x: -12.9, z: -20.9, face: -92 },
       ],
     },
     surfaces: { files: files('cobble', 'pavers', 'brick', 'plaster', 'gravel', 'grass', 'planks', 'container'), tile: TILE },
@@ -329,6 +340,15 @@ export const STAGE_MAPS = {
         { type: 'walker', x: -14, z: -15, face: 0, route: [[-19, -15], [-5, -15]] },
         { type: 'runner', x: -6, z: -28, face: 0 },
         { type: 'walker', x: -20.3, z: -22, face: 90, sweep: true },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -5.1, z: 10, face: 166 },
+        { type: 'walker', x: -6, z: 8.9, face: 148 },
+        { type: 'walker', x: -4.9, z: 8, face: 167 },
+        { type: 'walker', x: -4, z: 9.1, face: 149 },
+        // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -19.9, z: -12.3, face: 134 },
+        { type: 'walker', x: -18.6, z: -11.4, face: 132 },
+        { type: 'walker', x: -20, z: -10.8, face: 138 },
       ],
     },
     surfaces: { files: files('grass', 'pavers', 'dirt', 'brick', 'plaster', 'gravel', 'planks'), tile: TILE },
@@ -419,6 +439,16 @@ export const STAGE_MAPS = {
         // 서쪽 통로, 뒷길
         { type: 'walker', x: -22, z: -4, face: -90, route: [[-22, -4], [-22, -24]] },
         { type: 'walker', x: 13, z: -33.8, face: 180, route: [[13, -33.8], [-12, -33.8]] },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -15.9, z: 15.7, face: -105 },
+        { type: 'walker', x: -15.7, z: 17.1, face: -152 },
+        { type: 'walker', x: -17.1, z: 17.3, face: -128 },
+        { type: 'walker', x: -17.3, z: 15.9, face: -112 },
+        // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -22.4, z: 6.6, face: 164 },
+        { type: 'walker', x: -21.1, z: 7.1, face: 153 },
+        { type: 'walker', x: -21.6, z: 8.4, face: 126 },
+        { type: 'walker', x: -22.9, z: 7.9, face: 160 },
       ],
     },
     surfaces: { files: files('sidewalk', 'dirt', 'concrete', 'asphalt', 'brick', 'plaster', 'gravel', 'grass', 'planks', 'container'), tile: TILE },
@@ -518,6 +548,17 @@ export const STAGE_MAPS = {
         { type: 'walker', x: 0.8, z: -16, face: -90, route: [[0.8, -16.5], [0.8, -28]] },
         { type: 'walker', x: 16, z: -27, face: 90, route: [[15.8, -28], [15.8, -14]] },
         { type: 'runner', x: 4, z: -32.5, face: 0 },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -3, z: 14.5, face: -115 },
+        { type: 'runner', x: -2.4, z: 15.6, face: -132 },
+        { type: 'walker', x: -3.3, z: 16.6, face: -150 },
+        { type: 'walker', x: -4.5, z: 16.1, face: -151 },
+        { type: 'walker', x: -4.4, z: 14.7, face: -123 },
+        // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 18.8, z: -6.2, face: -30 },
+        { type: 'walker', x: 20.2, z: -6.2, face: -22 },
+        { type: 'walker', x: 20.2, z: -4.8, face: -28 },
+        { type: 'walker', x: 18.8, z: -4.8, face: -28 },
       ],
     },
     surfaces: { files: files('concrete', 'asphalt', 'brick', 'plaster', 'gravel', 'grass', 'planks', 'container'), tile: TILE },
@@ -625,6 +666,18 @@ export const STAGE_MAPS = {
         // 북쪽 뒷길
         { type: 'runner', x: 4, z: -36.5, face: 180 },
         { type: 'walker', x: -10, z: -36.5, face: 0, route: [[-14, -36.5], [10, -36.5]] },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 20.6, z: 23, face: -159 },
+        { type: 'runner', x: 19.3, z: 22.9, face: 176 },
+        { type: 'walker', x: 18.9, z: 21.6, face: 165 },
+        { type: 'walker', x: 20.1, z: 20.9, face: -179 },
+        { type: 'walker', x: 21.1, z: 21.7, face: 180 },
+        // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -19.8, z: -31.9, face: 80 },
+        { type: 'runner', x: -19.4, z: -30.6, face: 49 },
+        { type: 'walker', x: -20.5, z: -29.9, face: 84 },
+        { type: 'walker', x: -21.6, z: -30.7, face: 39 },
+        { type: 'walker', x: -21.2, z: -31.9, face: 58 },
       ],
     },
     surfaces: { files: files('gravel', 'concrete', 'dirt', 'planks', 'container', 'brick', 'plaster', 'grass'), tile: TILE },
@@ -715,6 +768,21 @@ export const STAGE_MAPS = {
         // 병원 옆길
         { type: 'runner', x: -21.5, z: -31, face: 90 },
         { type: 'walker', x: 21.5, z: -35, face: 90, sweep: true },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -5.4, z: 15.4, face: 62 },
+        { type: 'walker', x: -5.9, z: 14.1, face: 94 },
+        { type: 'walker', x: -4.6, z: 13.6, face: 95 },
+        { type: 'walker', x: -4.1, z: 14.9, face: 75 },
+        // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -9.6, z: -5.6, face: 66 },
+        { type: 'walker', x: -10.9, z: -6.1, face: 70 },
+        { type: 'walker', x: -10.4, z: -7.4, face: 76 },
+        { type: 'walker', x: -9.1, z: -6.9, face: 92 },
+        // 7단계 무리 3: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: -14.2, z: -16.1, face: -82 },
+        { type: 'walker', x: -14.4, z: -14.7, face: -108 },
+        { type: 'walker', x: -15.8, z: -14.9, face: -120 },
+        { type: 'walker', x: -15.6, z: -16.3, face: -103 },
       ],
     },
     surfaces: { files: files('asphalt', 'sidewalk', 'concrete', 'brick', 'plaster', 'gravel', 'grass', 'planks'), tile: TILE },
@@ -819,6 +887,21 @@ export const STAGE_MAPS = {
         { type: 'runner', x: 6.8, z: -36, face: 0 },
         { type: 'walker', x: 8, z: -40.5, face: 0, route: [[8, -40.5], [19, -40.5]] },
         { type: 'brute', x: 25.5, z: -29.5, face: 90 },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 3.3, z: 24.7, face: -149 },
+        { type: 'walker', x: 4.8, z: 24.8, face: -145 },
+        { type: 'walker', x: 4.7, z: 26.3, face: 179 },
+        { type: 'walker', x: 3.2, z: 26.2, face: 180 },
+        // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 2.6, z: -17.5, face: -159 },
+        { type: 'walker', x: 3, z: -18.9, face: -171 },
+        { type: 'walker', x: 4.4, z: -18.5, face: -152 },
+        { type: 'walker', x: 4, z: -17.1, face: 161 },
+        // 7단계 무리 3: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 4.5, z: -33.3, face: -167 },
+        { type: 'walker', x: 3.3, z: -32.5, face: 172 },
+        { type: 'walker', x: 2.5, z: -33.7, face: 159 },
+        { type: 'walker', x: 3.7, z: -34.5, face: -165 },
       ],
     },
     surfaces: { files: files('asphalt', 'concrete', 'container', 'planks', 'gravel', 'grass', 'brick', 'plaster'), tile: TILE },
@@ -927,6 +1010,16 @@ export const STAGE_MAPS = {
         { type: 'walker', x: -22, z: -42.6, face: 0, route: [[-22, -42.6], [-6, -42.6]] },
         { type: 'runner', x: 0, z: -35, face: 90 },
         { type: 'walker', x: 8.5, z: -42, face: 0, route: [[8.5, -42], [16, -42]] },
+        // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 5.3, z: 17, face: 8 },
+        { type: 'walker', x: 6, z: 18.3, face: 3 },
+        { type: 'walker', x: 4.7, z: 19, face: 21 },
+        { type: 'walker', x: 4, z: 17.7, face: 28 },
+        // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+        { type: 'runner', x: 19.1, z: -27, face: 37 },
+        { type: 'walker', x: 19.5, z: -28.4, face: 41 },
+        { type: 'walker', x: 20.9, z: -28, face: 13 },
+        { type: 'walker', x: 20.5, z: -26.6, face: 21 },
       ],
     },
     surfaces: { files: files('concrete', 'container', 'planks', 'brick', 'plaster', 'gravel', 'grass'), tile: TILE },

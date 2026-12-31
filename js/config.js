@@ -612,6 +612,18 @@ export const CONFIG = {
           { type: 'walker', x: 11, z: -32, face: -90, route: [[11, -32], [11, -38.5]] },
           { type: 'walker', x: 8.6, z: -35.5, face: 90, sweep: true },
           { type: 'runner', x: -11, z: -37, face: 90 },
+          // 7단계 무리 1: 들키면 한꺼번에 몰려온다
+          { type: 'runner', x: -2.4, z: 18.9, face: -96 },
+          { type: 'runner', x: -3, z: 20.1, face: -90 },
+          { type: 'walker', x: -4.4, z: 19.8, face: -50 },
+          { type: 'walker', x: -4.5, z: 18.4, face: -96 },
+          { type: 'walker', x: -3.3, z: 17.9, face: -55 },
+          // 7단계 무리 2: 들키면 한꺼번에 몰려온다
+          { type: 'runner', x: 4.4, z: -29.6, face: 2 },
+          { type: 'runner', x: 5.3, z: -30.6, face: 32 },
+          { type: 'walker', x: 6.5, z: -30, face: 24 },
+          { type: 'walker', x: 6.3, z: -28.7, face: -6 },
+          { type: 'walker', x: 5, z: -28.5, face: 7 },
         ],
       },
       // ── 여기부터는 그림만(막지 않는다). 가로등·표지판·나무는 교차로와 마당에 맞춰 자동으로 놓는다 ──

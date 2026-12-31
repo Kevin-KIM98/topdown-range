@@ -1263,8 +1263,8 @@ async function main() {
     check(pm.mode === 'mission' && pm.menu === false && pm.weapon === 'pistol' && dm.mode === 'mission' && dm.menu === false && dm.weapon === 'pistol', '그 실행에서 "메인" → "잠입 임무"로 들어갔다(소음 권총으로 시작)', `폰 ${JSON.stringify(pm)}, PC ${JSON.stringify(dm)}`);
     const pn = liveInfo.phoneStreet || {}, dn = liveInfo.desktopStreet || {};
     // (이 서버는 화면을 느리게 그려 게임 시간이 천천히 가므로, 횟수는 "실제로 일어났는가"만 본다.)
-    check(pn.map === 'street' && pn.shots >= 2 && pn.explosions >= 1 && pn.zombies === 26 && dn.map === 'street' && dn.shots >= 2 && dn.explosions >= 1 && dn.zombies === 26,
-      '그 실행에서 실제로 거리에서 쏘고 수류탄을 터뜨렸다(좀비 26마리 배치)', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
+    check(pn.map === 'street' && pn.shots >= 2 && pn.explosions >= 1 && pn.zombies === 36 && dn.map === 'street' && dn.shots >= 2 && dn.explosions >= 1 && dn.zombies === 26,
+      '그 실행에서 실제로 거리에서 쏘고 수류탄을 터뜨렸다(좀비 36마리 배치)', `폰 ${JSON.stringify(pn)}, PC ${JSON.stringify(dn)}`);
     check(allLogs.length === 0, '4단계 기준을 점검하는 동안에도 게임 쪽 오류·경고 0건', allLogs.length ? allLogs.join(' / ') : '0건');
   }
 
@@ -1407,7 +1407,7 @@ async function main() {
   }
   if (perf.heroNote) console.log(`   · ${perf.heroNote}`);
   if (perf.stage3cPathMs !== undefined) console.log(`   · 길 찾기 계산 한 번(거리, 0.2초마다): ${perf.stage3cPathMs.toFixed(2)}ms — 이 서버 기준, 참고용`);
-  if (perf.stage4StepMs !== undefined) console.log(`   · 규칙 한 스텝(26마리가 모두 쫓을 때): ${perf.stage4StepMs.toFixed(3)}ms — 이 서버 기준, 참고용`);
+  if (perf.stage4StepMs !== undefined) console.log(`   · 규칙 한 스텝(36마리가 모두 쫓을 때): ${perf.stage4StepMs.toFixed(3)}ms — 이 서버 기준, 참고용`);
   console.log(`   · 삼각형 수(최악 장면): 1단계 ${perf.triangles}`);
   console.log(`   · 이 서버(그래픽 카드 없이 CPU로 그림)에서의 프레임: 폰 크기 ${liveInfo.phone.fps} FPS, PC 크기 ${liveInfo.desktop.fps} FPS — 실제 폰 성능과 무관, 참고용`);
   console.log(`   · 점검 도구가 화면을 읽을 때 그래픽 드라이버가 낸 안내 ${readbackNotes}건(게임과 무관, 오류 집계에서 제외)`);

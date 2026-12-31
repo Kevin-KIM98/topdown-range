@@ -244,8 +244,12 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
   .toggle.on { background: rgba(40, 70, 50, 0.7); }
   #fps { font-size: 11px; margin-right: 1px; }
 }
+@media (max-width: 400px) {
+  .toggle { padding: 0 6px; font-size: 11px; }
+  #fps { font-size: 10px; }
+}
 @media (max-width: 360px) {
-  .toggle { padding: 0 7px; }
+  .toggle { padding: 0 6px; }
   .toggle::before, .toggle.on::before { content: none; }
   #fps { display: none; }
 }

@@ -44,6 +44,7 @@ export function createUi(config, dom, settings) {
   let shownMode = '';
   let shownStatus = '';
   let shownLevel = '';
+  let shownMood = '';
   let shownExpose = -1;
   let shownTakedown = null;
   let shownArrow = '';
@@ -278,12 +279,23 @@ export function createUi(config, dom, settings) {
       }
       if (mission) {
         const level = st.alerts > 0 ? 'spotted' : st.suspects > 0 ? 'suspect' : '';
-        const text = `${level === 'spotted' ? '발견됨!' : level === 'suspect' ? '의심받는 중' : '잠입 중'} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
+        // 6단계: 쫓기다가 시야를 끊으면 "놓침 · 숨는 중", 가까운 좀비가 모두 은폐물에 막혀 있으면 "숨음"
+        const lost = level === 'spotted' && st.chasers === 0;
+        // (작은 지도와 겹치지 않게 글 길이는 예전과 비슷하게 둔다)
+        const hiding = level === '' && st.hidden;
+        const head = lost ? '놓침' : level === 'spotted' ? '발견됨!' : level === 'suspect' ? '의심받는 중' : hiding ? '숨음' : '잠입 중';
+        const text = `${head} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
         if (text !== shownStatus) { shownStatus = text; dom.missionStatus.textContent = text; }
         if (level !== shownLevel) {
           shownLevel = level;
           dom.missionBar.classList.toggle('suspect', level === 'suspect');
           dom.missionBar.classList.toggle('spotted', level === 'spotted');
+        }
+        const mood = lost ? 'lost' : hiding ? 'hiding' : '';
+        if (mood !== shownMood) {
+          shownMood = mood;
+          dom.missionBar.classList.toggle('lost', mood === 'lost');
+          dom.missionBar.classList.toggle('hiding', mood === 'hiding');
         }
         const pct = Math.round(Math.min(1, st.exposure) * 100);
         if (pct !== shownExpose) { shownExpose = pct; dom.exposeBar.style.width = `${pct}%`; }

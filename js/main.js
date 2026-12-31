@@ -31,7 +31,9 @@ const post = createPost(renderer, CONFIG);
 const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
 
 // 효과 켜기/끄기(기획서 5번, 3-F에서 "필터" 추가)
-const settings = { tracer: true, laser: true, shake: true, post: new URLSearchParams(window.location.search).get('post') !== '0' };
+// 6단계: "자동조준"(기본 켬. ?autoaim=0으로 끈다)
+const params0 = new URLSearchParams(window.location.search);
+const settings = { tracer: true, laser: true, shake: true, post: params0.get('post') !== '0', autoAim: params0.get('autoaim') !== '0' };
 
 const input = createInput(CONFIG, {
   touch: $('touch'),
@@ -424,6 +426,7 @@ function frame(now) {
   if (menuOpen) acc = 0; // 시작 화면: 시간이 가지 않는다
   while (acc >= STEP && steps < CONFIG.sim.maxStepsPerFrame) {
     input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight);
+    simInput.autoAim = settings.autoAim; // 6단계: 자동 조준(손 조준·저격총·조준경일 때는 규칙 쪽에서 뺀다)
     stepWorld(world, simInput, STEP);
     handleEvents();
     effects.step(STEP);

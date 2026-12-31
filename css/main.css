@@ -236,10 +236,13 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 .toggle.on { color: #e8ecf1; border-color: rgba(120, 220, 150, 0.7); }
 .toggle.on::before { content: "● "; color: #78dc96; }
 /* 3-F: 설정 단추가 4개(궤적·레이저·흔들림·필터)라 폰에서는 조금 작게, 아주 좁은 폰에서는 점 표시와 FPS를 뺀다 */
+/* 6단계: 단추가 5개("자동조준" 추가)라 폰에서는 점 표시를 빼고(켜짐은 테두리·글자색으로 보인다) 더 촘촘하게 */
 @media (max-width: 430px) {
-  #settings { gap: 4px; }
-  .toggle { height: 32px; padding: 0 8px; font-size: 12px; }
-  #fps { font-size: 11px; margin-right: 2px; }
+  #settings { gap: 3px; }
+  .toggle { height: 32px; padding: 0 7px; font-size: 12px; }
+  .toggle::before, .toggle.on::before { content: none; }
+  .toggle.on { background: rgba(40, 70, 50, 0.7); }
+  #fps { font-size: 11px; margin-right: 1px; }
 }
 @media (max-width: 360px) {
   .toggle { padding: 0 7px; }
@@ -288,6 +291,9 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 }
 #mission-bar.suspect #mission-status { color: #ffe08a; }
 #mission-bar.spotted #mission-status { color: #fff; background: rgba(190, 40, 30, 0.85); }
+/* 6단계: 은폐물 뒤에 숨어 있을 때(초록), 쫓기다가 시야를 끊었을 때(주황) */
+#mission-bar.hiding #mission-status { color: #a9f0c0; background: rgba(20, 60, 40, 0.8); }
+#mission-bar.spotted.lost #mission-status { color: #fff; background: rgba(170, 100, 20, 0.88); }
 /* 들킴 게이지: 좀비 시야 안에 있으면 차오른다 */
 #expose { width: 120px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
 #expose i { display: block; width: 0; height: 100%; background: #ffd23a; }

@@ -450,6 +450,7 @@ export function createInput(config, dom) {
       scopeLatch = false;
 
       out.aiming = false;
+      out.manualAim = false; // 손으로 조준하는 중인가(6단계: 자동 조준보다 우선)
       out.aimPitch = 0;
       out.fire = false;
       if (mode === 'touch') {
@@ -459,6 +460,7 @@ export function createInput(config, dom) {
           // 단추를 누른 채 끌면 그 방향으로 조준한다. 끌지 않았으면 지금 조준(스틱 또는 보는 방향)대로 쏜다.
           if (Math.hypot(fireBtn.dx, fireBtn.dy) > C.stickRadius * C.aimDeadZone && fireBtn.id !== -1 && !scope.on) {
             out.aiming = true;
+            out.manualAim = true;
             out.aimX = fireBtn.dx;
             out.aimZ = fireBtn.dy;
           } else if (!out.aiming) {
@@ -473,6 +475,7 @@ export function createInput(config, dom) {
           const dx = ground.x - player.x;
           const dz = ground.z - player.z;
           out.aiming = true; // 마우스는 항상 조준이다(이동 방향을 따라 돌지 않는다)
+          out.manualAim = true;
           if (dx * dx + dz * dz > 0.04) {
             out.aimX = dx;
             out.aimZ = dz;

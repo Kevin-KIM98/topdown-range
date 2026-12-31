@@ -14,6 +14,7 @@ import { createZombies, stepZombies, rayZombies, damageZombie } from './zombies.
 import { createGame, stepGame, startMission, resetWorld } from './game.js';
 import { createStealth, emitNoise, tryTakedown } from './stealth.js';
 import { createArsenal, stepArsenal } from './arsenal.js';
+import { createAutoAim, stepAutoAim } from './autoaim.js';
 
 export function createInput() {
   return {
@@ -21,6 +22,8 @@ export function createInput() {
     aiming: false, // 이번 스텝에 조준 입력이 있는가
     aimX: 0, aimZ: -1, // 조준 방향
     aimPitch: 0, // 조준경으로 위아래를 보는 각도(라디안, 위가 +)
+    manualAim: false, // 손으로 조준하는 중(발사 단추를 끌거나 마우스) — 자동 조준보다 우선한다
+    autoAim: false, // 자동 조준을 쓴다(설정의 "자동조준". 6단계)
     fire: false,
     reload: false,
     grenadeAiming: false, // 수류탄 조준 중(미리보기 표시용 — 규칙에는 영향 없음)
@@ -51,6 +54,7 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
     zombies: createZombies(config),
     game: createGame(config),
     stealth: createStealth(), // 4단계: 들킴 게이지·제거 대상·기록
+    autoAim: createAutoAim(), // 6단계: 자동 조준 표적
     events: new EventQueue(192),
     stats: { shots: 0, hits: 0, explosions: 0 },
   };
@@ -165,6 +169,7 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, scoped) {
 // input은 createInput() 모양. dt는 고정 타임스텝.
 const frozenInput = createInput(); // 결과 화면에서는 조작을 받지 않는다
 const scopedInput = createInput(); // 조준경을 보는 동안: 이동만 뺀 입력
+const autoInput = createInput(); // 자동 조준 중: 조준 방향만 표적 쪽으로 바꾼 입력
 
 // 조준경을 켜고 끈다(화면 쪽이 'scope' 사건을 보고 1인칭 화면으로 바꾼다).
 export function setScoped(world, on) {
@@ -197,6 +202,25 @@ export function stepWorld(world, input, dt) {
     Object.assign(scopedInput, inp);
     scopedInput.moveX = 0; scopedInput.moveZ = 0;
     pin = scopedInput;
+  }
+  // 6단계: 자동 조준. 3인칭 화면에서, 손으로 조준하지 않을 때, 저격총이 아닌 무기로만.
+  const AA = config.autoAim;
+  const autoOn = !!AA && inp.autoAim && !inp.manualAim && !player.scoped && !over && !AA.exclude.includes(world.weapon.id);
+  const locked = stepAutoAim(world, autoOn, dt);
+  if (locked) {
+    const want = Math.atan2(locked.z - player.z, locked.x - player.x);
+    let aim = want;
+    if (!inp.fire) { // 쏘지 않을 때는 부드럽게 돌고, 쏠 때는 바로 표적에 맞춘다
+      let diff = want - player.aim;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const max = ((AA.turnRate * Math.PI) / 180) * dt;
+      aim = player.aim + Math.max(-max, Math.min(max, diff));
+    }
+    Object.assign(autoInput, pin);
+    autoInput.aiming = true;
+    autoInput.aimX = Math.cos(aim); autoInput.aimZ = Math.sin(aim);
+    pin = autoInput;
   }
   stepPlayer(player, pin, dt, config.player, config.arena, targets.solids, world.zombies.alive > 0 ? world.zombies.list : null);
   stepTargets(targets, dt, events);

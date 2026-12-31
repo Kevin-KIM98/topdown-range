@@ -1126,6 +1126,9 @@ async function main() {
       await page.tap('#btn-menu', { timeout: 5000 });
       await page.waitForTimeout(600);
       await page.tap('#btn-play-mission');
+      // 5단계: "잠입 임무"는 스테이지 고르기 화면을 연다. "전부 열기"를 켜고 6번(주택가 거리 = 4단계의 거리)을 고른다.
+      if (!(await page.evaluate(() => window.__range.progress.unlockAll))) await page.tap('#btn-unlock');
+      await page.tap('#stage-list [data-stage="5"]');
       await page.waitForFunction(() => window.__range.mapId === 'street' && window.__range.stage.surfaces.ready, null, { timeout: 60000 });
       await page.waitForTimeout(2500);
       liveInfo.phoneMission = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen, weapon: window.__range.world.weapon.id }));
@@ -1196,6 +1199,9 @@ async function main() {
       await page.click('#btn-menu', { timeout: 5000 });
       await page.waitForTimeout(600);
       await page.click('#btn-play-mission');
+      // 5단계: "잠입 임무"는 스테이지 고르기 화면을 연다. "전부 열기"를 켜고 6번(주택가 거리 = 4단계의 거리)을 고른다.
+      if (!(await page.evaluate(() => window.__range.progress.unlockAll))) await page.click('#btn-unlock');
+      await page.click('#stage-list [data-stage="5"]');
       await page.waitForFunction(() => window.__range.mapId === 'street' && window.__range.stage.surfaces.ready, null, { timeout: 60000 });
       await page.waitForTimeout(2500);
       liveInfo.desktopMission = await page.evaluate(() => ({ mode: window.__range.world.game.mode, menu: window.__range.menuOpen, weapon: window.__range.world.weapon.id }));

@@ -4,6 +4,8 @@
 // 좌표 규칙: 바닥은 x-z 평면, 위쪽이 +y. 사수는 z=0 사격선에서 시작하고
 // 표적은 -z 방향(화면 위쪽)으로 5m·10m·15m 선에 놓인다. 길이 단위는 미터, 시간은 초.
 
+import { STAGE_MAPS, STAGE_ORDER, STAGE_PLAN } from './stages.js';
+
 export const CONFIG = {
   sim: {
     step: 1 / 60, // 고정 타임스텝(초)
@@ -331,6 +333,15 @@ export const CONFIG = {
     sweepPeriod: 6, // 한 번 둘러보는 주기(초)
     turnRate: 3.2, // 몸을 돌리는 빠르기(라디안/초)
   },
+  // ── 6단계: 자동 조준(design/plan-stage6.md 2번). 방향만 맞춘다. 발사는 단추 ──
+  autoAim: {
+    keepExtra: 1.0, // 잡은 표적을 놓는 거리 = 무기 사거리 + 이 값(m)
+    loseTime: 0.3, // 표적이 가려진 채 이만큼(초) 지나면 놓는다
+    switchMargin: 2, // 같은 급(쫓는 좀비끼리·평소 좀비끼리)에서는 이만큼(m) 더 가까워야 표적을 바꾼다
+    turnRate: 720, // 몸이 표적 쪽으로 도는 빠르기(도/초). 쏠 때는 바로 맞춘다
+    alertFirst: true, // 쫓아오는 좀비를 먼저 잡는다
+    exclude: ['sniper'], // 자동 조준을 쓰지 않는 무기(저격총은 손으로 세밀하게 맞춘다)
+  },
   // ── 4단계 16번: 좀비 실사 모델(시험). 걷는 동작을 자세 12장으로 구운 자료(tools/zombie-model.cjs) ──
   zombieModel: {
     url: 'assets/models/zombie.json',
@@ -402,7 +413,11 @@ export const CONFIG = {
   // 'range'(사격장)는 위의 arena·targets·canister 그대로다.
   // 다른 맵은 여기 적힌 배치로 그 값들을 바꿔 끼운다(js/sim/maps.js의 configForMap).
   mapId: 'range',
+  // 5단계: 잠입 임무의 스테이지 순서(맵 이름 10개). 맵 자료는 js/stages.js에 있고 아래 maps에 끼워 넣는다. 6번(street)은 4단계의 거리 그대로.
+  stages: STAGE_ORDER,
+  stagePlan: STAGE_PLAN, // 맵 이름 → [장소 이름, 시간대]
   maps: {
+    ...STAGE_MAPS,
     order: ['range', 'street'], // 메뉴에 나오는 맵(crossing은 점검용이라 뺀다)
     // 사격장은 위쪽 멀리에 표적이 있어 흐림을 화면 가장자리에만 살짝 준다.
     range: { name: '사격장', desc: '낮 · 표적 연습', post: { focus: 0.5, sharp: 0.38, fade: 0.16, blur: 5 } },
@@ -481,8 +496,9 @@ export const CONFIG = {
     // 좌표: 가운데가 (0,0), 화면 위쪽(북)이 -z. 세로 길 x = ±11, 가로 길 z = -25.5·0·25.5.
     // 차도 폭 8m, 그 양옆 2m가 보도. 블록 터는 가로 10m(x -27~-17, -5~5, 17~27) × 세로 13.5m.
     street: {
-      name: '거리',
-      desc: '낮 · 잠입',
+      name: '주택가 거리',
+      desc: '낮 · 교차로 6개',
+      place: { time: '낮' },
       destructible: true,
       arena: { halfWidth: 27, back: -45, front: 45, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
       start: { x: -11, z: 42 },

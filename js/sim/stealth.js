@@ -15,11 +15,14 @@ export function createStealth() {
     target: -1, // 지금 은밀 제거할 수 있는 좀비 번호(-1 = 없음)
     spotted: 0, // 들킨 횟수(발견 상태 좀비가 0 → 1 이상이 된 횟수)
     takedowns: 0, // 은밀 제거 수
+    chasers: 0, // 지금 사수를 보면서 쫓는 좀비 수(6단계: 0인데 alerts > 0이면 "놓침")
+    hidden: false, // 가까운 좀비가 있는데 모두 은폐물에 막혀 못 보고 있다(6단계: "숨음" 표시)
   };
 }
 
 export function resetStealth(st) {
   st.exposure = 0; st.suspects = 0; st.alerts = 0; st.target = -1; st.spotted = 0; st.takedowns = 0;
+  st.chasers = 0; st.hidden = false;
 }
 
 // 좀비 칸에 잠입용 값들을 붙인다(칸을 만들 때 한 번).
@@ -32,6 +35,8 @@ export function addStealthFields(q) {
   q.visionAt = 0; // 다음에 시야를 확인할 시각
   q.lastSeenX = 0; q.lastSeenZ = 0;
   q.lostFor = 0; // 쫓는 중 사수를 못 본 시간
+  q.search = false; // 쫓다가 놓쳐서 마지막으로 본 자리로 가는 중(6단계)
+  q.blocked = false; // 시야 거리 안인데 은폐물에 막혀 사수를 못 본다(6단계: "숨음" 표시용)
   q.route = null; q.routeAt = 0; q.wait = 0;
   q.homeX = 0; q.homeZ = 0; q.homeFace = 0; q.sweep = false;
   q.tx = 0; q.tz = 0; // 살피러 가는 자리
@@ -59,7 +64,7 @@ export function initPost(q, post) {
 // 좀비를 내보낼 때마다 잠입용 값을 처음으로 돌린다(배치가 없으면 바로 쫓는 좀비).
 export function clearStealth(q, time) {
   q.state = 'alert'; q.task = 'chase';
-  q.gauge = 0; q.peak = 0; q.sees = false;
+  q.gauge = 0; q.peak = 0; q.sees = false; q.search = false; q.blocked = false;
   q.visionAt = time + (q.index % 10) * 0.01; // 좀비마다 확인 시각을 엇갈리게
   q.lostFor = 0;
   q.route = null; q.routeAt = 0; q.wait = 0; q.sweep = false;
@@ -131,6 +136,8 @@ export function setAlert(world, q, scream) {
   q.state = 'alert';
   q.task = 'chase';
   q.gauge = 1; q.peak = 0; q.lostFor = 0; q.takedown = -1;
+  // 발견한 순간에는 사수가 어디 있는지 안다(맞았거나, 봤거나, 옆 좀비가 소리쳤다). 그 뒤로는 보이는 동안만 안다(6단계).
+  q.sees = true; q.search = false; q.lastSeenX = world.player.x; q.lastSeenZ = world.player.z;
   const e = world.events.push('zombieAlert');
   e.index = q.index; e.material = q.type; e.x = q.x; e.z = q.z;
   if (!scream) return;
@@ -185,8 +192,9 @@ export function stepAwareness(world, dt) {
   const solids = world.targets.solids;
   const list = zs.list;
   const hadAlerts = st.alerts;
-  st.exposure = 0; st.suspects = 0; st.alerts = 0; st.target = -1;
+  st.exposure = 0; st.suspects = 0; st.alerts = 0; st.target = -1; st.chasers = 0; st.hidden = false;
   if (world.game.mode !== 'mission') return;
+  let blocked = 0, seen = 0;
   let bestD = S.takedown.range;
 
   for (let i = 0; i < list.length; i++) {
@@ -214,8 +222,13 @@ export function stepAwareness(world, dt) {
       q.visionAt = world.time + V.interval;
       const los = d <= V.knownRange ? sightClear(solids, q.x, q.z, player.x, player.z) : false;
       if (los) q.known = true;
-      if (q.state === 'alert') q.sees = d <= V.chaseRange && (d <= V.knownRange ? los : sightClear(solids, q.x, q.z, player.x, player.z));
-      else {
+      q.blocked = d <= V.range && !los;
+      if (q.state === 'alert') {
+        q.sees = d <= V.chaseRange && (d <= V.knownRange ? los : sightClear(solids, q.x, q.z, player.x, player.z));
+        // 6단계: 보이는 동안만 사수의 위치를 안다. 가려지면 마지막으로 본 자리로 간다.
+        if (q.sees) { q.lastSeenX = player.x; q.lastSeenZ = player.z; q.search = false; }
+        else if (!q.search) { q.search = true; q.taskTime = 0; pathTo(world, q, q.lastSeenX, q.lastSeenZ); }
+      } else {
         const facingDot = d > 1e-6 ? (dx * Math.cos(q.facing) + dz * Math.sin(q.facing)) / d : 1;
         q.sees = d <= V.range && los && facingDot >= Math.cos(V.halfAngle * RAD);
         // 쓰러진 좀비를 보면 그 자리를 살피러 간다(한 번만).
@@ -235,16 +248,11 @@ export function stepAwareness(world, dt) {
     if (q.state === 'alert') {
       st.alerts += 1;
       // 쫓다가 오래 못 보면 그만두고 그 자리를 둘러본 뒤 돌아간다.
-      if (q.sees) q.lostFor = 0; else q.lostFor += dt;
+      if (q.sees) { q.lostFor = 0; st.chasers += 1; seen += 1; } else q.lostFor += dt;
       if (q.lostFor >= S.loseTime - 1e-9) {
-        q.state = 'suspect';
-        q.task = 'look';
-        q.look = S.lookTime;
-        q.gauge = 0; q.peak = 0; q.windup = -1;
+        giveUp(world, q);
         st.alerts -= 1;
         st.suspects += 1;
-        const e = world.events.push('zombieCalm');
-        e.index = q.index; e.material = q.type; e.x = q.x; e.z = q.z;
       }
       continue;
     }
@@ -265,6 +273,7 @@ export function stepAwareness(world, dt) {
     }
     if (q.state === 'suspect') st.suspects += 1;
     if (q.gauge > st.exposure) st.exposure = q.gauge;
+    if (q.sees) seen += 1; else if (q.blocked) blocked += 1;
 
     // 은밀 제거 대상: 가장 가까운, 등 뒤쪽에 선 좀비
     if (d <= bestD && dx * Math.cos(q.facing) + dz * Math.sin(q.facing) < 0) { bestD = d; st.target = q.index; }
@@ -274,7 +283,20 @@ export function stepAwareness(world, dt) {
   for (let i = 0; i < list.length; i++) if (list[i].live && !list[i].dying && list[i].state === 'alert') alerts += 1;
   st.alerts = alerts;
   if (alerts > 0) st.exposure = 1;
+  st.hidden = blocked > 0 && seen === 0;
   if (hadAlerts === 0 && alerts > 0) st.spotted += 1;
+}
+
+// 쫓기를 그만둔다: 그 자리에서 둘러본 뒤 순찰로 돌아간다(못 본 채 8초가 지났거나, 마지막으로 본 자리에 가도 없을 때).
+export function giveUp(world, q) {
+  const S = world.config.stealth;
+  q.state = 'suspect';
+  q.task = 'look';
+  q.look = S.lookTime;
+  q.taskTime = 0;
+  q.gauge = 0; q.peak = 0; q.windup = -1; q.search = false; q.sees = false;
+  const e = world.events.push('zombieCalm');
+  e.index = q.index; e.material = q.type; e.x = q.x; e.z = q.z;
 }
 
 // "제거"를 눌렀다: 대상이 있으면 제거를 시작한다. 덩치는 한 번에 제거되지 않고 들킨다.
@@ -332,6 +354,15 @@ export function stepCalm(world, q, dt) {
   const slow = q.limp ? world.config.hitZones.leg.slow : 1; // 다리를 맞으면 절뚝거린다(15번)
   q.taskTime += dt;
   if (q.takedown >= 0) return; // 붙잡혀 있다
+
+  // 6단계: 쫓다가 놓쳤다 → 마지막으로 본 자리까지 쫓던 빠르기로 간다. 가도 없으면 둘러보고 돌아간다.
+  if (q.state === 'alert') {
+    const arrived = followPath(q, T.speed * slow, dt, turn * 2);
+    const near = Math.hypot(q.lastSeenX - q.x, q.lastSeenZ - q.z) <= 0.8;
+    if (arrived && !near && q.pathLen >= (q.path.length >> 1)) { pathTo(world, q, q.lastSeenX, q.lastSeenZ); return; }
+    if (arrived || near || q.taskTime > 40) giveUp(world, q);
+    return;
+  }
 
   if (q.task === 'goto') {
     const arrived = followPath(q, T.investigate * slow, dt, turn);

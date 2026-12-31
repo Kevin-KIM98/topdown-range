@@ -311,25 +311,121 @@ test('발견한 좀비는 소리쳐 8m 안의 좀비를 부르고, 쫓아와 때
   assert.equal(world.stealth.spotted, 1, '함께 들켜도 한 번으로 센다');
 });
 
-test('쫓기다가 8초 동안 보이지 않으면 추격을 그만두고 돌아간다', () => {
+// ── 6단계(design/plan-stage6.md 3번): 쫓기다가 숨으면 놓친다 ──
+// 은폐물로 쓸 건물 하나만 켠다(x -5~5, z -45~-31.5).
+function withBuilding(world) {
+  const b = world.targets.solids.find((s) => s.kind === 'building' && s.minX === -5 && s.maxZ === -31.5);
+  b.active = true;
+  return b;
+}
+const HIDE = [-8, -40]; // 건물 서쪽 옆: 건물 남쪽에 있는 좀비에게는 안 보인다
+
+test('6단계: 쫓기다가 은폐물 뒤로 시야를 끊으면, 좀비는 마지막으로 본 자리로 간다(숨은 자리로 곧장 오지 않는다)', () => {
   const world = emptyMission();
-  const q = guard(world, 'walker', 0, 0, -90);
-  place(world, 0, -2.5);
-  run(world, 1);
+  withBuilding(world);
+  const q = guard(world, 'walker', 0, -22, -90);
+  place(world, 0, -29);
+  run(world, 2);
   assert.equal(q.state, 'alert');
-  place(world, 20, 40); // 멀리 달아난다(쫓는 중에는 14m 안에서 가려지지 않아야 "보인다")
+  assert.equal(world.stealth.chasers, 1, '보면서 쫓는 중');
+  const seenX = world.player.x, seenZ = world.player.z;
+  place(world, ...HIDE);
+  assert.ok(!sightClear(world.targets.solids, q.x, q.z, ...HIDE), '건물에 가려진다');
+  const z0 = q.z;
+  const log = run(world, 2);
+  assert.equal(q.state, 'alert', '아직 찾는 중');
+  assert.ok(q.search && !q.sees);
+  assert.ok(Math.abs(q.lastSeenX - seenX) < 0.01 && Math.abs(q.lastSeenZ - seenZ) < 0.01, '마지막으로 본 자리를 기억한다');
+  assert.ok(q.z < z0 - 1.5 && Math.abs(q.x) < 0.3, `마지막으로 본 자리 쪽(북쪽)으로만 간다: (${q.x.toFixed(2)}, ${q.z.toFixed(2)})`);
+  assert.equal(world.stealth.alerts, 1);
+  assert.equal(world.stealth.chasers, 0, '"놓침": 발견 상태지만 보고 있는 좀비가 없다');
+  // 그 자리에 가도 없으면 둘러본 뒤 돌아간다(8초를 기다리지 않는다).
+  const t0 = world.time;
+  while (q.state === 'alert' && world.time - t0 < 10) run(world, 0.1, {}, log);
+  assert.equal(q.state, 'suspect');
+  assert.equal(q.task, 'look');
+  assert.ok(world.time - t0 + 2 < S.loseTime, `8초보다 일찍 그만둔다: ${(world.time - t0 + 2).toFixed(1)}초`);
+  assert.ok(Math.hypot(q.x - seenX, q.z - seenZ) <= 1.0, '마지막으로 본 자리에 와 있다');
+  assert.ok(log.some((e) => e.type === 'zombieCalm'));
+  assert.equal(world.stealth.alerts, 0, '"발견됨!"이 풀린다');
+  run(world, S.lookTime + 0.2);
+  assert.equal(q.state, 'idle');
+  assert.equal(q.task, 'return');
+  const d0 = Math.hypot(q.x, q.z + 22);
+  run(world, 3);
+  assert.ok(Math.hypot(q.x, q.z + 22) < d0 - 1.5, '제자리로 돌아가는 중');
+});
+
+test('6단계: 마지막으로 본 자리로 가는 중이나 둘러보는 중에 다시 보이면 다시 쫓는다', () => {
+  const world = emptyMission();
+  withBuilding(world);
+  const q = guard(world, 'walker', 0, -22, -90);
+  place(world, 0, -29);
+  run(world, 2);
+  place(world, ...HIDE);
+  run(world, 1);
+  assert.ok(q.search && !q.sees);
+  // 가는 중에 다시 보인다(옆이라도 14m 안이면 본다).
+  place(world, 4, -27);
+  run(world, 0.3);
+  assert.ok(q.sees && !q.search, '다시 보고 쫓는다');
+  assert.equal(q.state, 'alert');
+  const d0 = Math.hypot(q.x - 4, q.z + 27);
+  run(world, 1);
+  assert.ok(Math.hypot(q.x - 4, q.z + 27) < d0 - 1, '사수 쪽으로 온다');
+  // 다시 숨어서 둘러보게 만든 뒤, 둘러보는 좀비 앞에 나선다.
+  place(world, ...HIDE);
+  const t0 = world.time;
+  while (q.state === 'alert' && world.time - t0 < 10) run(world, 0.1);
+  assert.equal(q.task, 'look');
+  place(world, q.x + Math.cos(q.facing) * 2, q.z + Math.sin(q.facing) * 2);
+  run(world, 0.5);
+  assert.equal(q.state, 'alert', '둘러보다가 코앞의 사수를 보면 다시 발견');
+});
+
+test('6단계: 마지막으로 본 자리가 멀어 8초 안에 못 가면, 8초 뒤에 추격을 그만둔다', () => {
+  const world = emptyMission();
+  withBuilding(world);
+  const q = guard(world, 'brute', 0, -10, -90); // 덩치: 초속 1m
+  place(world, 0, -17);
+  run(world, 2.5);
+  assert.equal(q.state, 'alert');
+  place(world, 0, -24); // 쫓는 중에는 14m 안이면 본다 → 마지막으로 본 자리가 12m쯤 앞이 된다
+  run(world, 0.3);
+  assert.ok(q.sees);
+  place(world, ...HIDE);
   const log = run(world, S.loseTime - 0.5);
-  assert.equal(q.state, 'alert', '8초가 되기 전에는 계속 쫓는다');
+  assert.equal(q.state, 'alert', '8초가 되기 전에는 계속 찾는다');
+  assert.ok(Math.hypot(q.x, q.z + 24) > 2, '아직 그 자리에 못 갔다');
   run(world, 1, {}, log);
   assert.equal(q.state, 'suspect');
   assert.ok(log.some((e) => e.type === 'zombieCalm'));
   assert.equal(world.stealth.alerts, 0);
-  run(world, S.lookTime + 0.2);
-  assert.equal(q.state, 'idle');
-  assert.equal(q.task, 'return');
-  const d0 = Math.hypot(q.x, q.z);
-  run(world, 3);
-  assert.ok(Math.hypot(q.x, q.z) < d0 - 1.5, '제자리로 돌아가는 중');
+});
+
+test('6단계: 은폐물 뒤에 숨어 있으면 "숨음"이고 30초를 있어도 들키지 않는다. 옆으로 나오면 보인다', () => {
+  const world = emptyMission();
+  const c = world.targets.solids.find((s) => s.kind === 'crate');
+  c.active = true;
+  const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+  const q = guard(world, 'walker', cx - 3, cz, 0); // 상자 서쪽 3m에서 동쪽(상자 쪽)을 본다
+  place(world, cx + 3, cz); // 상자 동쪽 3m: 6m 거리, 시야 한가운데지만 상자에 가려진다
+  run(world, 0.3);
+  assert.equal(world.stealth.hidden, true);
+  run(world, 30);
+  assert.equal(q.state, 'idle', '30초 동안 들키지 않는다');
+  assert.equal(q.gauge, 0);
+  assert.equal(world.stealth.hidden, true);
+  place(world, cx + 3, cz + 3); // 옆으로 나온다
+  run(world, 0.3);
+  assert.equal(world.stealth.hidden, false);
+  assert.ok(q.sees && q.gauge > 0, '이제 보인다');
+  // 좀비가 멀면(시야 거리 밖) 숨음이 아니다.
+  const w2 = emptyMission();
+  guard(w2, 'walker', 0, 0, 0);
+  place(w2, 0, 30);
+  run(w2, 0.3);
+  assert.equal(w2.stealth.hidden, false);
 });
 
 test('총에 맞고 살아남은 좀비는 바로 발견 상태가 된다. 쓰러진 좀비를 본 좀비는 그 자리를 살피러 온다', () => {

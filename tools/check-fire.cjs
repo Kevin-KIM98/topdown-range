@@ -120,9 +120,11 @@ function serve() {
     return null;
   });
   const wallYaw = wall ? wall.yaw : null;
-  await step(2, `r.world.player.aim = ${wallYaw};`);
+  // 6단계: 벽을 겨눠 쏘는 항목이라 자동 조준(가까운 좀비 쪽으로 돈다)은 이 한 발 동안만 끈다.
+  await step(2, `r.settings.autoAim = false; r.world.player.aim = ${wallYaw};`);
   await tap('#btn-fire');
   let b = await step(30);
+  await step(1, 'r.settings.autoAim = true;');
   ok('소음 권총: 벽에 맞으면 탄흔이 남는다', wallYaw !== null && b.shots > a.shots && b.decals > a.decals, `탄 +${b.shots - a.shots}, 탄흔 +${b.decals - a.decals}`);
   await shot('wall');
 

@@ -68,7 +68,7 @@ export function createTargets(config) {
   // 3-C: 건물·차. 총알·수류탄·사수·좀비 모두 막고, 부서지지 않는다.
   (T.layout.blocks || []).forEach((b, i) => {
     const solid = add(makeSolid(id++, b.kind, b.material, b.x, b.z, b.w / 2, b.d / 2, b.height, i));
-    const block = { index: i, kind: b.kind, style: b.style, x: b.x, z: b.z, w: b.w, d: b.d, height: b.height, along: b.along, color: b.color, solid };
+    const block = { index: i, kind: b.kind, style: b.style, x: b.x, z: b.z, w: b.w, d: b.d, height: b.height, along: b.along, color: b.color, face: b.face, solid };
     if (b.kind === 'car') {
       // burning = 불이 붙어 스스로 닳는 중, wrecked = 폭발해 잔해가 됨(계속 길을 막는다), explodeAt = 터질 시각(-1 = 예약 없음)
       block.hp = D ? D.car.hp : Infinity;

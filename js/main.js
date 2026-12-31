@@ -5,6 +5,7 @@ import { CONFIG } from './config.js';
 import { createWorld, createInput as createSimInput, stepWorld, aimLine } from './sim/world.js';
 import { resetWorld } from './sim/game.js';
 import { configForMap } from './sim/maps.js';
+import { stageList, stageIndex, nextStage, isOpen, recordClear, allCleared, totalBest, serializeProgress, parseProgress } from './sim/progress.js';
 import { createRenderer, buildScene, disposeScene } from './render/scene.js';
 import { FollowCamera, ScopeCamera } from './render/camera.js';
 import { createShooter } from './render/shooter.js';
@@ -30,7 +31,9 @@ const post = createPost(renderer, CONFIG);
 const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
 
 // 효과 켜기/끄기(기획서 5번, 3-F에서 "필터" 추가)
-const settings = { tracer: true, laser: true, shake: true, post: new URLSearchParams(window.location.search).get('post') !== '0' };
+// 6단계: "자동조준"(기본 켬. ?autoaim=0으로 끈다)
+const params0 = new URLSearchParams(window.location.search);
+const settings = { tracer: true, laser: true, shake: true, post: params0.get('post') !== '0', autoAim: params0.get('autoaim') !== '0' };
 
 const input = createInput(CONFIG, {
   touch: $('touch'),
@@ -80,6 +83,8 @@ const ui = createUi(CONFIG, {
   minimap: $('minimap'),
   takedown: $('btn-takedown'),
   resultStats: $('result-stats'),
+  resultStage: $('result-stage'),
+  next: $('btn-next'),
   scopeBtn: $('btn-scope'),
   zoomBtn: $('btn-zoom'),
   zoomText: $('zoom-text'),
@@ -228,6 +233,9 @@ function handleEvent(e, world, aimX, aimZ, breakable) {
         impacts.onZombieDie(e);
         zombiesView.addStain(e.x, e.z, e.material);
         break;
+      case 'gameWon':
+        onStageCleared();
+        break;
       case 'playerHit':
         ui.hurt();
         followCam.addShake(CONFIG.camera.shakeOnHurt);
@@ -284,6 +292,7 @@ function openMenu() {
   // 하던 판을 정리하고(처음 상태) 시작 화면을 띄운다.
   menuOpen = true;
   missionWanted = false;
+  document.body.classList.remove('stages-open');
   S.world.events.clear();
   resetWorld(S.world);
   handleEvents();
@@ -299,10 +308,100 @@ function startGame(mode, mapId) {
   document.body.classList.remove('menu-open');
   if (missionWanted) input.requestMission();
 }
+
+// ── 5단계: 스테이지 진행 ────────────────────────────────────────────
+// 진행(어디까지 깼는지·가장 빠른 기록)은 브라우저에 저장한다. 저장이 막힌 곳(폰 확인용 페이지 등)에서는 열어 둔 동안만 기억한다.
+const STAGES = stageList(CONFIG);
+const SAVE_KEY = 'topdown-range.stages.v1';
+let canSave = true;
+function loadProgress() {
+  try { return parseProgress(window.localStorage.getItem(SAVE_KEY), STAGES.length); }
+  catch { canSave = false; return parseProgress(null, STAGES.length); }
+}
+function saveProgress() {
+  if (!canSave) return;
+  try { window.localStorage.setItem(SAVE_KEY, serializeProgress(progress)); }
+  catch { canSave = false; }
+}
+const progress = loadProgress();
+try { window.localStorage.setItem(`${SAVE_KEY}.probe`, '1'); window.localStorage.removeItem(`${SAVE_KEY}.probe`); } catch { canSave = false; }
+const clockText = (sec) => `${Math.floor(sec / 60)}분 ${String(Math.floor(sec % 60)).padStart(2, '0')}초`;
+let lastClear = null; // 방금 깬 스테이지의 결과(결과 화면에 보여 준다)
+
+function renderStages() {
+  const list = $('stage-list');
+  list.textContent = '';
+  const upTo = Math.min(progress.cleared, STAGES.length - 1); // "이어 하기"가 가는 곳(모두 깼으면 마지막)
+  for (const st of STAGES) {
+    const open = st.ready && isOpen(progress, st.index);
+    const best = progress.best[st.index];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `stage${best !== undefined ? ' cleared' : ''}${st.index === upTo && open && best === undefined ? ' next' : ''}`;
+    btn.dataset.stage = String(st.index);
+    btn.disabled = !open;
+    const title = document.createElement('b');
+    const num = document.createElement('i');
+    num.textContent = String(st.index + 1);
+    title.append(num, st.name);
+    const sub = document.createElement('span');
+    sub.textContent = !st.ready ? '준비 중' : !open ? '잠김' : best !== undefined ? `${st.time} · 기록 ${clockText(best)}` : st.time;
+    btn.append(title, sub);
+    btn.addEventListener('click', () => startStage(st.index));
+    list.append(btn);
+  }
+  const target = STAGES[upTo];
+  const cont = $('btn-continue');
+  cont.textContent = progress.cleared > 0 ? `이어 하기 · ${upTo + 1}. ${target.name}` : `시작 · 1. ${STAGES[0].name}`;
+  cont.disabled = !(target.ready && isOpen(progress, upTo));
+  $('btn-unlock').classList.toggle('on', progress.unlockAll);
+  $('stage-note').textContent = canSave ? '진행과 기록은 이 기기의 브라우저에 저장됩니다.' : '이 페이지에서는 저장이 되지 않아, 열어 둔 동안만 진행을 기억합니다. 뒤쪽 스테이지는 "전부 열기"로 확인하세요.';
+}
+function openStages() {
+  if (!menuOpen) openMenu();
+  renderStages();
+  document.body.classList.add('stages-open');
+}
+function closeStages() { document.body.classList.remove('stages-open'); }
+function startStage(index) {
+  const st = STAGES[index];
+  if (!st || !st.ready || !isOpen(progress, index)) return;
+  closeStages();
+  startGame('mission', st.id);
+  ui.toast(`스테이지 ${index + 1} · ${st.name}`);
+}
+// 탈출 성공: 기록을 남기고 다음 스테이지를 연다.
+function onStageCleared() {
+  const index = stageIndex(CONFIG, S.mapId);
+  if (index < 0 || !missionWanted) { lastClear = null; return; }
+  const newBest = recordClear(progress, index, S.world.game.time);
+  saveProgress();
+  const next = nextStage(CONFIG, S.mapId);
+  lastClear = {
+    index, newBest, next,
+    pending: !next && index + 1 < STAGES.length, // 다음 스테이지가 아직 만들어지지 않았다
+    allDone: index === STAGES.length - 1 && allCleared(progress, STAGES.length),
+    total: totalBest(progress),
+  };
+}
+ui.setStageInfo((mode) => {
+  const index = stageIndex(CONFIG, S.mapId);
+  if (index < 0 || !missionWanted) return null;
+  const label = `스테이지 ${index + 1} · ${STAGES[index].name}`;
+  return mode === 'won' && lastClear && lastClear.index === index ? { label, ...lastClear } : { label };
+});
+
 $('btn-play-practice').addEventListener('click', () => startGame('practice'));
-$('btn-play-mission').addEventListener('click', () => startGame('mission'));
+$('btn-play-mission').addEventListener('click', openStages);
 $('btn-menu').addEventListener('click', openMenu);
 $('btn-result-menu').addEventListener('click', openMenu);
+$('btn-stages-back').addEventListener('click', closeStages);
+$('btn-continue').addEventListener('click', () => startStage(Math.min(progress.cleared, STAGES.length - 1)));
+$('btn-unlock').addEventListener('click', () => { progress.unlockAll = !progress.unlockAll; saveProgress(); renderStages(); });
+$('btn-next').addEventListener('click', () => {
+  const next = nextStage(CONFIG, S.mapId);
+  if (next) startStage(stageIndex(CONFIG, next));
+});
 
 const params = new URLSearchParams(window.location.search);
 const mapParam = CONFIG.maps[params.get('map')] && params.get('map') !== 'order' ? params.get('map') : null;
@@ -327,6 +426,7 @@ function frame(now) {
   if (menuOpen) acc = 0; // 시작 화면: 시간이 가지 않는다
   while (acc >= STEP && steps < CONFIG.sim.maxStepsPerFrame) {
     input.sample(simInput, player, followCam, CONFIG.player.muzzleHeight);
+    simInput.autoAim = settings.autoAim; // 6단계: 자동 조준(손 조준·저격총·조준경일 때는 규칙 쪽에서 뺀다)
     stepWorld(world, simInput, STEP);
     handleEvents();
     effects.step(STEP);
@@ -412,4 +512,8 @@ window.__range = {
   get menuOpen() { return menuOpen; },
   get missionWanted() { return missionWanted; },
   openMenu, startGame, selectMap,
+  // 5단계: 스테이지 진행(점검용)
+  progress, stages: STAGES, openStages, startStage,
+  get canSave() { return canSave; },
+  get lastClear() { return lastClear; },
 };

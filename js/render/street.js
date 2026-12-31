@@ -185,6 +185,21 @@ function drawGrass(ctx, w, h) {
   }
 }
 
+// 바닥 종류(5단계): 재질 그림 이름, 한 장이 덮는 크기(m, 맵의 surfaces.tile이 먼저), 그림에 곱하는 색, 그림이 없을 때의 단색.
+const GROUND = {
+  asphalt: { tex: 'asphalt', tile: 4, tint: 0xffffff, flat: 0x3a3c3f },
+  parking: { tex: 'asphalt', tile: 4, tint: 0xb4b4b4, flat: 0x2f3134 },
+  sidewalk: { tex: 'sidewalk', tile: 2, tint: 0xffffff, flat: 0x8f8b83 },
+  site: { tex: 'gravel', tile: 2.5, tint: 0xc9b392, flat: 0x8a7a62 },
+  gravel: { tex: 'gravel', tile: 2.5, tint: 0xffffff, flat: 0x8d8a82 },
+  grass: { tex: 'grass', tile: 3, tint: 0xffffff, flat: 0x5a7440 },
+  concrete: { tex: 'concrete', tile: 5, tint: 0xffffff, flat: 0x8b8d8c },
+  dirt: { tex: 'dirt', tile: 5, tint: 0xffffff, flat: 0xb39a74 },
+  cobble: { tex: 'cobble', tile: 3, tint: 0xffffff, flat: 0x6e675e },
+  pavers: { tex: 'pavers', tile: 3, tint: 0xffffff, flat: 0x9a6a50 },
+  planks: { tex: 'planks', tile: 2.4, tint: 0xffffff, flat: 0x7b6a55 },
+};
+
 export function createStreetScene(config, renderer) {
   const M = config.maps[config.mapId];
   const A = config.arena;
@@ -220,11 +235,17 @@ export function createStreetScene(config, renderer) {
   const white = [1, 1, 1];
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const T = M.surfaces ? M.surfaces.tile : { asphalt: 4, sidewalk: 2, gravel: 2.5 };
+  // 5단계: 맵의 ground가 바닥 종류를 정한다(없으면 지금까지처럼 아스팔트 + 보도블록).
+  const GD = M.ground || {};
+  const lookOf = (name) => { const L = GROUND[name] || GROUND.asphalt; return { ...L, tile: T[L.tex] || L.tile }; };
+  const baseLook = lookOf(GD.base || 'asphalt'), islandLook = lookOf(GD.island || 'sidewalk');
+  const textured = []; // [재질, 바닥 종류] — 재질 그림을 받으면 입힌다
 
-  // ── 아스팔트(전체에 깐다) ──
+  // ── 바닥(전체에 깐다. 보통은 아스팔트) ──
   const gAsphalt = bag();
-  quad(gAsphalt, X0, Z0, X1, Z1, 0, white, T.asphalt);
-  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x3a3c3f, roughness: 0.92, metalness: 0, vertexColors: true });
+  quad(gAsphalt, X0, Z0, X1, Z1, 0, white, baseLook.tile);
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: baseLook.flat, roughness: 0.92, metalness: 0, vertexColors: true });
+  textured.push([asphaltMat, baseLook]);
   const floor = new THREE.Mesh(toGeometry(gAsphalt), asphaltMat);
   floor.receiveShadow = true;
   scene.add(floor);
@@ -233,26 +254,30 @@ export function createStreetScene(config, renderer) {
   const gIsland = bag();
   for (const [x0, x1] of xSpans) {
     for (const [z0, z1] of zSpans) {
-      roundRect(gIsland, x0 - 0.2, z0 - 0.2, x1 + 0.2, z1 + 0.2, 1.8, 0.003, [1.32, 1.3, 1.24], T.sidewalk); // 연석
-      roundRect(gIsland, x0, z0, x1, z1, 1.6, 0.006, white, T.sidewalk);
+      if (GD.curb !== false) roundRect(gIsland, x0 - 0.2, z0 - 0.2, x1 + 0.2, z1 + 0.2, 1.8, 0.003, [1.32, 1.3, 1.24], islandLook.tile); // 연석
+      roundRect(gIsland, x0, z0, x1, z1, GD.curb !== false ? 1.6 : 0.01, 0.006, white, islandLook.tile);
     }
   }
-  const islandMat = new THREE.MeshStandardMaterial({ color: 0x8f8b83, roughness: 0.9, metalness: 0, vertexColors: true });
+  const islandMat = new THREE.MeshStandardMaterial({ color: islandLook.flat, roughness: 0.9, metalness: 0, vertexColors: true });
+  textured.push([islandMat, islandLook]);
   const islands = new THREE.Mesh(toGeometry(gIsland), islandMat);
   islands.receiveShadow = true;
   scene.add(islands);
 
-  // ── 빈 터 바닥: 주차장(어두운 아스팔트), 공사장(자갈·흙) ──
-  const gPark = bag(), gSite = bag();
+  // ── 빈 터 바닥: 주차장(어두운 아스팔트), 공사장(자갈·흙), 그 밖의 바닥 종류(잔디·흙·돌 포장…). 종류마다 도형 하나 ──
+  const lotBags = new Map();
   for (const L of M.lots || []) {
-    const G = L.style === 'parking' ? gPark : gSite;
-    quad(G, L.x - L.w / 2, L.z - L.d / 2, L.x + L.w / 2, L.z + L.d / 2, 0.009, white, L.style === 'parking' ? T.asphalt : T.gravel);
+    const name = GROUND[L.style] ? L.style : 'site';
+    if (!lotBags.has(name)) lotBags.set(name, { G: bag(), look: lookOf(name) });
+    const B = lotBags.get(name);
+    const c = L.tint || white; // 같은 종류 안에서 칸마다 밝기를 조금 달리할 수 있다
+    if (L.round) roundRect(B.G, L.x - L.w / 2, L.z - L.d / 2, L.x + L.w / 2, L.z + L.d / 2, L.round, 0.009 + (L.lift || 0), c, B.look.tile);
+    else quad(B.G, L.x - L.w / 2, L.z - L.d / 2, L.x + L.w / 2, L.z + L.d / 2, 0.009 + (L.lift || 0), c, B.look.tile);
   }
-  const parkMat = new THREE.MeshStandardMaterial({ color: 0x2f3134, roughness: 0.95, vertexColors: true });
-  const siteMat = new THREE.MeshStandardMaterial({ color: 0x8a7a62, roughness: 1, vertexColors: true });
   const lotMeshes = [];
-  for (const [G, mat] of [[gPark, parkMat], [gSite, siteMat]]) {
-    if (!G.idx.length) continue;
+  for (const { G, look } of lotBags.values()) {
+    const mat = new THREE.MeshStandardMaterial({ color: look.flat, roughness: 0.95, vertexColors: true });
+    textured.push([mat, look]);
     const m = new THREE.Mesh(toGeometry(G), mat);
     m.receiveShadow = true;
     scene.add(m);
@@ -272,7 +297,8 @@ export function createStreetScene(config, renderer) {
     if (hi > from) out.push([from, hi]);
     return out;
   };
-  for (const rx of M.roadsX) {
+  const lanePaint = GD.paint !== false;
+  for (const rx of lanePaint ? M.roadsX : []) {
     for (const [a, b] of gaps(Z0, Z1, M.roadsZ)) {
       for (let z = a + 0.4; z + 1.6 <= b; z += 3.0) quad(gPaint, rx - 0.065, z, rx + 0.065, z + 1.6, 0.011, paint, WT);
       for (const e of [-(road - 0.45), road - 0.45]) quad(gPaint, rx + e - 0.05, a, rx + e + 0.05, b, 0.011, paint, WT);
@@ -286,7 +312,7 @@ export function createStreetScene(config, renderer) {
       quad(gPaint, rx, rz + c1 + 0.38, rx + road - 0.3, rz + c1 + 0.7, 0.011, paint, WT);
     }
   }
-  for (const rz of M.roadsZ) {
+  for (const rz of lanePaint ? M.roadsZ : []) {
     for (const [a, b] of gaps(X0, X1, M.roadsX)) {
       for (let x = a + 0.4; x + 1.6 <= b; x += 3.0) quad(gPaint, x, rz - 0.065, x + 1.6, rz + 0.065, 0.011, paint, WT);
       for (const e of [-(road - 0.45), road - 0.45]) quad(gPaint, a, rz + e - 0.05, b, rz + e + 0.05, 0.011, paint, WT);
@@ -301,10 +327,14 @@ export function createStreetScene(config, renderer) {
     }
   }
   for (const L of M.lots || []) {
-    if (L.style !== 'parking') continue;
+    if (L.style !== 'parking' || L.bays === false) continue;
     const out = Math.sign(L.x) || 1; // 벽 쪽으로 차를 댄다
     const xa = L.x + out * (L.w / 2 - 0.2), xb = L.x + out * (L.w / 2 - 5.0);
     for (let z = L.z - L.d / 2 + 1.25; z <= L.z + L.d / 2 - 1; z += 3.5) quad(gPaint, Math.min(xa, xb), z - 0.05, Math.max(xa, xb), z + 0.05, 0.013, paint, WT);
+  }
+  // 5단계: 주차 칸 줄(차를 나란히 대는 줄). { z: 줄 가운데, x0·x1: 줄의 양 끝, pitch: 칸 너비, depth: 칸 길이 }
+  for (const B of M.bays || []) {
+    for (let x = B.x0; x <= B.x1 + 1e-6; x += B.pitch) quad(gPaint, x - 0.05, B.z - B.depth / 2, x + 0.05, B.z + B.depth / 2, 0.013, paint, WT);
   }
   const wearTex = canvasTexture(256, 256, drawWear);
   wearTex.wrapS = wearTex.wrapT = THREE.RepeatWrapping;
@@ -325,7 +355,7 @@ export function createStreetScene(config, renderer) {
     ...M.roadsX.map((rx) => ({ along: 'z', c: rx, lo: A.back - 6, hi: A.front + 6 })),
     ...M.roadsZ.map((rz) => ({ along: 'x', c: rz, lo: -A.halfWidth - 6, hi: A.halfWidth + 6 })),
   ];
-  const total = lanes.reduce((n, l) => n + (l.hi - l.lo), 0);
+  const total = GD.decals === false ? 0 : lanes.reduce((n, l) => n + (l.hi - l.lo), 0);
   const scatter = (count, fn) => { for (let i = 0; i < Math.round((count * total) / 100); i++) { const l = pick(lanes); fn(l, l.lo + rd() * (l.hi - l.lo)); } };
   const put = (l, t, off, cell, w, d, yaw, y = 0.014) => {
     const x = l.along === 'z' ? l.c + off : t, z = l.along === 'z' ? t : l.c + off;
@@ -374,7 +404,8 @@ export function createStreetScene(config, renderer) {
       }
     }
   };
-  for (const [x0, x1] of lotX) {
+  const outerStyle = M.outer || 'city'; // 'city' 건물, 'trees' 나무만, 'none' 빈 땅
+  for (const [x0, x1] of outerStyle === 'city' ? lotX : []) {
     for (const [z0, z1] of lotZ) {
       if (x0 < -AX) addOuter(x0, z0, Math.min(x1, -AX), z1);
       if (x1 > AX) addOuter(Math.max(x0, AX), z0, x1, z1);
@@ -385,6 +416,7 @@ export function createStreetScene(config, renderer) {
       }
     }
   }
+  if (!outer.length) outer.push({ geometry: new THREE.BoxGeometry(0.01, 0.01, 0.01), color: 0x000000, matrix: at(0, -5, 0) }); // 빈 도형을 피한다
   const outerMesh = new THREE.Mesh(mergeColored(outer), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
   outerMesh.castShadow = true;
   outerMesh.receiveShadow = true;
@@ -414,7 +446,7 @@ export function createStreetScene(config, renderer) {
   for (const g of signs) props.push({ geometry: new THREE.CylinderGeometry(0.035, 0.035, 2.3, 6), color: 0x8c9196, matrix: at(g.x, 1.15, g.z) });
   // 옥상 설비: 높은 건물은 실외기 3대·환기구 2개·옥상 출입구, 가게는 실외기 2대
   for (const b of M.buildings) {
-    if (b.style === 'yard') continue;
+    if (b.style !== 'tall' && b.style !== 'shop') continue;
     const y = b.height;
     const units = b.style === 'shop' ? [[-1.8, -1.5], [1.6, 1.2]] : [[-2.2, -2.4], [-0.9, -2.4], [2.3, 1.8]];
     for (const [ux, uz] of units) {
@@ -431,7 +463,7 @@ export function createStreetScene(config, renderer) {
   const trees = [...(M.trees || yards.flatMap((b) => [
     { x: b.x - b.w * 0.22, z: b.z - b.d * 0.2, r: 1.5 }, { x: b.x + b.w * 0.22, z: b.z + b.d * 0.22, r: 1.3 }, { x: b.x - b.w * 0.24, z: b.z + b.d * 0.26, r: 1.1 },
   ]))];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < (outerStyle === 'trees' ? 150 : outerStyle === 'none' ? 0 : 26); i++) {
     const x = X0 + 3 + rnd() * (X1 - X0 - 6), z = Z0 + 3 + rnd() * (Z1 - Z0 - 6);
     if (inArena(x, z, -2.5) || !onIsland(x, z, -(side + 0.8))) continue; // 맵 밖의 블록 터에만
     trees.push({ x, z, r: 1.1 + rnd() * 0.9 });
@@ -489,8 +521,9 @@ export function createStreetScene(config, renderer) {
   const spots = [];
   const grass = rng(91);
   for (const b of M.buildings) {
-    // 건물 둘레(벽에서 0.12m 바깥)에 드문드문
-    for (let i = 0; i < 14; i++) {
+    // 건물 둘레(벽에서 0.12m 바깥)에 드문드문. 가판대·천막 둘레에는 없다.
+    if (b.style === 'stall' || b.style === 'tent') continue;
+    for (let i = 0; i < Math.min(14, Math.ceil((b.w + b.d) * 0.7)); i++) {
       const t = grass(), sideIdx = (grass() * 4) | 0, o = 0.12 + grass() * 0.1;
       if (sideIdx === 0) spots.push([b.x - b.w / 2 + t * b.w, b.z + b.d / 2 + o]);
       else if (sideIdx === 1) spots.push([b.x - b.w / 2 + t * b.w, b.z - b.d / 2 - o]);
@@ -500,7 +533,7 @@ export function createStreetScene(config, renderer) {
   }
   for (const L of lamps) spots.push([L.x + 0.15, L.z + 0.1], [L.x - 0.12, L.z - 0.14]);
   for (const b of yards) for (let i = 0; i < 26; i++) spots.push([b.x + (grass() - 0.5) * (b.w - 2), b.z + (grass() - 0.5) * (b.d - 2)]);
-  for (const L of M.lots || []) if (L.style === 'site') for (let i = 0; i < 12; i++) spots.push([L.x + (grass() - 0.5) * (L.w - 1), L.z + (grass() - 0.5) * (L.d - 1)]);
+  for (const L of M.lots || []) if (L.style === 'site' || L.style === 'grass' || L.style === 'dirt') for (let i = 0; i < Math.min(40, Math.ceil(L.w * L.d * (L.style === 'grass' ? 0.12 : 0.09))); i++) spots.push([L.x + (grass() - 0.5) * (L.w - 1), L.z + (grass() - 0.5) * (L.d - 1)]);
   const inside = spots.filter(([x, z]) => inArena(x, z, 0.3));
   const tufts = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }), Math.max(1, inside.length));
   inside.forEach(([x, z], i) => {
@@ -511,6 +544,50 @@ export function createStreetScene(config, renderer) {
   tufts.instanceMatrix.needsUpdate = true;
   tufts.frustumCulled = false;
   scene.add(tufts);
+
+  // ── 밤(5단계): 가로등 아래 바닥 불빛과 등 머리의 빛. 진짜 조명이 아니라 더해 그리는 그림이다(조명 상한을 지킨다) ──
+  // 사수 둘레만은 그림자 없는 약한 조명 1개로 밝힌다(어두워도 내 주변의 좀비는 알아볼 수 있게).
+  let glowMesh = null, playerLight = null;
+  if (M.night) {
+    const N = M.night;
+    const glowTex = canvasTexture(128, 128, (c) => {
+      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+      g.addColorStop(0.7, 'rgba(255,255,255,0.16)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
+    });
+    const G = { pos: [], uv: [], idx: [] };
+    const flat = (x, y, z, r) => {
+      const i = G.pos.length / 3;
+      G.pos.push(x - r, y, z - r, x + r, y, z - r, x + r, y, z + r, x - r, y, z + r);
+      G.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      G.idx.push(i, i + 2, i + 1, i, i + 3, i + 2);
+    };
+    for (const L of lamps) {
+      const sgn = L.arm[0] === '-' ? -1 : 1, axis = L.arm[1];
+      const hx = L.x + (axis === 'x' ? sgn : 0) * 1.55, hz = L.z + (axis === 'z' ? sgn : 0) * 1.55;
+      flat(hx, 0.02, hz, N.pool || 5.5); // 바닥 불빛
+      flat(hx, 4.2, hz, 0.55); // 등 머리
+    }
+    if (G.idx.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(G.uv, 2));
+      geo.setIndex(G.idx);
+      glowMesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        map: glowTex, color: N.lamp || 0xffc27a, transparent: true, opacity: N.glow ?? 0.5, blending: THREE.AdditiveBlending,
+        depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      }));
+      glowMesh.renderOrder = 2;
+      glowMesh.frustumCulled = false;
+      scene.add(glowMesh);
+    }
+    playerLight = new THREE.PointLight(N.torch || 0xcfd8ff, N.torchPower ?? 9, N.torchRange || 10, 1.6);
+    scene.add(playerLight);
+  }
 
   // ── 탈출 지점(4단계): 바닥의 초록 고리와 옅은 빛기둥 ──
   let exitMesh = null;
@@ -544,17 +621,19 @@ export function createStreetScene(config, renderer) {
           t.needsUpdate = true;
           return t;
         };
-        const asphalt = tex(img.asphalt), gravel = tex(img.gravel);
-        asphaltMat.map = asphalt; asphaltMat.color.set(0xffffff); asphaltMat.needsUpdate = true;
-        islandMat.map = tex(img.sidewalk); islandMat.color.set(0xffffff); islandMat.needsUpdate = true;
-        parkMat.map = asphalt; parkMat.color.set(0xb4b4b4); parkMat.needsUpdate = true;
-        siteMat.map = gravel; siteMat.color.set(0xc9b392); siteMat.needsUpdate = true;
+        const made = new Map(); // 그림 한 장은 질감 하나로 같이 쓴다
+        for (const [mat, look] of textured) {
+          if (!img[look.tex]) continue; // 이 맵이 받지 않는 그림이면 단색 그대로
+          if (!made.has(look.tex)) made.set(look.tex, tex(img[look.tex]));
+          mat.map = made.get(look.tex); mat.color.set(look.tint); mat.needsUpdate = true;
+        }
         surfaces.used = true;
       }
       surfaces.ready = true;
     });
   } else surfaces.ready = true;
 
+  const haze = M.haze || { near: 8, far: 70 }; // 안개가 시작되는·다 덮는 거리(카메라가 보는 곳에서부터, m). 안개 낀 스테이지는 짧다
   const center = new THREE.Vector3();
   const snap = S.follow / 1024 * 4; // 그림자 지도를 몇 칸씩 끊어 옮겨 가장자리가 떨리지 않게 한다
   let pulse = 0;
@@ -574,6 +653,8 @@ export function createStreetScene(config, renderer) {
     signMesh,
     tufts,
     exitMesh,
+    glowMesh,
+    playerLight,
     lamps,
     signs,
     decor: { lamps: lamps.length, signs: signs.length, trees: trees.length, tufts: inside.length, outer: outer.length / 3, crossings: crossings.length, paint: gPaint.idx.length / 6, stains: gDecal.idx.length / 6 },
@@ -582,9 +663,10 @@ export function createStreetScene(config, renderer) {
       center.set(Math.round((px + aimX * 2) / snap) * snap, 0, Math.round((pz + aimZ * 2) / snap) * snap);
       sun.target.position.copy(center);
       sun.position.copy(center).addScaledVector(sunDir, 40);
+      if (playerLight) playerLight.position.set(px, 2.4, pz);
       if (camDist) {
-        scene.fog.near = camDist + 8;
-        scene.fog.far = camDist + 70;
+        scene.fog.near = camDist + haze.near;
+        scene.fog.far = camDist + haze.far;
       }
       if (exitMesh) {
         pulse += dt;

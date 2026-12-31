@@ -241,7 +241,8 @@ export function stepZombies(world, dt) {
     }
 
     // 평소·의심 상태: 순찰·살피기만 한다(공격하지 않는다). 밀려남·겹침 처리는 아래에서 똑같이 받는다.
-    if (q.state !== 'alert') {
+    // 6단계: 쫓다가 사수를 놓친 좀비도 여기로 온다(마지막으로 본 자리로 간다. 때리려던 동작은 마저 한다).
+    if (q.state !== 'alert' || (q.search && !q.sees && q.windup < 0)) {
       if (q.stagger > 0) q.stagger -= dt; else stepCalm(world, q, dt);
       q.x += q.kx * dt;
       q.z += q.kz * dt;

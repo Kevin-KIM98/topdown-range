@@ -158,23 +158,101 @@ export function createZombiesView(config, scene, world, opts = {}) {
   // ── 시야 부채꼴(4단계): 좀비가 보는 범위를 바닥에 옅게 그린다. 모델은 +x 방향을 본다 ──
   const V = config.stealth.vision;
   const half = (V.halfAngle * Math.PI) / 180;
-  const fan = [0, 0, 0];
-  const SEG = 14;
-  for (let i = 0; i <= SEG; i++) { const a = -half + (2 * half * i) / SEG; fan.push(Math.cos(a), 0, Math.sin(a)); }
+  // 6단계: 부채꼴을 은폐물(건물·차·방벽·상자·담)에서 끊어 그린다 → 부채꼴이 닿지 않는 그늘이 숨을 자리다.
+  // 좀비마다 광선 SEG+1개를 쏘아 막히는 거리까지만 그린다. 좀비 전체를 Mesh 하나로(그리기 호출 1번).
+  const SEG = 28;
+  const FAN_VERTS = SEG + 2; // 가운데 + 테두리
+  const fanPos = new Float32Array(L.zombies * FAN_VERTS * 3);
+  const fanCol = new Float32Array(L.zombies * FAN_VERTS * 3);
   const fanIdx = [];
-  for (let i = 1; i <= SEG; i++) fanIdx.push(0, i + 1, i);
+  for (let k = 0; k < L.zombies; k++) for (let i = 1; i <= SEG; i++) fanIdx.push(k * FAN_VERTS, k * FAN_VERTS + i + 1, k * FAN_VERTS + i);
   const fanGeo = new THREE.BufferGeometry();
-  fanGeo.setAttribute('position', new THREE.Float32BufferAttribute(fan, 3));
+  fanGeo.setAttribute('position', new THREE.BufferAttribute(fanPos, 3).setUsage(THREE.DynamicDrawUsage));
+  fanGeo.setAttribute('color', new THREE.BufferAttribute(fanCol, 3).setUsage(THREE.DynamicDrawUsage));
   fanGeo.setIndex(fanIdx);
-  const coneMesh = new THREE.InstancedMesh(fanGeo, new THREE.MeshBasicMaterial({
-    transparent: true, opacity: 0.26, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
+  fanGeo.setDrawRange(0, 0);
+  const coneMesh = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.26, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-  }), L.zombies);
-  coneMesh.count = 0;
+  }));
+  coneMesh.count = 0; // 그린 부채꼴 수(점검용)
   coneMesh.frustumCulled = false;
   coneMesh.renderOrder = 3;
-  coneMesh.setColorAt(0, color.setRGB(1, 1, 1));
   scene.add(coneMesh);
+  const near = []; // 좀비 한 마리의 시야 거리 안에 걸치는 은폐물(광선마다 전부 훑지 않게 먼저 추린다)
+  // (x,z)에서 (dx,dz) 방향으로 max까지 가다가 은폐물에 막히는 거리. 규칙(stealth.js의 sightClear)과 같은 것이 가린다: 가스통만 빼고 전부.
+  function sightLength(x, z, dx, dz, max) {
+    let best = max;
+    for (let k = 0; k < near.length; k++) {
+      const b = near[k];
+      let t0 = 0, t1 = best;
+      if (Math.abs(dx) < 1e-9) { if (x < b.minX || x > b.maxX) continue; }
+      else {
+        let a = (b.minX - x) / dx, c = (b.maxX - x) / dx;
+        if (a > c) { const t = a; a = c; c = t; }
+        if (a > t0) t0 = a;
+        if (c < t1) t1 = c;
+        if (t0 > t1) continue;
+      }
+      if (Math.abs(dz) < 1e-9) { if (z < b.minZ || z > b.maxZ) continue; }
+      else {
+        let a = (b.minZ - z) / dz, c = (b.maxZ - z) / dz;
+        if (a > c) { const t = a; a = c; c = t; }
+        if (a > t0) t0 = a;
+        if (c < t1) t1 = c;
+        if (t0 > t1) continue;
+      }
+      best = t0;
+    }
+    return best;
+  }
+  // slot번 부채꼴을 (x,z)에서 facing 쪽으로 그린다(색 r,g,b).
+  function writeFan(slot, x, z, facing, r, g, b) {
+    const solids = world.targets.solids;
+    const R = V.range;
+    near.length = 0;
+    for (let k = 0; k < solids.length; k++) {
+      const s = solids[k];
+      if (!s.active || s.kind === 'canister') continue;
+      if (s.minX > x + R || s.maxX < x - R || s.minZ > z + R || s.maxZ < z - R) continue;
+      near.push(s);
+    }
+    let o = slot * FAN_VERTS * 3;
+    fanPos[o] = x; fanPos[o + 1] = 0.045; fanPos[o + 2] = z;
+    fanCol[o] = r; fanCol[o + 1] = g; fanCol[o + 2] = b;
+    for (let i = 0; i <= SEG; i++) {
+      const a = facing - half + (2 * half * i) / SEG;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const len = sightLength(x, z, dx, dz, R);
+      o += 3;
+      fanPos[o] = x + dx * len; fanPos[o + 1] = 0.045; fanPos[o + 2] = z + dz * len;
+      fanCol[o] = r; fanCol[o + 1] = g; fanCol[o + 2] = b;
+    }
+  }
+
+  // ── 6단계: 자동 조준 고리. 표적 좀비의 발밑에서 천천히 도는 붉은 조준 표시(그리기 호출 1번) ──
+  const lockTex = canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 9;
+    for (let k = 0; k < 4; k++) { // 네 토막으로 끊긴 고리
+      const a = (k * Math.PI) / 2 + 0.3;
+      ctx.beginPath(); ctx.arc(w / 2, h / 2, 50, a, a + Math.PI / 2 - 0.6); ctx.stroke();
+    }
+    ctx.lineWidth = 7;
+    for (let k = 0; k < 4; k++) { // 안쪽을 가리키는 눈금
+      const a = (k * Math.PI) / 2;
+      ctx.beginPath(); ctx.moveTo(w / 2 + Math.cos(a) * 58, h / 2 + Math.sin(a) * 58); ctx.lineTo(w / 2 + Math.cos(a) * 40, h / 2 + Math.sin(a) * 40); ctx.stroke();
+    }
+  });
+  const lockMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: lockTex, color: 0xff4a32, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false,
+  }));
+  lockMesh.visible = false;
+  lockMesh.frustumCulled = false;
+  lockMesh.renderOrder = 19;
+  scene.add(lockMesh);
 
   // ── 머리 위 표시: ?(의심, 노랑)와 !(발견, 빨강). 카메라를 마주 보는 작은 판 ──
   const markTexture = (ch, fill) => canvasTexture(64, 64, (ctx, w, h) => {
@@ -198,6 +276,20 @@ export function createZombiesView(config, scene, world, opts = {}) {
   };
   const suspectMesh = markMesh('?', '#ffd23a');
   const alertMesh = markMesh('!', '#ff4a3a');
+  // 6단계: 자동 조준 표적의 머리 위 표시(아래를 가리키는 붉은 세모). ?·! 표시가 있으면 그 위에 뜬다.
+  const lockMark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+    map: canvasTexture(64, 64, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.beginPath(); ctx.moveTo(12, 16); ctx.lineTo(w - 12, 16); ctx.lineTo(w / 2, h - 10); ctx.closePath();
+      ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(10,10,12,0.9)'; ctx.stroke();
+      ctx.fillStyle = '#ff4a32'; ctx.fill();
+    }),
+    transparent: true, depthWrite: false, depthTest: false, toneMapped: false, fog: false,
+  }));
+  lockMark.visible = false;
+  lockMark.frustumCulled = false;
+  lockMark.renderOrder = 21;
+  scene.add(lockMark);
   const camQ = { x: 0, y: 0, z: 0, w: 1 }; // 카메라의 방향(판이 카메라를 마주 보게)
 
   // ── 소리 고리: 총소리·폭발이 어디까지 들리는지 바닥에 번지는 고리로 보여 준다(동시에 6개까지) ──
@@ -235,6 +327,8 @@ export function createZombiesView(config, scene, world, opts = {}) {
     meshes,
     stainMesh,
     coneMesh,
+    lockMesh,
+    lockMark,
     noiseMesh,
     suspectMesh,
     alertMesh,
@@ -363,12 +457,10 @@ export function createZombiesView(config, scene, world, opts = {}) {
             if (z.state === 'alert') {
               composeInto(alertMesh.instanceMatrix.array, nAlert++, x, hy, zz, camQ.x, camQ.y, camQ.z, camQ.w, 0.75, 0.75, 0.75);
             } else {
-              const half2 = -z.facing / 2;
-              composeInto(coneMesh.instanceMatrix.array, cones, x, 0.045, zz, 0, Math.sin(half2), 0, Math.cos(half2), V.range, 1, V.range);
-              // 들킴 게이지가 찰수록 흰색 → 노랑 → 주황
+              // 들킴 게이지가 찰수록 흰색 → 노랑 → 주황. 은폐물에서 끊어 그린다(6단계).
               const g = Math.min(1, z.gauge);
-              if (z.state === 'suspect') coneMesh.setColorAt(cones, color.setRGB(1.6, 1.25 - g * 0.6, 0.2));
-              else coneMesh.setColorAt(cones, color.setRGB(1 + g * 0.6, 1 - g * 0.1, 1 - g * 0.9));
+              if (z.state === 'suspect') writeFan(cones, x, zz, z.facing, 1.6, 1.25 - g * 0.6, 0.2);
+              else writeFan(cones, x, zz, z.facing, 1 + g * 0.6, 1 - g * 0.1, 1 - g * 0.9);
               cones += 1;
               if (z.state === 'suspect') composeInto(suspectMesh.instanceMatrix.array, nSuspect++, x, hy, zz, camQ.x, camQ.y, camQ.z, camQ.w, 0.75, 0.75, 0.75);
             }
@@ -397,8 +489,24 @@ export function createZombiesView(config, scene, world, opts = {}) {
       noiseMesh.instanceMatrix.needsUpdate = true;
       noiseMesh.instanceColor.needsUpdate = true;
       coneMesh.count = cones;
-      coneMesh.instanceMatrix.needsUpdate = true;
-      if (coneMesh.instanceColor) coneMesh.instanceColor.needsUpdate = true;
+      fanGeo.setDrawRange(0, cones * SEG * 3);
+      fanGeo.attributes.position.needsUpdate = true;
+      fanGeo.attributes.color.needsUpdate = true;
+      // 6단계: 자동 조준 고리
+      const lock = world.autoAim && world.autoAim.index >= 0 ? list[world.autoAim.index] : null;
+      lockMesh.visible = !!(lock && lock.live && !lock.dying);
+      if (lockMesh.visible) {
+        const lx = lock.prevX + (lock.x - lock.prevX) * alpha, lz = lock.prevZ + (lock.z - lock.prevZ) * alpha;
+        const size = (lock.radius + 0.42) * 2 * (1 + Math.sin(now * 6) * 0.05);
+        lockMesh.position.set(lx, 0.07, lz);
+        lockMesh.rotation.y = now * 1.4;
+        lockMesh.scale.set(size, 1, size);
+        const marked = lock.state !== 'idle' && lock.takedown < 0; // ?·! 표시가 이미 떠 있다
+        lockMark.position.set(lx, 1.95 * HEAD[lock.type] + (marked ? 0.62 : 0.05) + Math.sin(now * 6) * 0.04, lz);
+        lockMark.quaternion.set(camQ.x, camQ.y, camQ.z, camQ.w);
+        lockMark.scale.set(0.42, 0.42, 0.42);
+      }
+      lockMark.visible = lockMesh.visible;
       suspectMesh.count = nSuspect; suspectMesh.instanceMatrix.needsUpdate = true;
       alertMesh.count = nAlert; alertMesh.instanceMatrix.needsUpdate = true;
       for (const type of Object.keys(meshes)) {

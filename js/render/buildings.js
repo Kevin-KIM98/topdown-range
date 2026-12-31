@@ -78,7 +78,7 @@ function fillRegion(ctx, reg, img, widthM, tileM, heightM = widthM) {
 // img: 재질 그림(3-G). 있으면 벽돌·회벽·옥상 자갈·잔디 칸을 그 그림으로 채우고, 창문·얼룩은 그 위에 그린다.
 function drawAtlas(ctx, img = null, tile = null) {
   // 벽돌
-  if (img) {
+  if (img && img.brick) {
     fillRegion(ctx, R.brick, img.brick, 9, tile.brick, 3.3);
     stains(ctx, R.brick, 10, 'rgba(30,24,20,0.18)', 9);
     upperWindows(ctx, R.brick, '#d8d2c4');
@@ -99,7 +99,7 @@ function drawAtlas(ctx, img = null, tile = null) {
     upperWindows(ctx, R.brick, '#d8d2c4');
   }
   // 회벽
-  if (img) {
+  if (img && img.plaster) {
     fillRegion(ctx, R.plaster, img.plaster, 9, tile.plaster, 3.3);
     stains(ctx, R.plaster, 12, 'rgba(70,64,56,0.16)', 13);
     upperWindows(ctx, R.plaster, '#5a5f63');
@@ -116,7 +116,7 @@ function drawAtlas(ctx, img = null, tile = null) {
     upperWindows(ctx, R.plaster, '#5a5f63');
   }
   // 자갈 옥상
-  if (img) fillRegion(ctx, R.gravel, img.gravel, 9, tile.gravel);
+  if (img && img.gravel) fillRegion(ctx, R.gravel, img.gravel, 9, tile.gravel);
   else {
     ctx.fillStyle = '#8c877d';
     ctx.fillRect(R.gravel[0], R.gravel[1], 384, 384);
@@ -149,7 +149,7 @@ function drawAtlas(ctx, img = null, tile = null) {
     }
   }
   // 잔디
-  if (img) fillRegion(ctx, R.grass, img.grass, 7.6, tile.grass);
+  if (img && img.grass) fillRegion(ctx, R.grass, img.grass, 7.6, tile.grass);
   else {
     ctx.fillStyle = '#56713a';
     ctx.fillRect(R.grass[0], R.grass[1], 384, 384);

@@ -596,7 +596,7 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     C(10, '폰에서는 터치 조작법, PC에서는 키보드·마우스 조작법이 보인다');
     check(s.howMouse && !s.howTouch, 'PC: 키보드·마우스 조작법이 보인다', `키보드·마우스 ${s.howMouse}, 터치 ${s.howTouch}`);
 
-    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"를 누르면 거리에서 임무가 바로 시작된다');
+    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"에서 스테이지(6. 주택가 거리)를 고르면 거리에서 임무가 시작된다');
     await page.click('#btn-play-practice');
     await g.run(180);
     s = await B();
@@ -623,14 +623,17 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     check(s.mode === 'practice' && s.id === 'smg' && s.ammos.join() === '30,25,6,12,5' && s.counts.join() === '1,0,0,0,0' && s.decals === 0 && s.casings === 0 && s.gren === 4 && s.craters === 0,
       '하던 판이 정리된다(무기·탄·부착물·수류탄·바닥 흔적 모두 처음대로)', `${s.id} ${s.ammos.join('/')}, 탄흔 ${s.decals}, 탄피 ${s.casings}, 수류탄 ${s.gren}`);
 
-    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"를 누르면 거리에서 임무가 바로 시작된다');
+    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"에서 스테이지(6. 주택가 거리)를 고르면 거리에서 임무가 시작된다');
     await page.click('#btn-play-mission');
+    // 5단계: "잠입 임무"는 스테이지 고르기 화면을 연다. "전부 열기"를 켜고 6번(주택가 거리 = 4단계의 거리)을 고른다.
+    if (!(await page.evaluate(() => window.__range.progress.unlockAll))) await page.click('#btn-unlock');
+    await page.click('#stage-list [data-stage="5"]');
     await install(page); // 맵이 거리로 바뀌어 세계가 새로 만들어졌다: 도우미가 새 세계를 보게 다시 건다
     await g.run(3);
     const w0 = await B();
     await g.run(150);
     const w1 = await B();
-    check(!w0.menu && w0.mode === 'mission' && w0.map === 'street' && w1.alive === 26, 'PC: "잠입 임무" → 거리에서 임무가 바로 시작되고 좀비 26마리가 배치되어 있다', `상태 ${w0.mode}, 맵 ${w0.map}, 좀비 ${w1.alive}마리`);
+    check(!w0.menu && w0.mode === 'mission' && w0.map === 'street' && w1.alive === 26, 'PC: "잠입 임무" → 스테이지 6 → 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${w0.mode}, 맵 ${w0.map}, 좀비 ${w1.alive}마리`);
     await g.shot('pc-s3b-wave.png');
 
     C(11, '게임 중 "메인" 버튼과 결과 화면의 "메인으로" 버튼으로 시작 화면에 돌아오고, 다시 들어가면 처음 상태다');
@@ -680,12 +683,15 @@ async function runStage3b({ browser, url, openGame, criterion, check, near, perf
     const sizes = await page.evaluate(() => ['btn-play-practice', 'btn-play-mission'].map((id) => { const q = document.getElementById(id).getBoundingClientRect(); return { w: q.width, h: q.height }; }));
     check(sizes.every((q) => q.h >= 56 && q.w >= 260), '모드 버튼이 손가락으로 누르기에 충분히 크다', sizes.map((q) => `${Math.round(q.w)}×${Math.round(q.h)}`).join(', '));
 
-    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"를 누르면 거리에서 임무가 바로 시작된다');
+    C(9, '"연습"을 누르면 좀비 없는 사격장이, "잠입 임무"에서 스테이지(6. 주택가 거리)를 고르면 거리에서 임무가 시작된다');
     await page.tap('#btn-play-mission');
+    // 5단계: "잠입 임무"는 스테이지 고르기 화면을 연다. "전부 열기"를 켜고 6번(주택가 거리 = 4단계의 거리)을 고른다.
+    if (!(await page.evaluate(() => window.__range.progress.unlockAll))) await page.tap('#btn-unlock');
+    await page.tap('#stage-list [data-stage="5"]');
     await install(page); // 맵이 거리로 바뀌었다
     await g.run(150);
     s = await B();
-    check(!s.menu && s.touchShown && s.mode === 'mission' && s.map === 'street' && s.alive === 26, '폰: "잠입 임무"를 누르면 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${s.mode}, 맵 ${s.map}, 좀비 ${s.alive}마리`);
+    check(!s.menu && s.touchShown && s.mode === 'mission' && s.map === 'street' && s.alive === 26, '폰: "잠입 임무" → 스테이지 6 → 거리에서 임무가 시작되고 좀비 26마리가 배치되어 있다', `상태 ${s.mode}, 맵 ${s.map}, 좀비 ${s.alive}마리`);
     await g.shot('phone-s3b-f-wave.png');
 
     C(11, '게임 중 "메인" 버튼과 결과 화면의 "메인으로" 버튼으로 시작 화면에 돌아오고, 다시 들어가면 처음 상태다');

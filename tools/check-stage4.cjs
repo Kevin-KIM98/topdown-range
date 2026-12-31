@@ -216,7 +216,9 @@ async function runStage4({ browser, url, openGame, aimStick, criterion, check, n
     const seen2 = await runM(60, { godmode: true });
     s = await M();
     r1 = s.zs.find((q) => q.i === R.i);
-    check(r1.state === 'alert' && count([...seen1.events, ...seen2.events], 'zombieAlert') >= 1 && s.st.spotted === 1, '머물러 있으면 발견된다', `상태 ${r1.state}, 들킨 횟수 ${s.st.spotted}`);
+    // (들킨 횟수는 1 또는 2다: 차 뒤 장면에서 옆길 순찰 좀비가 먼저 발견했다가 포기한 뒤라면 한 번 더 세어진다. 7단계부터 좀비가 빨라 포기도 빠르다.
+    //  "함께 들키면 한 번으로 센다"는 규칙 테스트가 본다. 여기서는 이 좀비가 발견했는지를 본다.)
+    check(r1.state === 'alert' && count([...seen1.events, ...seen2.events], 'zombieAlert') >= 1 && s.st.spotted >= 1 && s.st.spotted <= 2, '머물러 있으면 발견된다', `상태 ${r1.state}, 들킨 횟수 ${s.st.spotted}`);
     await page.evaluate((v) => { window.__range.world.config.stealth.noise.scream = v; }, scream0);
 
     C(10, '화면: 상태 표시, 탈출 방향 화살표, 작은 지도, ?·! 표시, 시야 부채꼴이 보인다. 폰 세로 화면에서 "제거" 단추가 눌린다');

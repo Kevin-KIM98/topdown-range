@@ -344,6 +344,24 @@ export const CONFIG = {
     alertFirst: true, // 쫓아오는 좀비를 먼저 잡는다
     exclude: ['sniper'], // 자동 조준을 쓰지 않는 무기(저격총은 손으로 세밀하게 맞춘다)
   },
+  // ── 8단계: 들키면 숨어 있던 좀비가 계속 나온다(design/plan-stage8.md). 총수에는 한도가 없다 ──
+  reinforce: {
+    enabled: true, // ?reinforce=0으로 끈다(다른 단계 점검용)
+    firstDelay: 2, // 들킨 뒤 첫 무리까지(초)
+    // 스테이지 1~3 / 4~7 / 8~10: 간격(초)과 한 무리의 마리 수("세게" — 영주 선택)
+    tiers: [{ interval: 5, size: 3 }, { interval: 4, size: 4 }, { interval: 3, size: 5 }],
+    stopAfter: 8, // 아무도 사수를 못 본 채 이만큼(초) 지나면 멈춘다(좀비가 쫓기를 그만두는 시간과 같다)
+    retry: 0.5, // 자리가 없어(40마리가 찼다) 못 나왔을 때 다시 보는 간격(초)
+    minDist: 10, // 사수에게서 이보다 가까운 자리에서는 나오지 않는다(m)
+    maxDist: 28, // 이 안의 자리를 먼저 쓴다(m)
+    jitter: 4, // 자리 고르기에 섞는 무작위(m) — 매번 같은 문에서만 나오지 않게
+    bruteFromStage: 4, // 이 스테이지부터 덩치가 섞인다
+    bruteEvery: 5, // 몇 번째 무리마다 덩치 한 마리
+    emergeTime: 0.5, // 벽에서 나오는 시간(초). 이 동안은 움직이지도 때리지도 못한다
+    // 나오는 자리: 이보다 높고 굵은 물체(건물·창고·컨테이너)의 벽에서 wallGap만큼 떨어진 곳, 변을 따라 pointStep 간격
+    minHeight: 2.2, minSize: 1.6, wallGap: 0.75, pointStep: 3,
+    bushHeight: 1.2, bushSize: 4, // 넓은 수풀(공원의 산울타리 마당)도 숨어 있던 자리로 친다
+  },
   // ── 4단계 16번: 좀비 실사 모델(시험). 걷는 동작을 자세 12장으로 구운 자료(tools/zombie-model.cjs) ──
   zombieModel: {
     url: 'assets/models/zombie.json',

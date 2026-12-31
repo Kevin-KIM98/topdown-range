@@ -32,6 +32,10 @@ export function createZombies(config) {
       limp: false, // 다리를 맞아 절뚝거린다
       spin: 0, // 팔을 맞아 몸이 돌아간 각도(금방 돌아온다. 화면용)
       zone: '', // 마지막으로 맞은 부위
+      // 8단계: 증원으로 나온 좀비
+      emerge: 0, // 벽에서 나오는 중인 남은 시간(이 동안은 움직이지도 때리지도 못한다. 맞기는 한다)
+      emergeX: 0, emergeZ: 0, // 나오는 방향(벽 바깥쪽)
+      reinforced: false,
     })),
     alive: 0, // 살아서 움직이는 수(쓰러진 것 제외)
     spawned: 0,
@@ -75,6 +79,7 @@ export function spawnZombie(world, type, x, z, post = null) {
   slot.deadFor = 0;
   slot.hitAt = -1;
   slot.armL = false; slot.armR = false; slot.limp = false; slot.spin = 0; slot.zone = '';
+  slot.emerge = 0; slot.emergeX = 0; slot.emergeZ = 0; slot.reinforced = false;
   clearStealth(slot, world.time);
   if (post) initPost(slot, post);
   zs.alive += 1;
@@ -239,6 +244,9 @@ export function stepZombies(world, dt) {
       }
       continue;
     }
+
+    // 8단계: 벽에서 나오는 중에는 서 있기만 한다.
+    if (q.emerge > 0) { q.emerge -= dt; if (q.emerge < 1e-9) q.emerge = 0; continue; }
 
     // 평소·의심 상태: 순찰·살피기만 한다(공격하지 않는다). 밀려남·겹침 처리는 아래에서 똑같이 받는다.
     // 6단계: 쫓다가 사수를 놓친 좀비도 여기로 온다(마지막으로 본 자리로 간다. 때리려던 동작은 마저 한다).

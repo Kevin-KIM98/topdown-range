@@ -22,6 +22,7 @@ function emptyMission(clear = true) {
   const config = { ...CITY, mission: { exit: M.mission.exit, zombies: [] } };
   const world = createWorld(config, createRng(4));
   if (clear) for (const s of world.targets.solids) if (s.kind !== 'wall') s.active = false;
+  world.reinforce.enabled = false; // 8단계 증원은 tests/reinforce.test.js에서 따로 본다(여기서는 규칙 하나씩)
   startMission(world);
   world.events.clear();
   return world;

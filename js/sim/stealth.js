@@ -362,6 +362,11 @@ function followPath(q, speed, dt, turn) {
     const d = Math.hypot(dx, dz);
     const last = q.pathAt === q.pathLen - 1;
     if (d <= (last ? 0.12 : 0.3)) { q.pathAt += 1; continue; }
+    // 8단계: 여럿이 같은 길목에 몰리면 서로 밀려 그 지점에 닿지 못한다 → 다음 지점에 더 가까워졌으면 지나친 것으로 친다.
+    if (!last) {
+      const nx = q.path[q.pathAt * 2 + 2], nz = q.path[q.pathAt * 2 + 3];
+      if (Math.hypot(nx - q.x, nz - q.z) < Math.hypot(nx - px, nz - pz)) { q.pathAt += 1; continue; }
+    }
     const step = Math.min(d, speed * dt);
     q.x += (dx / d) * step;
     q.z += (dz / d) * step;

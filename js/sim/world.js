@@ -15,6 +15,7 @@ import { createGame, stepGame, startMission, resetWorld } from './game.js';
 import { createStealth, emitNoise, tryTakedown } from './stealth.js';
 import { createArsenal, stepArsenal } from './arsenal.js';
 import { createAutoAim, stepAutoAim } from './autoaim.js';
+import { createReinforce, stepReinforce } from './reinforce.js';
 
 export function createInput() {
   return {
@@ -41,6 +42,7 @@ export function createInput() {
 
 export function createWorld(config = CONFIG, rng = createRng(20261128)) {
   const arsenal = createArsenal(config);
+  const targets = createTargets(config);
   return {
     config,
     rng,
@@ -48,13 +50,14 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
     player: createPlayer(config.player),
     arsenal, // 3-B: 무기 3종
     weapon: arsenal.slots[0], // 지금 든 무기(교체하면 바뀐다)
-    targets: createTargets(config),
+    targets,
     grenades: createGrenades(config),
     craters: createCraters(config.limits.craters),
     zombies: createZombies(config),
     game: createGame(config),
     stealth: createStealth(), // 4단계: 들킴 게이지·제거 대상·기록
     autoAim: createAutoAim(), // 6단계: 자동 조준 표적
+    reinforce: createReinforce(config, targets.solids), // 8단계: 들키면 나오는 증원
     events: new EventQueue(192),
     stats: { shots: 0, hits: 0, explosions: 0 },
   };
@@ -249,6 +252,7 @@ export function stepWorld(world, input, dt) {
 
   // 좀비(실패한 뒤에는 멈춘다) → 임무 진행(탈출 판정)·체력 회복
   if (game.mode !== 'lost') stepZombies(world, dt);
+  stepReinforce(world, dt); // 8단계: 쫓기는 동안 숨어 있던 좀비가 나온다
   stepGame(world, dt);
   // 좀비에게 맞거나 판이 끝나면 조준경에서 나온다.
   if (player.scoped) {

@@ -81,6 +81,8 @@ async function openGame(browser, url, kind, scale = 1, query = '?start=practice'
   let full = query.includes('hero=') ? query : `${query}${query ? '&' : '?'}hero=0`;
   // 3-F: 화면 필터(미니어처 흐림·색감)도 기존 기준 점검에서는 끈다(post=0). 필터는 check-stage3c.cjs(거리)가 따로 확인한다.
   if (!full.includes('post=')) full += '&post=0';
+  // 8단계: 들키면 나오는 증원도 기존 기준 점검에서는 끈다(reinforce=0). 증원은 check-stage8.cjs가 따로 확인한다.
+  if (!full.includes('reinforce=')) full += '&reinforce=0';
   await page.goto(url + full, { waitUntil: 'load', timeout: 90000 });
   await page.waitForFunction(() => window.__range && window.__range.ui && window.__range.shooter.ready, null, { timeout: 90000 });
   await page.waitForTimeout(300);

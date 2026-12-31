@@ -298,6 +298,19 @@ body.mouse #view { cursor: none; } /* PC에서는 조준점이 마우스 커서�
 /* 6단계: 은폐물 뒤에 숨어 있을 때(초록), 쫓기다가 시야를 끊었을 때(주황) */
 #mission-bar.hiding #mission-status { color: #a9f0c0; background: rgba(20, 60, 40, 0.8); }
 #mission-bar.spotted.lost #mission-status { color: #fff; background: rgba(170, 100, 20, 0.88); }
+/* 8단계: 숨어 있던 좀비가 나오는 동안 깜빡인다 */
+#reinforce-tag {
+  padding: 2px 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: rgba(200, 30, 24, 0.9);
+  animation: reinforce-blink 0.7s steps(2, start) infinite;
+}
+#reinforce-tag.hidden { display: none; }
+@keyframes reinforce-blink { to { opacity: 0.35; } }
 /* 들킴 게이지: 좀비 시야 안에 있으면 차오른다 */
 #expose { width: 120px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
 #expose i { display: block; width: 0; height: 100%; background: #ffd23a; }

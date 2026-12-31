@@ -42,7 +42,7 @@ function serve() {
   page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
   page.on('response', (r) => { if (r.status() >= 400) logs.push(`${r.status()} ${r.url()}`); });
 
-  await page.goto(url + 'index.html?start=mission&map=alley', { timeout: 120000 });
+  await page.goto(url + 'index.html?start=mission&map=alley&reinforce=0', { timeout: 120000 });
   await page.waitForFunction(() => {
     const r = window.__range;
     return r && r.shooter.ready && r.zombiesView.model.ready && (!r.stage.surfaces || r.stage.surfaces.ready) && (!r.targetsView.places || r.targetsView.places.state.ready);

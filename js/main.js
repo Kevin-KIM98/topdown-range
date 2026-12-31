@@ -33,6 +33,7 @@ const damageNumbers = createDamageNumbers(CONFIG, $('dmg-layer'));
 // 효과 켜기/끄기(기획서 5번, 3-F에서 "필터" 추가)
 // 6단계: "자동조준"(기본 켬. ?autoaim=0으로 끈다)
 const params0 = new URLSearchParams(window.location.search);
+const reinforceOn = params0.get('reinforce') !== '0'; // 8단계: 들키면 나오는 증원
 const settings = { tracer: true, laser: true, shake: true, post: params0.get('post') !== '0', autoAim: params0.get('autoaim') !== '0' };
 
 const input = createInput(CONFIG, {
@@ -78,6 +79,7 @@ const ui = createUi(CONFIG, {
   missionBar: $('mission-bar'),
   missionStatus: $('mission-status'),
   exposeBar: $('expose-bar'),
+  reinforceTag: $('reinforce-tag'),
   exitArrow: $('exit-arrow'),
   exitDist: $('exit-dist'),
   minimap: $('minimap'),
@@ -124,6 +126,7 @@ function buildSession(mapId) {
   const stage = buildScene(config, renderer);
   const scene = stage.scene;
   const world = createWorld(config);
+  world.reinforce.enabled = reinforceOn && !!config.reinforce.enabled; // 8단계: ?reinforce=0으로 끈다(다른 단계 점검용)
   const followCam = new FollowCamera(config);
   const shooter = createShooter(config, { hero: useHero });
   scene.add(shooter.group);
@@ -232,6 +235,13 @@ function handleEvent(e, world, aimX, aimZ, breakable) {
       case 'zombieDie':
         impacts.onZombieDie(e);
         zombiesView.addStain(e.x, e.z, e.material);
+        break;
+      case 'zombieSpawn':
+        // 8단계: 증원으로 나온 좀비는 나온 자리에 먼지가 인다(처음부터 서 있는 좀비는 아니다).
+        if (world.zombies.list[e.index].reinforced) impacts.onEmerge(e);
+        break;
+      case 'reinforce':
+        if (e.total === e.count) ui.toast('숨어 있던 좀비가 나옵니다');
         break;
       case 'gameWon':
         onStageCleared();

@@ -72,6 +72,7 @@ function stainTexture() {
 // opts.model = 실사 좀비 모델을 쓸 것인가. 불러오는 동안, 그리고 못 불러왔을 때는 도형 좀비가 그대로 보인다.
 export function createZombiesView(config, scene, world, opts = {}) {
   const Z = config.zombie;
+  const EMERGE = (config.reinforce && config.reinforce.emergeTime) || 0.5; // 8단계: 벽에서 나오는 시간
   const L = config.limits;
   const A = config.arena;
   const color = new THREE.Color();
@@ -466,8 +467,17 @@ export function createZombiesView(config, scene, world, opts = {}) {
             }
           }
         }
+        // 8단계: 증원으로 나오는 좀비는 벽 쪽에서 작게 시작해 걸어 나오며 제 크기가 된다.
+        let px = x, pz = zz;
+        if (z.emerge > 0 && !z.dying) {
+          const k = 1 - Math.min(1, z.emerge / EMERGE);
+          size *= 0.35 + 0.65 * k;
+          px -= z.emergeX * (1 - k) * 0.6;
+          pz -= z.emergeZ * (1 - k) * 0.6;
+          lean = -0.35 * (1 - k);
+        }
         pose(-(z.facing + (z.spin || 0)), lean, sway);
-        composeInto(mesh.instanceMatrix.array, slot, x, y, zz, q.x, q.y, q.z, q.w, size, size * scaleY, size);
+        composeInto(mesh.instanceMatrix.array, slot, px, y, pz, q.x, q.y, q.z, q.w, size, size * scaleY, size);
         // 맞은 직후에는 잠깐 밝게 번쩍인다.
         const flash = now - z.hitAt < 0.07 && !z.dying;
         // 은밀 제거할 수 있는 좀비는 살짝 초록빛으로 밝힌다.

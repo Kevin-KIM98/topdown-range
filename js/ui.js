@@ -45,6 +45,7 @@ export function createUi(config, dom, settings) {
   let shownStatus = '';
   let shownLevel = '';
   let shownMood = '';
+  let shownReinforce = false;
   let shownExpose = -1;
   let shownTakedown = null;
   let shownArrow = '';
@@ -273,7 +274,7 @@ export function createUi(config, dom, settings) {
           dom.resultSub.textContent = allDone ? `스테이지 10개를 모두 빠져나왔습니다 · 가장 빠른 기록의 합 ${clock(stage.total)}`
             : won ? (stage && stage.pending ? '퇴로를 확보했습니다 · 다음 스테이지는 준비 중입니다' : '퇴로를 확보하고 빠져나왔습니다')
               : `탈출 지점까지 ${Math.round(game.exitDist)}m를 남기고 쓰러졌습니다`;
-          dom.resultStats.textContent = `걸린 시간 ${clock(game.time)}${won && stage && stage.newBest ? ' (새 기록)' : ''} · 은밀 제거 ${st.takedowns} · 들킨 횟수 ${st.spotted}`;
+          dom.resultStats.textContent = `걸린 시간 ${clock(game.time)}${won && stage && stage.newBest ? ' (새 기록)' : ''} · 은밀 제거 ${st.takedowns} · 들킨 횟수 ${st.spotted} · 쓰러뜨린 좀비 ${world.zombies.killed}`;
           dom.next.classList.toggle('hidden', !(won && stage && stage.next));
         }
       }
@@ -291,6 +292,9 @@ export function createUi(config, dom, settings) {
           dom.missionBar.classList.toggle('suspect', level === 'suspect');
           dom.missionBar.classList.toggle('spotted', level === 'spotted');
         }
+        // 8단계: 숨어 있던 좀비가 나오는 동안 "증원 중"
+        const more = !!(world.reinforce && world.reinforce.active);
+        if (more !== shownReinforce) { shownReinforce = more; dom.reinforceTag.classList.toggle('hidden', !more); }
         const mood = lost ? 'lost' : hiding ? 'hiding' : '';
         if (mood !== shownMood) {
           shownMood = mood;

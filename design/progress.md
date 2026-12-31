@@ -1171,3 +1171,5 @@
   안쪽은 못 보고 가장자리는 봄 / 발견 5.0초 뒤 계단실에서 나와 공격, 그동안 "발견됨!" 유지 / 사다리를 탄 지 3.6초 뒤 좀비가 문으로 나옴 /
   기관단총 9발이 아래 좀비에게 안 맞고 옥상 좀비는 쓰러짐 / 수류탄 안내 / 10곳 모두 옥상에 섬 / 지도 사다리 표시 9/10곳에서 읽힘 / 그리기 호출 최대 79번 / 콘솔 오류 0건.
 - 폰 페이지와 같은 환경: 뒷골목에서 올라가기 → 옥상 → 저격총(소음기)·조준경 → 사다리로 내려오기 → 들켜서 증원 3마리("증원 중") → 항구 컨테이너 옥상까지 오류 없이 동작(그리기 호출 42~71번).
+- 9단계 코드로 발사 점검 36/36 통과 → 폰 주소에 올림: 버전 `1798740693-6ecd`(8·9단계를 함께. `index.html`(= `tools/phone-page.html`), `css/main.css`, `js/` 22개:
+  `config` `input` `main` `stages` `ui`, `render/` `camera` `impacts` `roof`(새) `shooter` `street` `zombies`, `sim/` `autoaim` `explosions` `game` `grenades` `maps` `player` `reinforce`(새) `roof`(새) `stealth` `world` `zombies`).

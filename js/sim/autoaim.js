@@ -21,11 +21,12 @@ export function resetAutoAim(a) {
 function lineClear(world, q, d) {
   const { player } = world;
   if (d <= q.radius + 1e-6) return true;
+  if (player.level === 1) return true; // 9단계: 같은 옥상 위에는 가릴 것이 없다
   castRay(world.targets.solids, player.x, player.z, (q.x - player.x) / d, (q.z - player.z) / d, d - q.radius, ray);
   return !ray.hit;
 }
 
-const usable = (q) => q.live && !q.dying && !(q.takedown >= 0);
+const usable = (q) => q.live && !q.dying && !(q.takedown >= 0) && !(q.inside > 0);
 
 // 한 스텝: 표적을 고른다. enabled가 false면 표적을 놓는다. 돌려주는 값은 표적 좀비(없으면 null).
 export function stepAutoAim(world, enabled, dt) {
@@ -42,7 +43,7 @@ export function stepAutoAim(world, enabled, dt) {
   let curD = 0;
   if (cur) {
     curD = Math.hypot(cur.x - player.x, cur.z - player.z);
-    if (!usable(cur) || curD > range + A.keepExtra) cur = null;
+    if (!usable(cur) || cur.level !== player.level || curD > range + A.keepExtra) cur = null;
     else if (lineClear(world, cur, curD)) a.blockedFor = 0;
     else {
       a.blockedFor += dt;
@@ -54,7 +55,7 @@ export function stepAutoAim(world, enabled, dt) {
   let best = null, bestD = Infinity, bestAlert = false;
   for (let i = 0; i < list.length; i++) {
     const q = list[i];
-    if (!usable(q)) continue;
+    if (!usable(q) || q.level !== player.level) continue; // 9단계: 같은 층의 좀비만 겨눈다
     const d = Math.hypot(q.x - player.x, q.z - player.z);
     if (d > range) continue;
     const alert = A.alertFirst && q.state === 'alert';

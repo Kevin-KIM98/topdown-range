@@ -28,6 +28,7 @@ export function configForMap(base, id) {
     targets: { ...base.targets, zones: [], destructible: !!M.destructible, layout: { crates: M.crates || [], boards: [], barriers: M.barriers || [], blocks } },
     canister: { ...base.canister, positions: M.canisters || [] },
     zombie: { ...base.zombie, pathCell: M.pathCell || base.zombie.pathCell },
+    roofSite: M.roof || null, // 9단계: 저격 건물({ x, z, door: [변, 치우침], ladder: [변, 치우침] })
     mission: M.mission || null, // 4단계: 잠입 임무(탈출 지점·좀비 배치). 없는 맵에서는 임무를 시작해도 좀비가 없다
     // 5단계: 안개·밤 스테이지는 좀비가 보는 거리가 짧다(맵의 vision에 적힌 값만 바꿔 끼운다)
     stealth: M.vision ? { ...base.stealth, vision: { ...base.stealth.vision, ...M.vision } } : base.stealth,

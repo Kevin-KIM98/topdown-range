@@ -13,6 +13,12 @@ export function createPlayer(cfg) {
     lastHitAt: -Infinity, // 마지막으로 맞은 시각
     scoped: false, // 조준경(1인칭 저격 모드)을 보는 중인가
     pitch: 0, // 조준경으로 위아래를 보는 각도(라디안, 위가 +). 조준경을 안 볼 때는 0
+    // 9단계: 옥상
+    level: 0, // 0 = 땅, 1 = 저격 건물의 옥상
+    y: 0, // 발 높이(m). 화면과 조준경 눈높이에 쓴다
+    climb: 0, climbTime: 0, climbTo: 0, // 오르내리는 중인 남은 시간, 전체 시간, 도착할 층
+    climbX: 0, climbZ: 0, climbFromX: 0, climbFromZ: 0,
+    inside: 0, // 계단(건물 안)에 있는 남은 시간: 보이지도 맞지도 않는다
   };
 }
 
@@ -24,6 +30,7 @@ export function resetPlayer(p, cfg) {
   p.lastHitAt = -Infinity;
   p.scoped = false;
   p.pitch = 0;
+  p.level = 0; p.y = 0; p.climb = 0; p.inside = 0; p.climbTo = 0;
 }
 
 // 반지름 radius인 원(obj.x, obj.z)이 사각형 s에 겹치면 가장 가까운 바깥으로 밀어낸다.
@@ -98,7 +105,7 @@ export function stepPlayer(p, input, dt, cfg, arena, solids, zombies) {
   if (zombies) {
     for (let i = 0; i < zombies.length; i++) {
       const q = zombies[i];
-      if (!q.live || q.dying) continue;
+      if (!q.live || q.dying || q.level === 1 || q.inside > 0) continue; // 옥상·계단의 좀비는 땅의 사수를 막지 않는다
       const dx = p.x - q.x;
       const dz = p.z - q.z;
       const min = p.radius + q.radius;

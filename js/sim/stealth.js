@@ -3,6 +3,7 @@
 
 import { damageZombie } from './zombies.js';
 import { computeField, tracePath, clearLine } from './pathfield.js';
+import { sees as canSee, markSeen } from './roof.js';
 
 const RAD = Math.PI / 180;
 const PATH_POINTS = 320; // 좀비 한 마리가 기억하는 길의 지점 수
@@ -33,7 +34,7 @@ export function addStealthFields(q) {
   q.peak = 0; // 이번에 보인 동안의 최대 게이지
   q.sees = false; // 지금 사수가 보이는가
   q.visionAt = 0; // 다음에 시야를 확인할 시각
-  q.lastSeenX = 0; q.lastSeenZ = 0;
+  q.lastSeenX = 0; q.lastSeenZ = 0; q.lastSeenLevel = 0; // 마지막으로 본 자리와 층(9단계: 0 = 땅, 1 = 옥상)
   q.lostFor = 0; // 쫓는 중 사수를 못 본 시간
   q.search = false; // 쫓다가 놓쳐서 마지막으로 본 자리로 가는 중(6단계)
   q.blocked = false; // 시야 거리 안인데 은폐물에 막혀 사수를 못 본다(6단계: "숨음" 표시용)
@@ -69,16 +70,17 @@ export function clearStealth(q, time) {
   q.lostFor = 0;
   q.route = null; q.routeAt = 0; q.wait = 0; q.sweep = false;
   q.look = 0; q.taskTime = 0; q.pathLen = 0; q.pathAt = 0;
-  q.takedown = -1; q.known = false;
+  q.takedown = -1; q.known = false; q.lastSeenLevel = 0;
   q.noticed.fill(0);
 }
 
 // (x0,z0)에서 (x1,z1)이 보이는가: 건물·차·방벽·상자·벽이 사이에 있으면 안 보인다(가스통은 작아서 가리지 않는다).
-export function sightClear(solids, x0, z0, x1, z1) {
+// skip = 건너뛸 물체(9단계: 옥상에 선 쪽의 건물), minHeight = 이보다 낮은 것은 가리지 않는다(위아래로 볼 때).
+export function sightClear(solids, x0, z0, x1, z1, skip = null, minHeight = 0) {
   const dx = x1 - x0, dz = z1 - z0;
   for (let k = 0; k < solids.length; k++) {
     const s = solids[k];
-    if (!s.active || s.kind === 'canister') continue;
+    if (!s.active || s.kind === 'canister' || s === skip || s.height < minHeight) continue;
     let t0 = 0, t1 = 1;
     if (Math.abs(dx) < 1e-9) { if (x0 < s.minX || x0 > s.maxX) continue; }
     else {
@@ -113,7 +115,7 @@ export function inCone(world, q, x, z, range) {
 }
 
 // q가 (tx,tz)까지 갈 길을 정한다. 곧장 갈 수 있으면 한 지점, 아니면 길 찾기 표를 만들어 따라간다.
-function pathTo(world, q, tx, tz) {
+export function pathTo(world, q, tx, tz) {
   const zs = world.zombies;
   const solids = world.targets.solids;
   q.pathAt = 0;
@@ -136,7 +138,8 @@ function wake(world, q) {
   q.task = 'chase';
   q.gauge = 1; q.peak = 0; q.lostFor = 0; q.takedown = -1;
   // 발견한 순간에는 사수가 어디 있는지 안다(맞았거나, 봤거나, 옆 좀비가 소리쳤다). 그 뒤로는 보이는 동안만 안다(6단계).
-  q.sees = true; q.search = false; q.lastSeenX = world.player.x; q.lastSeenZ = world.player.z;
+  q.sees = true; q.search = false;
+  markSeen(world, q);
   const e = world.events.push('zombieAlert');
   e.index = q.index; e.material = q.type; e.x = q.x; e.z = q.z;
 }
@@ -172,7 +175,10 @@ export function setAlert(world, q, scream) {
 
 // 의심 상태로 만들어 (x,z)를 살피러 보낸다.
 export function setSuspect(world, q, x, z) {
-  if (!q.live || q.dying || q.state === 'alert' || q.takedown >= 0) return;
+  if (!q.live || q.dying || q.state === 'alert' || q.takedown >= 0 || q.level === 1 || q.inside > 0) return;
+  // 9단계: 옥상에서 난 소리·옥상에서 본 사수 → 그 건물의 문 앞을 살핀다(의심만으로는 올라오지 않는다).
+  const roof = world.roof;
+  if (roof && roof.solid.active && x >= roof.solid.minX && x <= roof.solid.maxX && z >= roof.solid.minZ && z <= roof.solid.maxZ) { x = roof.door.x; z = roof.door.z; }
   const was = q.state;
   q.state = 'suspect';
   q.task = 'goto';
@@ -225,6 +231,7 @@ export function stepAwareness(world, dt) {
   for (let i = 0; i < list.length; i++) {
     const q = list[i];
     if (!q.live || q.dying) continue;
+    if (q.inside > 0) { q.sees = false; q.blocked = false; continue; } // 9단계: 계단 안에서는 아무것도 못 본다
     const dx = player.x - q.x, dz = player.z - q.z;
     const d = Math.hypot(dx, dz);
 
@@ -245,14 +252,20 @@ export function stepAwareness(world, dt) {
     const tick = world.time >= q.visionAt - 1e-9;
     if (tick) {
       q.visionAt = world.time + V.interval;
-      const los = d <= V.knownRange ? sightClear(solids, q.x, q.z, player.x, player.z) : false;
+      const los = d <= V.knownRange ? canSee(world, q) : false;
       if (los) q.known = true;
       q.blocked = d <= V.range && !los;
       if (q.state === 'alert') {
-        q.sees = d <= V.chaseRange && (d <= V.knownRange ? los : sightClear(solids, q.x, q.z, player.x, player.z));
+        q.sees = d <= V.chaseRange && (d <= V.knownRange ? los : canSee(world, q));
         // 6단계: 보이는 동안만 사수의 위치를 안다. 가려지면 마지막으로 본 자리로 간다.
-        if (q.sees) { q.lastSeenX = player.x; q.lastSeenZ = player.z; q.search = false; }
-        else if (!q.search) { q.search = true; q.taskTime = 0; pathTo(world, q, q.lastSeenX, q.lastSeenZ); }
+        if (q.sees) { markSeen(world, q); q.search = false; }
+        else if (!q.search) {
+          q.search = true; q.taskTime = 0;
+          // 9단계: 옥상에서 놓쳤으면 그 건물의 문으로 간다(올라가서 찾는다). 옥상 위의 좀비는 길 찾기 없이 곧장 간다.
+          if (q.level === 1) q.pathLen = 0;
+          else if (q.lastSeenLevel === 1 && world.roof) pathTo(world, q, world.roof.door.x, world.roof.door.z);
+          else pathTo(world, q, q.lastSeenX, q.lastSeenZ);
+        }
       } else {
         const facingDot = d > 1e-6 ? (dx * Math.cos(q.facing) + dz * Math.sin(q.facing)) / d : 1;
         q.sees = d <= V.range && los && facingDot >= Math.cos(V.halfAngle * RAD);
@@ -288,7 +301,7 @@ export function stepAwareness(world, dt) {
       const time = V.nearTime + (V.farTime - V.nearTime) * k;
       q.gauge += (dt / time) * (q.state === 'suspect' ? 1.5 : 1);
       q.peak = Math.max(q.peak, q.gauge);
-      q.lastSeenX = player.x; q.lastSeenZ = player.z;
+      markSeen(world, q);
       if (q.gauge >= 1 - 1e-9) { setAlert(world, q, true); st.alerts += 1; continue; }
     } else {
       // 절반 넘게 찼다가 놓치면 마지막으로 본 자리를 살피러 간다.
@@ -301,7 +314,7 @@ export function stepAwareness(world, dt) {
     if (q.sees) seen += 1; else if (q.blocked) blocked += 1;
 
     // 은밀 제거 대상: 가장 가까운, 등 뒤쪽에 선 좀비
-    if (d <= bestD && dx * Math.cos(q.facing) + dz * Math.sin(q.facing) < 0) { bestD = d; st.target = q.index; }
+    if (d <= bestD && q.level === player.level && !(player.climb > 0) && dx * Math.cos(q.facing) + dz * Math.sin(q.facing) < 0) { bestD = d; st.target = q.index; }
   }
   // 소리쳐 부른 좀비까지 다시 센다(위에서 상태가 바뀐 좀비가 있을 수 있다).
   let alerts = 0;

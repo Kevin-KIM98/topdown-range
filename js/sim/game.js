@@ -10,6 +10,7 @@ import { resetGrenades } from './grenades.js';
 import { resetStealth } from './stealth.js';
 import { resetAutoAim } from './autoaim.js';
 import { resetReinforce } from './reinforce.js';
+import { resetRoof } from './roof.js';
 
 export function createGame() {
   return {
@@ -31,6 +32,7 @@ export function startMission(world) {
   resetStealth(world.stealth);
   if (world.autoAim) resetAutoAim(world.autoAim);
   if (world.reinforce) resetReinforce(world.reinforce);
+  resetRoof(world.roof);
   // 잠입 임무는 정해진 무기(소음 권총)를 든 채로 시작한다.
   const ar = world.arsenal;
   const first = ar.cfg.order.indexOf(ar.cfg.missionStart);
@@ -69,6 +71,7 @@ export function resetWorld(world) {
   resetStealth(world.stealth);
   if (world.autoAim) resetAutoAim(world.autoAim);
   if (world.reinforce) resetReinforce(world.reinforce);
+  resetRoof(world.roof);
   world.craters.ring.reset();
   for (const c of world.craters.list) c.used = false;
   const g = world.game;
@@ -91,7 +94,7 @@ export function stepGame(world, dt) {
   }
 
   // 탈출 지점에 들어서면 성공.
-  if (M && g.exitDist <= M.exit.radius) {
+  if (M && g.exitDist <= M.exit.radius && player.level === 0 && !(player.climb > 0)) {
     g.mode = 'won';
     world.events.push('gameWon');
   }

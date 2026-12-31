@@ -258,9 +258,10 @@ export const CONFIG = {
       },
       // 저격총(4단계 13번): 조준경(1인칭)으로 봐야 정확하다. 한 발 쏘고 1.5초. 소리가 크다(stealth.noise.sniper).
       sniper: {
-        name: '저격총', icon: 'assets/weapons/sniper.png', magazine: 5, roundsPerMinute: 40, reloadTime: 2.6, range: 60, damage: 150,
+        name: '저격총', icon: 'assets/weapons/sniper.png', magazine: 5, roundsPerMinute: 40, reloadTime: 2.6, range: 120, damage: 150, // 9단계: 사거리 60 → 120m(가장 큰 맵의 대각선 105m보다 길다)
         spreadMin: 0.06, spreadMax: 0.12, spreadPerShot: 0.03, spreadRecover: 0.06, spreadRecoverDelay: 0.3,
-        shake: 3.2, flash: 1.7, push: 2, sneakDamage: 2,
+        shake: 3.2, flash: 0.6, push: 2, sneakDamage: 2, // 9단계: 소음기를 달아 총구 불꽃이 작다(1.7 → 0.6)
+        silenced: true, // 총구에 소음기(그림)
         scope: true, // 조준경을 쓸 수 있다
         scopeSpread: 0.001, // 조준경을 볼 때의 퍼짐(라디안)
         attachments: [],
@@ -300,7 +301,7 @@ export const CONFIG = {
     kick: 1.1, // 쏠 때 조준경 화면이 위로 튀는 각도(도, 줌 1배 기준. 줌이 클수록 작아진다). 보이는 것만 흔들리고 조준은 그대로다
     kickRecover: 9, // 튄 화면이 돌아오는 빠르기(1/초)
     fov: 50, // 줌 1배일 때의 세로 화각(도)
-    zooms: [2, 4], // 줌 단계
+    zooms: [2, 4, 8], // 줌 단계(9단계: 사거리가 늘어 ×8을 더했다)
     pitchMax: 14, // 위아래로 볼 수 있는 각도(도)
     keyTurn: 60, // PC에서 A·D로 돌리는 빠르기(도/초, 줌 1배 기준)
   },
@@ -320,7 +321,7 @@ export const CONFIG = {
       knownRange: 16, // 사수가 좀비를 "본 적 있다"로 치는 거리(작은 지도에 표시)
     },
     // 소리가 들리는 반경(m)
-    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 26, explosion: 30, scream: 18 }, // 7단계: 소리침 8 → 18m
+    noise: { smg: 14, rifle: 18, shotgun: 22, pistol: 4, sniper: 8, explosion: 30, scream: 18 }, // 7단계: 소리침 8 → 18m
     screamChain: 2, // 7단계: 소리침이 번지는 횟수(발견한 좀비가 소리치고, 그 소리에 깬 좀비가 한 번 더 소리친다)
     fightNoise: true, // 7단계: 쫓아오는 좀비가 있을 때 난 총소리·폭발을 들은 좀비는 살피러 오지 않고 바로 쫓아온다
     takedown: {
@@ -343,6 +344,23 @@ export const CONFIG = {
     turnRate: 720, // 몸이 표적 쪽으로 도는 빠르기(도/초). 쏠 때는 바로 맞춘다
     alertFirst: true, // 쫓아오는 좀비를 먼저 잡는다
     exclude: ['sniper'], // 자동 조준을 쓰지 않는 무기(저격총은 손으로 세밀하게 맞춘다)
+  },
+  // ── 9단계: 옥상 저격(design/plan-stage9.md). 저격 건물의 자리는 맵마다 maps.<맵>.roof 에 있다 ──
+  roof: {
+    climbTime: 2, // 문(계단)으로 오르내리는 시간(초). 이 동안은 보이지도 맞지도 않는다
+    ladderTime: 1.2, // 사다리로 오르내리는 시간(초)
+    zombieClimb: 3, // 좀비가 계단을 오르내리는 시간(초). 좀비는 사다리를 타지 못한다
+    doorGap: 0.6, // 좀비가 문에 들어서는 간격(초): 한 마리씩
+    doorReach: 0.9, // 좀비가 문·계단실에 들어서는 거리(m)
+    useRange: 1.2, // 사수가 문·계단실·사다리 앞에서 단추를 누를 수 있는 거리(m)
+    edge: 1.5, // 옥상 가장자리: 난간에서 이 안에 서 있으면 아래 좀비가 볼 수 있다(m)
+    sightHeight: 2.2, // 위아래로 볼 때 이보다 낮은 것은 가리지 않는다(m)
+    parapet: 0.25, // 난간 두께(m). 옥상에서는 이 안쪽에서만 걷는다
+    wallGap: 0.7, // 문 앞·사다리 아래 자리: 벽에서 이만큼 떨어진 곳(m)
+    stairGap: 0.7, // 계단실 문에서 이만큼 앞이 계단실 앞 자리(m)
+    ladderInset: 0.6, // 사다리 위 자리: 난간에서 이만큼 안쪽(m)
+    hut: { w: 2.0, d: 1.8, h: 2.1 }, // 계단실(옥상의 작은 방): 문 쪽 난간에 붙는다
+    scopeDown: 45, // 옥상에서 조준경으로 내려다볼 수 있는 각도(도)
   },
   // ── 8단계: 들키면 숨어 있던 좀비가 계속 나온다(design/plan-stage8.md). 총수에는 한도가 없다 ──
   reinforce: {
@@ -522,6 +540,8 @@ export const CONFIG = {
       destructible: true,
       arena: { halfWidth: 27, back: -45, front: 45, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
       start: { x: -11, z: 42 },
+      // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
+      roof: { x: 0, z: -12.75, door: ['s', 0], ladder: ['e', -4] },
       road: 4,
       sidewalk: 2,
       roadsX: [-11, 11], roadsZ: [-25.5, 0, 25.5],

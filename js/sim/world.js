@@ -16,6 +16,7 @@ import { createStealth, emitNoise, tryTakedown } from './stealth.js';
 import { createArsenal, stepArsenal } from './arsenal.js';
 import { createAutoAim, stepAutoAim } from './autoaim.js';
 import { createReinforce, stepReinforce } from './reinforce.js';
+import { createRoof, stepRoofPlayer, moveOnRoof, ownRoofHit } from './roof.js';
 
 export function createInput() {
   return {
@@ -32,6 +33,7 @@ export function createInput() {
     grenadeX: 0, grenadeZ: 0, // 던질 목표 지점
     startMission: false, // 잠입 임무 시작(시작 화면의 "잠입 임무")
     takedown: false, // 이번 스텝에 "제거"를 눌렀다(은밀 제거)
+    climb: false, // 이번 스텝에 "올라가기·내려가기·사다리"를 눌렀다(9단계)
     scopeToggle: false, // 이번 스텝에 "조준경"을 눌렀다(저격총: 1인칭 저격 모드 켜기/끄기)
     restart: false, // 결과 화면의 "다시 하기" 버튼
     weaponSelect: -1, // 3-B: 이 번호의 무기로 바꾼다(-1 = 안 바꿈)
@@ -58,6 +60,7 @@ export function createWorld(config = CONFIG, rng = createRng(20261128)) {
     stealth: createStealth(), // 4단계: 들킴 게이지·제거 대상·기록
     autoAim: createAutoAim(), // 6단계: 자동 조준 표적
     reinforce: createReinforce(config, targets.solids), // 8단계: 들키면 나오는 증원
+    roof: createRoof(config, targets.solids), // 9단계: 저격 건물(없는 맵은 null)
     events: new EventQueue(192),
     stats: { shots: 0, hits: 0, explosions: 0 },
   };
@@ -98,25 +101,17 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, scoped) {
   // 사거리는 총구부터 잰다.
   const maxT = P.muzzleForward + W.range;
   // 조준경 사격은 높이까지 본다: 눈높이에서 조준점이 가리키는 곳으로 날아가 처음 닿는 것에 맞는다.
-  const eye = config.scope.eyeHeight;
+  // 9단계: 옥상에 서 있으면 눈높이·총구가 그만큼 높다.
+  const eye = config.scope.eyeHeight + player.y;
   const slope = scoped ? Math.tan(player.pitch + spreadOut.pitch) : 0;
-  let hitZombie;
-  if (scoped) {
-    castRay3(targets.solids, player.x, eye, player.z, dx, dz, slope, maxT, ray);
-    hitZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray, eye, slope, config.hitZones);
-  } else {
-    castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
-    ray.top = false; ray.ground = false;
-    // 좀비: 표적보다 앞에 있으면 총알은 처음 닿은 좀비에서 멈춘다.
-    hitZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
-  }
+  const hitZombie = castShot(world, dx, dz, slope, maxT, scoped, config.hitZones);
   const hitT = hitZombie ? zray.t : ray.t;
   const flyY = Math.max(0.02, eye + slope * hitT); // 조준경 사격에서 탄이 닿은 높이
 
   const e = events.push('shot');
   e.pellet = pellet;
   e.dx = dx; e.dz = dz;
-  e.ox = muzzleX; e.oy = scoped ? eye - 0.12 : P.muzzleHeight; e.oz = muzzleZ;
+  e.ox = muzzleX; e.oy = scoped ? eye - 0.12 : P.muzzleHeight + player.y; e.oz = muzzleZ;
   e.x = player.x + dx * hitT;
   e.z = player.z + dz * hitT;
   const rise = Math.tan(spreadOut.pitch) * hitT;
@@ -128,7 +123,7 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, scoped) {
     e.material = 'flesh';
     e.index = -1;
     e.nx = -dx; e.nz = -dz;
-    e.y = scoped ? flyY : Math.max(0.05, hitHeight(Z.height, spread, W, spreadOut.vertical));
+    e.y = scoped ? flyY : Math.max(0.05, hitHeight(Z.height, spread, W, spreadOut.vertical)) + (zray.zombie.level === 1 ? world.roof.height : 0);
     if (hitT < P.muzzleForward) { e.ox = e.x; e.oz = e.z; }
     world.stats.hits += 1;
     const x = e.x, y = e.y, z = e.z; // 아래에서 사건이 더 쌓여도 값이 섞이지 않게 따로 둔다
@@ -165,8 +160,34 @@ function firePellet(world, W, spread, pellet, muzzleX, muzzleZ, scoped) {
     hitSolid(targets, s, W.damage, events, e.x, e.y, e.z, ray.top ? -dx : ray.nx, ray.top ? -dz : ray.nz);
   } else {
     e.hit = false;
-    e.y = scoped ? Math.max(0.05, eye + slope * hitT) : Math.max(0.05, P.muzzleHeight + rise);
+    e.y = scoped ? Math.max(0.05, eye + slope * hitT) : Math.max(0.05, P.muzzleHeight + rise) + player.y;
   }
+}
+
+// 탄 한 알의 직선이 처음 닿는 것을 찾는다(ray·zray에 적는다). 좀비에 맞으면 true.
+// 땅에서: 지금까지의 규칙(조준경은 높이까지 본다). 옥상에서(9단계): 조준경으로만 아래를 쏜다 — 눈높이가 옥상만큼 높아
+// 낮은 것은 넘기고, 가파르게 내려다보면 자기 옥상 바닥에 맞는다. 조준경 없이 쏘면 탄은 옥상 높이로 날아가 옥상 위의 좀비만 맞힌다.
+function castShot(world, dx, dz, slope, maxT, scoped, hitZones) {
+  const { config, player, targets, roof } = world;
+  const onRoof = !!roof && player.level === 1;
+  const roofY = roof ? roof.height : 0;
+  if (scoped) {
+    const eye = config.scope.eyeHeight + player.y;
+    castRay3(targets.solids, player.x, eye, player.z, dx, dz, slope, maxT, ray);
+    if (onRoof) {
+      const t = ownRoofHit(roof, player.x, eye, player.z, dx, dz, slope);
+      if (t >= 0 && t < ray.t) { ray.hit = true; ray.t = t; ray.solid = roof.solid; ray.nx = 0; ray.nz = 0; ray.top = true; ray.ground = false; }
+    }
+    return rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray, eye, slope, hitZones, -1, roofY);
+  }
+  if (onRoof) {
+    ray.hit = false; ray.t = maxT; ray.solid = null; ray.nx = 0; ray.nz = 0; ray.top = false; ray.ground = false;
+    return rayZombies(world.zombies, player.x, player.z, dx, dz, maxT, zray, 0, null, null, 1);
+  }
+  castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
+  ray.top = false; ray.ground = false;
+  // 좀비: 표적보다 앞에 있으면 총알은 처음 닿은 좀비에서 멈춘다.
+  return rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray, 0, null, null, roof ? 0 : -1);
 }
 
 // input은 createInput() 모양. dt는 고정 타임스텝.
@@ -192,7 +213,10 @@ export function stepWorld(world, input, dt) {
   if (input.restart && (game.mode === 'won' || game.mode === 'lost')) resetWorld(world);
   if (input.startMission) startMission(world);
   const over = game.mode === 'won' || game.mode === 'lost';
-  const inp = over ? frozenInput : input;
+  let inp = over ? frozenInput : input;
+  // 9단계: 문·사다리로 오르내리는 동안에는 아무 조작도 받지 않는다.
+  const climbing = !over && stepRoofPlayer(world, inp, dt);
+  if (climbing) inp = frozenInput;
 
   // 4단계 13번: 조준경(1인칭 저격 모드). 저격총을 들었을 때만 켤 수 있고, 보는 동안에는 이동하지 못한다.
   if (inp.scopeToggle && !over) {
@@ -225,7 +249,9 @@ export function stepWorld(world, input, dt) {
     autoInput.aimX = Math.cos(aim); autoInput.aimZ = Math.sin(aim);
     pin = autoInput;
   }
-  stepPlayer(player, pin, dt, config.player, config.arena, targets.solids, world.zombies.alive > 0 ? world.zombies.list : null);
+  if (climbing) { /* 오르내리는 중: 자리는 roof.js가 옮긴다 */ }
+  else if (player.level === 1 && world.roof) moveOnRoof(world, pin, dt);
+  else stepPlayer(player, pin, dt, config.player, config.arena, targets.solids, world.zombies.alive > 0 ? world.zombies.list : null);
   stepTargets(targets, dt, events);
 
   // 3-B: 무기 교체·부착물. 교체하는 동안은 쏘거나 재장전할 수 없다.
@@ -270,16 +296,8 @@ export function aimLine(world, out) {
   const dx = Math.cos(player.aim);
   const dz = Math.sin(player.aim);
   const maxT = P.muzzleForward + world.weapon.cfg.range;
-  let onZombie;
-  if (player.scoped && world.weapon.cfg.scope) {
-    const eye = config.scope.eyeHeight;
-    const slope = Math.tan(player.pitch);
-    castRay3(targets.solids, player.x, eye, player.z, dx, dz, slope, maxT, ray);
-    onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray, eye, slope);
-  } else {
-    castRay(targets.solids, player.x, player.z, dx, dz, maxT, ray);
-    onZombie = rayZombies(world.zombies, player.x, player.z, dx, dz, ray.t, zray);
-  }
+  const scoped = player.scoped && world.weapon.cfg.scope;
+  const onZombie = castShot(world, dx, dz, scoped ? Math.tan(player.pitch) : 0, maxT, scoped, null);
   const t = Math.max(onZombie ? zray.t : ray.t, P.muzzleForward);
   out.x = player.x + dx * t;
   out.z = player.z + dz * t;

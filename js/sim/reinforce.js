@@ -70,7 +70,7 @@ export function createReinforce(config, solids) {
     chase: false, // 발견 상태가 이어지는 중인가
     timer: 0, // 다음 무리까지 남은 시간
     unseen: 0, // 아무도 사수를 못 본 채 지난 시간
-    seenX: 0, seenZ: 0, // 좀비들이 마지막으로 사수를 본 자리
+    seenX: 0, seenZ: 0, seenLevel: 0, // 좀비들이 마지막으로 사수를 본 자리와 층(9단계)
     groups: 0, // 지금까지 나온 무리 수
     spawned: 0, // 지금까지 나온 좀비 수(한도 없음)
   };
@@ -100,7 +100,7 @@ function spawnGroup(world) {
       let free = true;
       for (let k = 0; k < solids.length && free; k++) if (solids[k].active && gapTo(solids[k], p.x, p.z) < 0.5) free = false;
       if (free) {
-        const hidden = !sightClear(solids, p.x, p.z, player.x, player.z);
+        const hidden = player.level === 1 || !sightClear(solids, p.x, p.z, player.x, player.z); // 옥상의 사수는 벽 옆 자리를 내려다보지 못한다
         s = (hidden ? 1000 : 0) + (d <= R.maxDist ? 500 : 0) - d + rng() * R.jitter;
         usable += 1;
       }
@@ -133,7 +133,7 @@ function spawnGroup(world) {
     // 나온 자리를 기억한다(포기하면 돌아와 그 앞을 지킨다). 사수가 마지막으로 보인 자리로 달려간다.
     q.homeX = p.x; q.homeZ = p.z; q.homeFace = Math.atan2(p.nz, p.nx);
     q.facing = q.homeFace;
-    q.lastSeenX = r.seenX; q.lastSeenZ = r.seenZ;
+    q.lastSeenX = r.seenX; q.lastSeenZ = r.seenZ; q.lastSeenLevel = r.seenLevel;
     q.sees = false; q.search = false;
     q.known = true; // 작은 지도에 바로 찍힌다
     q.emerge = R.emergeTime; q.emergeX = p.nx; q.emergeZ = p.nz;
@@ -161,7 +161,7 @@ export function stepReinforce(world, dt) {
   if (st.alerts === 0) { r.active = false; r.chase = false; r.unseen = 0; return; }
   if (!r.chase) {
     // 막 들킨 순간: 소리·총에 깨어난 좀비도 그 순간의 사수 자리는 안다.
-    r.chase = true; r.unseen = 0; r.seenX = world.player.x; r.seenZ = world.player.z;
+    r.chase = true; r.unseen = 0; r.seenX = world.player.x; r.seenZ = world.player.z; r.seenLevel = world.player.level;
   }
   if (st.chasers > 0) {
     r.unseen = 0;
@@ -169,7 +169,7 @@ export function stepReinforce(world, dt) {
     const list = world.zombies.list;
     for (let i = 0; i < list.length; i++) {
       const q = list[i];
-      if (q.live && !q.dying && q.state === 'alert' && q.sees) { r.seenX = q.lastSeenX; r.seenZ = q.lastSeenZ; break; }
+      if (q.live && !q.dying && q.state === 'alert' && q.sees) { r.seenX = q.lastSeenX; r.seenZ = q.lastSeenZ; r.seenLevel = q.lastSeenLevel; break; }
     }
   } else r.unseen += dt;
   if (r.unseen >= R.stopAfter - 1e-9) { r.active = false; return; }

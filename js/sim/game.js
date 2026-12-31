@@ -8,6 +8,7 @@ import { resetArsenal } from './arsenal.js';
 import { resetTargets } from './targets.js';
 import { resetGrenades } from './grenades.js';
 import { resetStealth } from './stealth.js';
+import { resetAutoAim } from './autoaim.js';
 
 export function createGame() {
   return {
@@ -27,6 +28,7 @@ export function startMission(world) {
   world.player.lastHitAt = -Infinity;
   resetZombies(world.zombies);
   resetStealth(world.stealth);
+  if (world.autoAim) resetAutoAim(world.autoAim);
   // 잠입 임무는 정해진 무기(소음 권총)를 든 채로 시작한다.
   const ar = world.arsenal;
   const first = ar.cfg.order.indexOf(ar.cfg.missionStart);
@@ -63,6 +65,7 @@ export function resetWorld(world) {
   resetGrenades(world.grenades, config);
   resetZombies(world.zombies);
   resetStealth(world.stealth);
+  if (world.autoAim) resetAutoAim(world.autoAim);
   world.craters.ring.reset();
   for (const c of world.craters.list) c.used = false;
   const g = world.game;

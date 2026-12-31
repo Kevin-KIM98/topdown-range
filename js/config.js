@@ -333,6 +333,15 @@ export const CONFIG = {
     sweepPeriod: 6, // 한 번 둘러보는 주기(초)
     turnRate: 3.2, // 몸을 돌리는 빠르기(라디안/초)
   },
+  // ── 6단계: 자동 조준(design/plan-stage6.md 2번). 방향만 맞춘다. 발사는 단추 ──
+  autoAim: {
+    keepExtra: 1.0, // 잡은 표적을 놓는 거리 = 무기 사거리 + 이 값(m)
+    loseTime: 0.3, // 표적이 가려진 채 이만큼(초) 지나면 놓는다
+    switchMargin: 2, // 같은 급(쫓는 좀비끼리·평소 좀비끼리)에서는 이만큼(m) 더 가까워야 표적을 바꾼다
+    turnRate: 720, // 몸이 표적 쪽으로 도는 빠르기(도/초). 쏠 때는 바로 맞춘다
+    alertFirst: true, // 쫓아오는 좀비를 먼저 잡는다
+    exclude: ['sniper'], // 자동 조준을 쓰지 않는 무기(저격총은 손으로 세밀하게 맞춘다)
+  },
   // ── 4단계 16번: 좀비 실사 모델(시험). 걷는 동작을 자세 12장으로 구운 자료(tools/zombie-model.cjs) ──
   zombieModel: {
     url: 'assets/models/zombie.json',

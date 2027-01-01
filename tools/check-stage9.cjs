@@ -184,62 +184,120 @@ function serve() {
   ok('5. 줌이 ×2 → ×4 → ×8 → ×2로 돈다. 저격총 사거리는 120m', s.scoped && z1 === '×2' && z2 === '×4' && z3 === '×8' && z4 === '×2' && F.range === 120, `${z1} ${z2} ${z3} ${z4}, 사거리 ${F.range}m`);
 
   // ── 4. 옥상에서 조준경으로 내려다보고 쏜다 ──
-  // 건물 남쪽 방벽(높이 1m) 너머의 좀비: 십자선을 가슴에 두고 쏘면 맞는다.
-  const B = await page.evaluate(([ex, ez]) => {
-    const w = window.__range.world, f = w.roof;
-    const b = w.targets.solids.filter((o) => o.active && o.kind === 'barrier' && o.minZ > f.solid.maxZ && o.minZ < f.solid.maxZ + 8 && Math.abs(o.x - ex) < 4).sort((a, c) => Math.abs(a.x - ex) - Math.abs(c.x - ex))[0];
-    const tall = w.targets.solids.filter((o) => o.active && o.kind === 'building' && o !== f.solid && o.minZ > f.solid.maxZ + 3 && o.height >= 2.6 && ex > o.minX - 3 && ex < o.maxX + 3).sort((a, c) => a.minZ - c.minZ)[0];
-    return { barrier: b ? { x: b.x, maxZ: b.maxZ, h: b.height } : null, tall: tall ? { x: Math.max(tall.minX + 1, Math.min(tall.maxX - 1, ex)), maxZ: tall.maxZ, h: tall.height } : null };
-  }, [F.edge.x, F.edge.z]);
-  s = await run(0.3, `t.clear(); window.__zi = t.spawn('walker', ${B.barrier.x}, ${B.barrier.maxZ + 0.9}, 90); t.look(${B.barrier.x}, 1.05, ${B.barrier.maxZ + 0.9});`);
+  // 사다리 위(옥상 가장자리)에 서서 본다. 낮은 것(상자·방벽·차·담) 너머의 좀비는 맞고, 높은 건물 뒤의 좀비는 건물에 맞는다. 자리는 맵에서 찾는다.
+  const B = await page.evaluate(() => {
+    const w = window.__range.world, f = w.roof, A = w.config.arena;
+    const P = f.ladderTop, eye = f.height + w.config.scope.eyeHeight;
+    const solids = w.targets.solids.filter((o) => o.active && o !== f.solid);
+    const inside = (o, x, z, m = 0) => x > o.minX - m && x < o.maxX + m && z > o.minZ - m && z < o.maxZ + m;
+    const free = (x, z) => Math.abs(x) < A.halfWidth - 1 && z > A.back + 1 && z < A.front - 1 && !inside(f.solid, x, z, 0.6) && solids.every((o) => !inside(o, x, z, 0.55));
+    // 눈에서 (tx, ty, tz)로 가는 곧은 선을 처음 막는 물체(없으면 null)와, 그 선이 위로 지나가는 물체들
+    const ray = (tx, ty, tz) => {
+      const dx = tx - P.x, dz = tz - P.z, d = Math.hypot(dx, dz), over = new Set();
+      for (let s = 0.1; s < d - 0.35; s += 0.05) {
+        const x = P.x + (dx * s) / d, z = P.z + (dz * s) / d, y = eye + ((ty - eye) * s) / d;
+        if (inside(f.solid, x, z)) { if (y < f.height) return { block: f.solid, over }; continue; }
+        for (const o of solids) if (inside(o, x, z)) { if (y < o.height) return { block: o, over }; over.add(o); }
+      }
+      return { block: null, over };
+    };
+    const beyond = (o, gap) => { const dx = o.x - P.x, dz = o.z - P.z, d = Math.hypot(dx, dz), r = Math.hypot(o.maxX - o.minX, o.maxZ - o.minZ) / 2 + gap; return { x: o.x + (dx / d) * r, z: o.z + (dz / d) * r, d: d + r }; };
+    let low = null, tall = null;
+    for (const o of solids.slice().sort((a, c) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(c.x - P.x, c.z - P.z))) {
+      if (!low && o.height <= 1.95 && o.kind !== 'wall') {
+        const t = beyond(o, 0.9);
+        if (t.d >= 4 && t.d <= 30 && free(t.x, t.z)) { const q = ray(t.x, 1.05, t.z); if (!q.block && q.over.has(o)) low = { x: t.x, z: t.z, kind: o.kind, h: o.height, d: t.d }; }
+      }
+      if (!tall && o.kind === 'building' && o.height >= 2.6) {
+        const t = beyond(o, 1.0);
+        if (free(t.x, t.z) && ray(t.x, 1.0, t.z).block === o) tall = { x: t.x, z: t.z, h: o.height, d: t.d };
+      }
+    }
+    // 건물 벽에서 3m 떨어진, 옥상에서 쏘는 소리를 들을 만한 자리(사다리 아래 쪽 → 문 쪽)
+    let by = null;
+    for (const c of [f.ladderBase, f.door]) { const x = c.x + c.nx * 2.3, z = c.z + c.nz * 2.3; if (!by && free(x, z)) by = { x, z, face: (Math.atan2(c.nz, c.nx) * 180) / Math.PI }; }
+    // 땅에서 쏠 때: 출발 자리에서 7m·10.5m 떨어진 빈 자리(같은 방향)
+    const sx = w.config.player.startX, sz = w.config.player.startZ;
+    let ground = null;
+    for (let k = 0; k < 16 && !ground; k++) { const a = (k * Math.PI) / 8, cx = Math.cos(a), cz = Math.sin(a); if (free(sx + cx * 7, sz + cz * 7) && free(sx + cx * 10.5, sz + cz * 10.5)) ground = { sx, sz, x1: sx + cx * 7, z1: sz + cz * 7, x2: sx + cx * 10.5, z2: sz + cz * 10.5 }; }
+    // 다리를 쏠 자리: 6~12m 떨어져 있고 발목 높이까지 가리는 것이 없는 빈 자리
+    let leg = null;
+    for (let d = 6; d <= 12 && !leg; d += 1.5) for (let k = 0; k < 24 && !leg; k++) { const a = (k * Math.PI) / 12, x = P.x + Math.cos(a) * d, z = P.z + Math.sin(a) * d; if (free(x, z) && !ray(x, 0.1, z).block && !ray(x, 1.6, z).block) leg = { x, z, d }; }
+    const away = (t) => (Math.atan2(t.z - P.z, t.x - P.x) * 180) / Math.PI; // 사수에게 등을 돌린 방향(몸통이 넓게 보인다)
+    if (low) low.face = away(low);
+    if (leg) leg.face = away(leg);
+    return { low, tall, by, ground, leg, P: { x: P.x, z: P.z } };
+  });
+  if (!B.low || !B.tall || !B.by || !B.ground || !B.leg) throw new Error(`점검할 자리를 찾지 못했다: ${JSON.stringify(B)}`);
+  // 낮은 것 너머의 좀비(가슴) + 건물 벽에서 3m 떨어져 등을 돌린 좀비(소리를 듣는지 본다)
+  s = await run(0.3, `t.clear(); t.put(${B.P.x}, ${B.P.z}, 1); window.__zi = t.spawn('walker', ${B.low.x}, ${B.low.z}, ${B.low.face}); window.__by = t.spawn('walker', ${B.by.x}, ${B.by.z}, ${B.by.face}); t.look(${B.low.x}, 1.05, ${B.low.z});`);
   await shot('alley-scope-down');
   await tap('#btn-fire');
   s = await run(0.3);
   const aim = await page.evaluate(() => { const r = window.__range; const p = r.scopeCam.worldToScreen(r.lastShot.x, r.lastShot.y, r.lastShot.z, { x: 0, y: 0 }); return { x: p.x, y: p.y, cx: innerWidth / 2, cy: innerHeight * r.baseConfig.scope.centerY, hitY: r.lastShot.y }; });
   const flesh = s.log.find((e) => e.type === 'shot');
-  ok('4. 옥상에서 조준경으로 내려다보고 쏘면 방벽 너머의 좀비가 십자선 자리에 맞는다', !!flesh && flesh.hit && flesh.material === 'flesh' && s.zs.some((q) => q.dying) && Math.hypot(aim.x - aim.cx, aim.y - aim.cy) <= 8 && aim.hitY > 0.5 && aim.hitY < 1.5,
-    `맞은 것 ${flesh ? flesh.material : '없음'}, 높이 ${aim.hitY.toFixed(2)}m, 십자선에서 ${Math.hypot(aim.x - aim.cx, aim.y - aim.cy).toFixed(1)}px`);
-  const noise = s.log.find((e) => e.type === 'noise');
+  ok('4. 옥상에서 조준경으로 내려다보고 쏘면 낮은 엄폐물 너머의 좀비가 십자선 자리에 맞는다', !!flesh && flesh.hit && flesh.material === 'flesh' && s.zs.some((q) => q.dying) && Math.hypot(aim.x - aim.cx, aim.y - aim.cy) <= 8 && aim.hitY > 0.5 && aim.hitY < 1.5,
+    `${B.low.kind}(높이 ${B.low.h}m) 너머 ${B.low.d.toFixed(1)}m: 맞은 것 ${flesh ? flesh.material : '없음'}, 높이 ${aim.hitY.toFixed(2)}m, 십자선에서 ${Math.hypot(aim.x - aim.cx, aim.y - aim.cy).toFixed(1)}px`);
+  // ── 7(고침 9-1). 옥상에서 쏜 저격총 소리는 땅에서 들리지 않는다 ──
+  const quiet = s.zs.find((q) => Math.hypot(q.x - B.by.x, q.z - B.by.z) < 1.5);
+  ok('7. 옥상에서 쏜 저격총 소리는 건물 벽에서 3m 아래에 선 좀비도 못 듣는다(소리가 퍼지지 않는다)', !s.log.some((e) => e.type === 'noise') && !!quiet && !quiet.dying && quiet.state === 'idle' && s.alerts === 0, `소리 사건 ${s.log.filter((e) => e.type === 'noise').length}건, 3m 아래 좀비 ${quiet ? quiet.state : '없음'}`);
   // 높은 건물 뒤의 좀비는 맞지 않는다.
-  s = await run(1.7, `t.clear(); window.__zi = t.spawn('walker', ${B.tall.x}, ${B.tall.maxZ + 1.0}, 90); t.look(${B.tall.x}, 1.0, ${B.tall.maxZ + 1.0});`);
+  s = await run(1.7, `t.clear(); window.__zi = t.spawn('walker', ${B.tall.x}, ${B.tall.z}, 90); t.look(${B.tall.x}, 1.0, ${B.tall.z});`);
   await tap('#btn-fire');
   s = await run(0.3);
   const blocked = s.log.find((e) => e.type === 'shot');
-  ok('4. 다른 높은 건물 뒤의 좀비는 맞지 않는다(건물에 맞는다)', !!blocked && blocked.material !== 'flesh' && s.zs.every((q) => !q.dying && q.hp === 80), `맞은 것 ${blocked ? blocked.material || '없음' : '안 쏨'}`);
-  // ── 6. 소리 8m ──
-  s = await run(1.7, `t.clear(); const p = r.world.player; window.__n = [t.spawn('walker', p.x, p.z + 7, 90), t.spawn('walker', p.x, p.z + 10.5, 90)]; t.look(p.x + 20, ${F.h + 1.5}, p.z);`);
+  ok('4. 다른 높은 건물 뒤의 좀비는 맞지 않는다(건물에 맞는다)', !!blocked && blocked.material !== 'flesh' && s.zs.every((q) => !q.dying && q.hp === 80), `높이 ${B.tall.h}m 건물 뒤: 맞은 것 ${blocked ? blocked.material || '없음' : '안 쏨'}`);
+  // ── 15(고침 9-1). 맞고 살아남은 좀비는 쫓아오지 않고 제자리에서 둘러본다 ──
+  s = await run(1.7, `t.clear(); window.__zi = t.spawn('walker', ${B.leg.x}, ${B.leg.z}, ${B.leg.face}); t.look(${B.leg.x}, 0.35, ${B.leg.z});`);
   await tap('#btn-fire');
   s = await run(0.4);
+  const wounded = s.zs[0], legShot = s.log.find((e) => e.type === 'shot');
+  const after = await run(7);
+  await shot('alley-wounded-look');
+  ok('15. 옥상에서 쏜 탄에 다리를 맞고 살아남은 좀비는 쫓아오지 않고 제자리에서 둘러본다(들키지 않는다)', !!legShot && legShot.material === 'flesh' && wounded.hp > 0 && wounded.hp < 80 && wounded.state === 'suspect' && s.alerts === 0
+    && !after.log.some((e) => e.type === 'zombieAlert' || e.type === 'zombieStairs') && after.alerts === 0 && after.zs[0].level === 0 && Math.hypot(after.zs[0].x - B.leg.x, after.zs[0].z - B.leg.z) < 1.5 && !/발견/.test(after.status),
+    `체력 80 → ${wounded.hp}, 맞은 직후 ${wounded.state}, 7초 뒤 ${after.zs[0].state}(움직인 거리 ${Math.hypot(after.zs[0].x - B.leg.x, after.zs[0].z - B.leg.z).toFixed(1)}m), "${after.status}"`);
+  // ── 6. 땅에서 쏘면 소리 8m ──
+  s = await run(0.5, `t.clear(); t.put(${B.ground.sx}, ${B.ground.sz}, 0); window.__n = [t.spawn('walker', ${B.ground.x1}, ${B.ground.z1}, 0), t.spawn('walker', ${B.ground.x2}, ${B.ground.z2}, 0)]; const q = r.world.zombies.list; for (const i of window.__n) q[i].facing = Math.atan2(q[i].z - ${B.ground.sz}, q[i].x - ${B.ground.sx}); t.look(${B.ground.sx} + 20, 12, ${B.ground.sz});`);
+  await tap('#btn-fire');
+  s = await run(0.4);
+  const noise = s.log.find((e) => e.type === 'noise');
   const heard = s.zs.map((q) => q.state);
-  ok('6. 저격총 소리는 8m까지만 닿는다: 7m의 좀비는 듣고 10.5m의 좀비는 모른다', !!noise && noise.radius === 8 && F.noise === 8 && heard[0] === 'suspect' && heard[1] === 'idle', `소리 ${noise ? noise.radius : '?'}m, 7m ${heard[0]}, 10.5m ${heard[1]}`);
+  ok('6. 땅에서 쏜 저격총 소리는 8m까지만 닿는다: 7m의 좀비는 듣고 10.5m의 좀비는 모른다', !!noise && noise.radius === 8 && F.noise === 8 && heard[0] === 'suspect' && heard[1] === 'idle', `소리 ${noise ? noise.radius : '?'}m, 7m ${heard[0]}, 10.5m ${heard[1]}`);
   await tap('#btn-scope');
   s = await run(0.3);
 
-  // ── 7. 옥상에서 들키는 조건 ──
-  s = await run(4, `t.clear(); t.gun('pistol'); t.put(${F.edge.x}, ${F.solid.z - 1}, 1); window.__zi = t.spawn('walker', ${F.edge.x}, ${F.solid.maxZ + 5}, -90);`);
+  // ── 7(고침 9-1). 옥상에서는 가장자리에 서 있어도 아래에서 안 보인다 ──
+  s = await run(5, `t.clear(); t.gun('pistol'); t.put(${F.edge.x}, ${F.edge.z}, 1); window.__zi = t.spawn('walker', ${F.edge.x}, ${F.solid.maxZ + 5}, -90); t.spawn('walker', ${F.edge.x + 1}, ${F.solid.maxZ + 2.5}, -90);`);
   const hidden = s;
-  s = await run(3, `t.put(${F.edge.x}, ${F.edge.z}, 1);`);
-  const seen = s;
-  await shot('alley-edge-seen');
-  ok('7. 옥상 안쪽에 있으면 5m 아래의 좀비가 못 보고, 가장자리에 서면 본다("옥상 가장자리" 표시)', hidden.zs[0].state === 'idle' && hidden.alerts === 0 && /^옥상 · /.test(hidden.status) && seen.zs[0].state === 'alert' && /^옥상 가장자리/.test(seen.status),
-    `안쪽: ${hidden.zs[0].state} "${hidden.status}" → 가장자리: ${seen.zs[0].state} "${seen.status}"`);
+  await shot('alley-edge-hidden');
+  ok('7. 옥상 가장자리에 서 있어도 2.5m·5m 아래에서 올려다보는 좀비가 못 본다(상태 표시 "옥상 · 숨음")', hidden.zs.length === 2 && hidden.zs.every((q) => q.state === 'idle' && !q.sees) && hidden.alerts === 0 && /^옥상 · (숨음|잠입 중)$/.test(hidden.status),
+    `5초 동안: ${hidden.zs.map((q) => q.state).join(', ')}, "${hidden.status}"`);
 
-  // ── 8. 좀비가 계단으로 올라와 공격한다 ──
+  // ── 8(고침 9-1). 땅에서 쫓기다 올라가는 것을 본 좀비는 계단으로 올라와 공격한다 ──
+  const faceDoor = (Math.atan2(-F.door.nz, -F.door.nx) * 180) / Math.PI;
+  s = await run(0.2, `t.clear(); t.put(${F.door.x}, ${F.door.z}, 0); window.__zi = t.spawn('walker', ${F.door.x + F.door.nx * 4}, ${F.door.z + F.door.nz * 4}, ${faceDoor});`);
+  for (let k = 0; k < 30 && s.zs[0].state !== 'alert'; k++) s = await run(0.2, `t.put(${F.door.x}, ${F.door.z}, 0);`);
+  const caught = s.zs[0].state === 'alert' && s.zs[0].sees;
   await page.evaluate(() => { window.__t.keepHp = false; });
-  const alertAt = (seen.log.find((e) => e.type === 'zombieAlert') || { t: seen.time }).t;
-  let stairsAt = -1, hurt = false, upLevel = false, badPlace = false, climbing = '';
+  await tap('#btn-climb');
+  s = await run(0.1);
+  const climbAt = s.time;
+  let stairsAt = -1, hurt = false, upLevel = false, badPlace = false, climbing = '', moved = false;
   for (let k = 0; k < 40 && !(hurt && upLevel); k++) {
-    s = await run(0.5);
+    // 옥상에 서면 계단실 앞에서 가장자리로 비켜선다.
+    s = await run(0.5, !moved && k >= 5 ? `t.put(${F.edge.x}, ${F.edge.z}, 1);` : '');
+    if (k >= 5) moved = true;
     const e = s.log.find((x) => x.type === 'zombieStairs');
     if (e && stairsAt < 0) { stairsAt = e.t; if (!(near(e.x, F.stair.x, 0.1) && near(e.z, F.stair.z, 0.1))) badPlace = true; }
-    if (s.zs[0].inside > 0) climbing = s.status;
+    if (s.zs[0].inside > 0 && s.level === 1) climbing = s.status;
     if (s.zs[0].level === 1) upLevel = true;
     if (s.hp < 100) hurt = true;
     if (k === 0 || (upLevel && !hurt)) await shot(upLevel ? 'alley-zombie-roof' : 'alley-zombie-door');
   }
   await page.evaluate(() => { window.__t.keepHp = true; });
-  ok('8. 들키면 좀비가 문으로 가서 계단(3초)을 올라 옥상 계단실에서 나와 공격한다', stairsAt - alertAt >= F.R.zombieClimb + 1 && !badPlace && upLevel && hurt, `발견 ${(stairsAt - alertAt).toFixed(1)}초 뒤 계단실에서 나옴, 옥상 ${upLevel ? '올라옴' : '못 올라옴'}, 사수 ${hurt ? '맞음' : '안 맞음'}`);
-  ok('8. 좀비가 계단을 올라오는 동안에도 "발견됨!"이 이어진다', /발견됨/.test(climbing), `"${climbing}"`);
+  ok('8. 땅에서 쫓기다 문으로 올라가면, 본 좀비는 문으로 가서 계단(3초)을 올라 옥상 계단실에서 나와 공격한다', caught && stairsAt - climbAt >= F.R.zombieClimb && !badPlace && upLevel && hurt, `들킨 채 올라감 ${caught}, 올라가기를 누른 지 ${(stairsAt - climbAt).toFixed(1)}초 뒤 계단실에서 나옴, 옥상 ${upLevel ? '올라옴' : '못 올라옴'}, 사수 ${hurt ? '맞음' : '안 맞음'}`);
+  ok('8. 좀비가 계단을 올라오는 동안 "발견됨!"이 뜬다', /발견됨/.test(climbing), `"${climbing}"`);
 
   // ── 9. 사다리로 탈출 ──
   s = await run(0.3, `t.put(${F.lt.x}, ${F.lt.z}, 1);`);
@@ -286,6 +344,7 @@ function serve() {
     await page.evaluate((i) => { window.__now = 0; window.__range.startStage(i); }, st.index);
     await ready(st.id);
     await helpers();
+    const walk = await page.evaluate(() => { const w = window.__range.world, f = w.roof; return f ? Math.hypot(f.door.x - w.config.player.startX, f.door.z - w.config.player.startZ) : 999; });
     s = await run(0.6, `const f = r.world.roof; if (f) { t.clear(); t.put(f.door.x, f.door.z); }`);
     const doorOk = s.btn && s.action === 'up';
     await tap('#btn-climb');
@@ -297,10 +356,11 @@ function serve() {
       return { door: px(f.door), ladder: px(f.ladderBase), boxes: r.roofView.count, h: f.height };
     });
     const green = mark.door[1] > 180 && mark.door[0] < 160, yellow = mark.ladder[0] > 180 && mark.ladder[1] > 150 && mark.ladder[2] < 150;
-    rows.push({ ...st, ok: doorOk && s.level === 1 && near(s.py, mark.h) && near(s.shooterY, mark.h) && mark.boxes > 20 && green && s.calls <= 150, calls: s.calls, doorOk, level: s.level, green, yellow, h: mark.h });
+    rows.push({ ...st, ok: doorOk && s.level === 1 && near(s.py, mark.h) && near(s.shooterY, mark.h) && mark.boxes > 20 && green && s.calls <= 150, calls: s.calls, doorOk, level: s.level, green, yellow, h: mark.h, walk });
     await shot(`stage-${st.index + 1}-${st.id}`);
   }
   ok('1. 스테이지 10곳 모두 저격 건물이 있고, 문 앞에서 단추를 눌러 옥상에 선다(작은 지도에 문 표시)', rows.length === 10 && rows.every((x) => x.ok), rows.map((x) => `${x.index + 1}.${x.name} ${x.ok ? '✓' : `✗(단추 ${x.doorOk}, 층 ${x.level}, 지도 ${x.green})`} ${x.h}m`).join(' · '));
+  ok('14. 스테이지 10곳 모두 출발 자리에서 저격 건물 문 앞까지 20m 안이다', rows.length === 10 && rows.every((x) => x.walk <= 20), rows.map((x) => `${x.index + 1}.${x.name} ${x.walk.toFixed(1)}m`).join(' · '));
   ok('1. 작은 지도에 사다리 표시가 보인다', rows.filter((x) => x.yellow).length >= 8, `${rows.filter((x) => x.yellow).length}/10곳(나머지는 표시 줄 사이의 빈 점을 읽었을 수 있다)`);
   const worst = Math.max(calls, ...rows.map((x) => x.calls));
   ok('13. 그리기 호출이 150 이하다(필터·모델 켠 채, 옥상 포함)', worst > 0 && worst <= 150, `가장 많을 때 ${worst}번 (${rows.map((x) => x.calls).join(', ')})`);

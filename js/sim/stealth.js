@@ -3,7 +3,7 @@
 
 import { damageZombie } from './zombies.js';
 import { computeField, tracePath, clearLine } from './pathfield.js';
-import { sees as canSee, markSeen } from './roof.js';
+import { sees as canSee, markSeen, hiddenOnRoof } from './roof.js';
 
 const RAD = Math.PI / 180;
 const PATH_POINTS = 320; // 좀비 한 마리가 기억하는 길의 지점 수
@@ -151,6 +151,8 @@ const screamHops = [];
 // 7단계: 소리에 깬 좀비도 소리쳐서 무리가 한꺼번에 몰려온다(번지는 횟수 = stealth.screamChain).
 export function setAlert(world, q, scream) {
   if (!q.live || q.dying || q.state === 'alert') return;
+  // 고침 9-1: 옥상의 사수는 땅의 좀비에게 새로 들키지 않는다. 맞았어도 어디서 쐈는지 몰라 제자리에서 둘러본다.
+  if (hiddenOnRoof(world, q)) { lookAround(world, q); return; }
   wake(world, q);
   const S = world.config.stealth;
   const hops = scream === true ? (S.screamChain || 1) : (scream | 0);
@@ -171,6 +173,21 @@ export function setAlert(world, q, scream) {
     }
   }
   screamers.length = 0;
+}
+
+// 의심 상태로 만들어 제자리에서 둘러보게 한다(둘러본 뒤에는 하던 일로 돌아간다).
+function lookAround(world, q) {
+  if (q.takedown >= 0 || q.inside > 0) return;
+  const was = q.state;
+  q.state = 'suspect';
+  q.task = 'look';
+  q.look = world.config.stealth.lookTime;
+  q.taskTime = 0;
+  q.gauge = 0; q.peak = 0; q.windup = -1; q.search = false; q.sees = false;
+  if (was !== 'suspect') {
+    const e = world.events.push('zombieSuspect');
+    e.index = q.index; e.material = q.type; e.x = q.x; e.z = q.z;
+  }
 }
 
 // 의심 상태로 만들어 (x,z)를 살피러 보낸다.
@@ -204,7 +221,8 @@ export function emitNoise(world, x, z, radius) {
     const q = list[i];
     if (!q.live || q.dying || q.state === 'alert' || q.takedown >= 0) continue;
     if (Math.hypot(q.x - x, q.z - z) > radius) continue;
-    if (fight) setAlert(world, q, false); // 싸움이 났다: 살피러 오지 않고 바로 쫓아온다(소리치지는 않는다)
+    // 싸움이 났다: 살피러 오지 않고 바로 쫓아온다(소리치지는 않는다). 고침 9-1: 사수가 옥상에 있으면 살피러만 온다.
+    if (fight && !hiddenOnRoof(world, q)) setAlert(world, q, false);
     else setSuspect(world, q, x, z);
     heard += 1;
   }
@@ -234,7 +252,8 @@ export function stepAwareness(world, dt) {
     // 9단계: 계단 안에서는 아무것도 못 본다. 사수를 쫓아 올라오는(내려오는) 중이면 쫓는 것으로 센다("발견됨!"이 이어진다).
     if (q.inside > 0) {
       q.sees = false; q.blocked = false;
-      if (q.state === 'alert') { st.alerts += 1; if (!q.search) { st.chasers += 1; seen += 1; } }
+      // 고침 9-1: 옥상의 사수는 아래에서 보이지 않아 "놓침"이 되지만, 올라가는 것을 보고 계단을 올라오는 좀비는 쫓는 것으로 센다.
+      if (q.state === 'alert') { st.alerts += 1; if (!q.search || (q.insideTo === 1 && player.level === 1)) { st.chasers += 1; seen += 1; } }
       continue;
     }
     const dx = player.x - q.x, dz = player.z - q.z;

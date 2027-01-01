@@ -311,7 +311,9 @@ export function createUi(config, dom, settings) {
         const P = world.player;
         const up = world.roof && P.level === 1 && !(P.climb > 0);
         const where = !up ? '' : !world.roof.cfg.safe && Math.min(P.x - world.roof.solid.minX, world.roof.solid.maxX - P.x, P.z - world.roof.solid.minZ, world.roof.solid.maxZ - P.z) <= world.roof.cfg.edge ? '옥상 가장자리 · ' : '옥상 · ';
-        const text = up ? `${where}${head}` : `${head} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
+        // 고침 9-2: 좀비가 문 앞에서 기다리는 동안에는 몇 초 뒤 돌아가는지 보여 준다.
+        const wait = up && lost && !world.roof.cfg.zombieClimbs ? Math.max(1, Math.ceil(world.roof.cfg.giveUpTime - world.roof.upFor)) : 0;
+        const text = up ? `${where}${head}${wait ? ` · ${wait}초 뒤 돌아감` : ''}` : `${head} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
         if (text !== shownStatus) { shownStatus = text; dom.missionStatus.textContent = text; }
         if (level !== shownLevel) {
           shownLevel = level;

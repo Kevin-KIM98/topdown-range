@@ -264,7 +264,8 @@ export function stepWorld(world, input, dt) {
   for (let i = 0; i < shots; i++) fireShot(world);
   // 4단계: 총소리는 멀리 퍼진다(무기마다 반경이 다르다). 은밀 제거는 소리가 없다.
   const N = config.stealth.noise;
-  if (shots > 0) emitNoise(world, player.x, player.z, N[weapon.id] || N.smg);
+  // 고침 9-1: 옥상에서 쏜 저격총 소리는 땅에서 들리지 않는다(roof.sniperNoise).
+  if (shots > 0) emitNoise(world, player.x, player.z, weapon.id === 'sniper' && player.level === 1 && world.roof ? world.roof.cfg.sniperNoise : N[weapon.id] || N.smg);
   if (inp.takedown) tryTakedown(world);
 
   // 2단계: 수류탄(투척·비행·폭발) → 터질 시각이 된 가스통 폭발(연쇄)

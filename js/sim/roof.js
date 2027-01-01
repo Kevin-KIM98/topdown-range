@@ -84,6 +84,12 @@ export function clampRoof(roof, o, radius) {
   o.z = clamp(o.z, roof.minZ + radius, roof.maxZ - radius);
 }
 
+// 고침 9-1: 옥상에 서 있는 사수는 땅의 좀비 q에게 새로 들키지 않는다(사다리를 타는 동안은 건물 바깥이라 아니다).
+export function hiddenOnRoof(world, q) {
+  const { roof, player } = world;
+  return !!roof && roof.cfg.safe && player.level === 1 && !(player.climb > 0) && q.level === 0;
+}
+
 // 좀비 q가 사수를 볼 수 있는 자리인가(거리·방향은 부르는 쪽이 본다).
 // 같은 땅: 지금까지의 규칙. 같은 옥상: 가릴 것이 없다. 층이 다르면: 위에 있는 쪽이 가장자리(edge 안)에 서 있고, 사이에 다른 높은 것이 없어야 한다.
 export function sees(world, q) {
@@ -93,6 +99,7 @@ export function sees(world, q) {
   if (player.inside > 0 || q.inside > 0) return false;
   if (q.level === 0 && player.level === 0) return sightClear(solids, q.x, q.z, player.x, player.z);
   if (q.level === 1 && player.level === 1) return true;
+  if (hiddenOnRoof(world, q)) return false; // 고침 9-1: 옥상에 선 사수는 아래에서 보이지 않는다(가장자리에 서 있어도)
   const top = player.level === 1 ? player : q;
   if (edgeDist(roof, top.x, top.z) > roof.cfg.edge) return false;
   return sightClear(solids, q.x, q.z, player.x, player.z, roof.solid, roof.cfg.sightHeight);

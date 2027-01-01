@@ -307,10 +307,10 @@ export function createUi(config, dom, settings) {
         // (작은 지도와 겹치지 않게 글 길이는 예전과 비슷하게 둔다)
         const hiding = level === '' && st.hidden;
         const head = lost ? '놓침' : level === 'spotted' ? '발견됨!' : level === 'suspect' ? '의심받는 중' : hiding ? '숨음' : '잠입 중';
-        // 9단계: 옥상에 있으면 "옥상"을 앞에 붙인다(가장자리에 서 있으면 아래에서 보인다는 것도).
+        // 9단계: 옥상에 있으면 "옥상"을 앞에 붙인다. 고침 9-1: 옥상에서는 아래에서 보이지 않으므로 "가장자리" 표시는 없앴다(safe를 끄면 다시 나온다).
         const P = world.player;
         const up = world.roof && P.level === 1 && !(P.climb > 0);
-        const where = !up ? '' : Math.min(P.x - world.roof.solid.minX, world.roof.solid.maxX - P.x, P.z - world.roof.solid.minZ, world.roof.solid.maxZ - P.z) <= world.roof.cfg.edge ? '옥상 가장자리 · ' : '옥상 · ';
+        const where = !up ? '' : !world.roof.cfg.safe && Math.min(P.x - world.roof.solid.minX, world.roof.solid.maxX - P.x, P.z - world.roof.solid.minZ, world.roof.solid.maxZ - P.z) <= world.roof.cfg.edge ? '옥상 가장자리 · ' : '옥상 · ';
         const text = up ? `${where}${head}` : `${head} · 탈출 지점까지 ${Math.round(game.exitDist)}m`;
         if (text !== shownStatus) { shownStatus = text; dom.missionStatus.textContent = text; }
         if (level !== shownLevel) {

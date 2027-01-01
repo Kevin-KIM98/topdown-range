@@ -109,7 +109,7 @@ export const STAGE_MAPS = {
     start: { x: -12, z: 22 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
     // 카메라가 남쪽에서 북쪽을 보므로 북쪽 벽은 가려진다: 문은 남쪽 벽, 사다리는 동·서·남쪽 벽에 둔다.
-    roof: { x: -3, z: -4.5, door: ['s', 1], ladder: ['w', -2.5] },
+    roof: { x: -10, z: 13, door: ['s', 0], ladder: ['e', 2] }, // 고침 9-1: 출발 자리 옆 가게(문까지 4m)
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     camera: CAMERA,
     ground: { island: 'cobble', curb: false, paint: false },
@@ -187,7 +187,7 @@ export const STAGE_MAPS = {
     arena: ARENA(34, 60),
     start: { x: 0, z: 27.5 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: 8.5, z: -15, door: ['s', -1.5], ladder: ['w', -4] },
+    roof: { x: 8.5, z: 19, door: ['s', 1], ladder: ['w', 0] }, // 고침 9-1: 입구 오른쪽 가게
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     camera: CAMERA,
     ground: { island: 'cobble', curb: false, paint: false },
@@ -278,7 +278,7 @@ export const STAGE_MAPS = {
     arena: ARENA(44, 64),
     start: { x: 0, z: 29.5 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: 17.5, z: -27, door: ['s', 0], ladder: ['e', -0.5] },
+    roof: { x: 13.5, z: 28.75, door: ['w', 0], ladder: ['e', 0] }, // 고침 9-1: 출발 자리 옆에 새로 지은 관리소
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -298,6 +298,8 @@ export const STAGE_MAPS = {
       { x: 0, z: 0, w: 3.6, d: 3.6, height: 0.8, style: 'wall', color: 0xa7a49b },
       // 정자
       { x: -9, z: 12.5, w: 4, d: 4, height: 3.0, style: 'tent', color: 0x8c5a3c },
+      // 관리소(고침 9-1: 저격 건물. 출발 자리 동쪽, 화단 아래)
+      { x: 13.5, z: 28.75, w: 6, d: 4.5, height: 3.0, style: 'shop' },
       // 관리 창고
       { x: 17.5, z: -27, w: 6, d: 5, height: 2.8, style: 'shop' },
       // 놀이터(동쪽): 놀이 기구
@@ -373,7 +375,7 @@ export const STAGE_MAPS = {
     arena: ARENA(48, 70),
     start: { x: -3, z: 32.5 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: -6, z: -7, door: ['s', 4], ladder: ['w', -2] },
+    roof: { x: 17, z: 18, door: ['s', -5], ladder: ['w', -4] }, // 고침 9-1: 체육관
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -475,7 +477,7 @@ export const STAGE_MAPS = {
     arena: ARENA(50, 70),
     start: { x: -22, z: 32.5 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: -13, z: -21, door: ['s', -2.5], ladder: ['e', -5] },
+    roof: { x: -11.5, z: 31, door: ['w', -1.5], ladder: ['e', 1] }, // 고침 9-1: 관리동(요금소를 키웠다)
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -485,7 +487,7 @@ export const STAGE_MAPS = {
       { x: 8, z: -18, w: 10, d: 12, height: 2.8, style: 'shop' }, // 사무실
       { x: 20.5, z: -19, w: 2.6, d: 6, height: 2.6, style: 'container', color: 0x2f6f9f },
       { x: 20.5, z: -26, w: 2.6, d: 6, height: 2.6, style: 'container', color: 0xb5482f },
-      { x: -10, z: 31.5, w: 2.4, d: 2.4, height: 2.4, style: 'shop' }, // 요금소
+      { x: -11.5, z: 31, w: 6, d: 5, height: 3.0, style: 'shop' }, // 요금소·관리동(고침 9-1: 저격 건물로 키웠다. 2.4 × 2.4 → 6 × 5m)
       // 주차장과 정비소 마당 사이 울타리(틈 두 곳)
       { x: -15, z: -8, w: 16, d: 0.2, height: 1.7, style: 'fence' },
       { x: 12, z: -8, w: 18, d: 0.2, height: 1.7, style: 'fence' },
@@ -521,7 +523,7 @@ export const STAGE_MAPS = {
       { x: -8, z: -10.3, along: 'x', color: 0x6b6258 },
     ],
     crates: [
-      { x: -8.3, z: 29.8 }, { x: -24, z: 20 }, { x: 24, z: 28 }, { x: 24, z: 27.1 },
+      { x: -7.4, z: 29.8 }, { x: -24, z: 20 }, { x: 24, z: 28 }, { x: 24, z: 27.1 },
       { x: -2.9, z: 9.6 }, { x: 8.7, z: 9.6 }, { x: -11.6, z: -1 }, { x: 11.6, z: -1 },
       { x: 1.8, z: -12.3 }, { x: -2.2, z: -28.5 }, { x: 2.2, z: -24 },
       { x: 14.5, z: -22 }, { x: 14.5, z: -22.9 }, { x: 23.6, z: -12 }, { x: -6, z: -32.5 }, { x: 10, z: -31 },
@@ -588,7 +590,7 @@ export const STAGE_MAPS = {
     arena: ARENA(50, 80),
     start: { x: 20, z: 37 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: 18, z: -22, door: ['s', 0], ladder: ['w', -0.5] },
+    roof: { x: 12, z: 26.6, door: ['e', 0], ladder: ['w', 0] }, // 고침 9-1: 출발 자리 옆 2단 컨테이너(높이 5.2m)
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,
@@ -708,7 +710,7 @@ export const STAGE_MAPS = {
     arena: ARENA(50, 80),
     start: { x: 0, z: 38.5 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: 0, z: -34, door: ['s', 0], ladder: ['w', 0] },
+    roof: { x: 14.5, z: 31, door: ['s', -5], ladder: ['w', -2] }, // 고침 9-1: 입구 오른쪽 상가
     road: 4, sidewalk: 2, roadsX: [0], roadsZ: [2],
     pathCell: 0.5,
     camera: CAMERA,
@@ -819,7 +821,7 @@ export const STAGE_MAPS = {
     arena: ARENA(54, 86),
     start: { x: 0, z: 41 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: 16.5, z: -19, door: ['s', 0], ladder: ['e', -4] },
+    roof: { x: 17, z: 26, door: ['s', -5], ladder: ['w', -4] }, // 고침 9-1: 남동쪽 창고
     road: 4, sidewalk: 2, roadsX: [0], roadsZ: [0],
     pathCell: 0.5,
     camera: CAMERA,
@@ -940,7 +942,7 @@ export const STAGE_MAPS = {
     arena: ARENA(54, 90),
     start: { x: 0, z: 42 },
     // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-    roof: { x: 2, z: -6, door: ['e', 0], ladder: ['s', -3] }, // 컨테이너 위(좁다: 어디에 서도 가장자리)
+    roof: { x: -18, z: 41.5, door: ['e', 0], ladder: ['w', 0] }, // 고침 9-1: 남서쪽 사무소
     road: 4, sidewalk: 2, roadsX: [], roadsZ: [],
     pathCell: 0.5,
     camera: CAMERA,

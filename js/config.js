@@ -353,7 +353,9 @@ export const CONFIG = {
     doorGap: 0.6, // 좀비가 문에 들어서는 간격(초): 한 마리씩
     doorReach: 0.9, // 좀비가 문·계단실에 들어서는 거리(m)
     useRange: 1.2, // 사수가 문·계단실·사다리 앞에서 단추를 누를 수 있는 거리(m)
-    edge: 1.5, // 옥상 가장자리: 난간에서 이 안에 서 있으면 아래 좀비가 볼 수 있다(m)
+    safe: true, // 고침 9-1: 옥상에 서 있는 사수는 땅의 좀비에게 새로 들키지 않는다(보이지 않고, 맞은 좀비·소리를 들은 좀비도 쫓아오지 않는다)
+    sniperNoise: 0, // 고침 9-1: 옥상에서 쏜 저격총 소리가 땅에서 들리는 거리(m). 땅에서 쏘면 stealth.noise.sniper(8m)
+    edge: 1.5, // 옥상 가장자리: 옥상에 올라온 좀비가 난간에서 이 안에 서 있으면 땅의 사수를 내려다본다(m). safe가 꺼져 있으면 사수에게도 같다
     sightHeight: 2.2, // 위아래로 볼 때 이보다 낮은 것은 가리지 않는다(m)
     parapet: 0.25, // 난간 두께(m). 옥상에서는 이 안쪽에서만 걷는다
     wallGap: 0.7, // 문 앞·사다리 아래 자리: 벽에서 이만큼 떨어진 곳(m)
@@ -543,7 +545,7 @@ export const CONFIG = {
       arena: { halfWidth: 27, back: -45, front: 45, wallThickness: 0.4, wallHeight: 2.6, frontWallHeight: 1.2, lines: [] },
       start: { x: -11, z: 42 },
       // 9단계: 저격 건물(문으로 올라가고 사다리로도 오르내린다). door·ladder = [변(n·s·w·e), 건물 가운데에서 변을 따라 치우친 거리]
-      roof: { x: 0, z: -12.75, door: ['s', 0], ladder: ['e', -4] },
+      roof: { x: -22, z: 38.25, door: ['e', 3.5], ladder: ['e', -4] }, // 고침 9-1: 출발 자리 옆 집(남쪽·서쪽은 맵 끝이라 문·사다리 모두 동쪽 벽)
       road: 4,
       sidewalk: 2,
       roadsX: [-11, 11], roadsZ: [-25.5, 0, 25.5],
@@ -559,7 +561,7 @@ export const CONFIG = {
         { x: 22, z: -12.75, w: 10, d: 13.5, height: 1.2, style: 'yard' },
         { x: -22, z: 12.75, w: 10, d: 13.5, height: 1.5, style: 'shop' },
         { x: 22, z: 12.75, w: 10, d: 13.5, height: 2.6, style: 'tall' },
-        { x: -22, z: 38.25, w: 10, d: 13.5, height: 1.2, style: 'yard' },
+        { x: -22, z: 38.25, w: 10, d: 13.5, height: 2.8, style: 'tall' }, // 고침 9-1: 산울타리 마당 → 집(저격 건물)
         { x: 0, z: 38.25, w: 10, d: 13.5, height: 1.5, style: 'shop' },
       ],
       // 빈 터(지나다닐 수 있다): 주차장 2곳, 공사장 1곳. 바닥 그림만 다르다.

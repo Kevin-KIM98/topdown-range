@@ -85,6 +85,9 @@ test('9단계: 스테이지 10곳 모두 저격 건물이 1채 있고, 문 앞·
     const r = world.roof, A = config.arena, solids = world.targets.solids;
     assert.ok(r, `${id}: 저격 건물`);
     assert.ok(r.height >= 2.6, `${id}: 사람 키보다 높다(${r.height})`);
+    // 고침 9-1: 출발 자리에서 가깝다(문 앞까지 20m 안).
+    const far = Math.hypot(r.door.x - config.player.startX, r.door.z - config.player.startZ);
+    assert.ok(far <= 20, `${id}: 출발 자리에서 문까지 ${far.toFixed(1)}m`);
     const f = createField(config, 0.55);
     computeField(f, solids, A, config.player.startX, config.player.startZ);
     for (const [name, c] of [['문 앞', r.door], ['사다리 아래', r.ladderBase]]) {
@@ -176,8 +179,9 @@ test('9단계: 계단실 앞 "내려가기"(2초)는 문 앞으로, 사다리(1.
   assert.equal(p.level, 0);
   assert.ok(Math.abs(p.x - r.ladderBase.x) < 1e-9 && Math.abs(p.z - r.ladderBase.z) < 1e-9, '사다리 아래');
   assert.ok(gapTo(r.solid, p.x, p.z) > 0.5, '건물 바깥');
-  // 옥상 가운데에서는 아무 단추도 뜨지 않는다.
-  onRoof(world, r.solid.x, r.solid.z + 2);
+  // 계단실·사다리에서 먼 옥상 구석에서는 아무 단추도 뜨지 않는다.
+  onRoof(world, r.minX + 1, r.minZ + 1);
+  assert.ok(Math.hypot(r.stair.x - p.x, r.stair.z - p.z) > R.useRange && Math.hypot(r.ladderTop.x - p.x, r.ladderTop.z - p.z) > R.useRange);
   run(world, STEP);
   assert.equal(r.action, '');
 });
@@ -252,41 +256,103 @@ test('9단계: 저격총 — 사거리 120m(맵 끝에서 끝까지), 줌 ×2·�
   assert.equal(away.state, 'idle');
 });
 
-test('9단계: 옥상 안쪽에 있으면 아래 좀비가 못 보고, 가장자리 1.5m 안에 서면 9m 안의 좀비가 본다', () => {
+test('고침 9-1: 옥상에 서 있으면 가장자리에서도 바로 아래 좀비가 못 본다. 사다리를 타는 동안은 보인다(옛 가장자리 규칙은 safe를 끄면 그대로)', () => {
   const world = mission();
   const r = world.roof;
-  // 건물 남쪽 5m 앞에서 건물을 올려다보는 좀비.
+  assert.equal(R.safe, true);
+  // 건물 남쪽 3m·5m 앞에서 건물을 올려다보는 좀비.
   const [ex, ez] = southEdge(world);
-  const q = guard(world, 'walker', ex, r.solid.maxZ + 5, -90);
-  onRoof(world, ex, r.solid.z - 1); // 옥상 안쪽(가장자리에서 4m 넘게)
-  assert.ok(edgeDist(r, world.player.x, world.player.z) > R.edge);
-  run(world, 4);
-  assert.equal(q.state, 'idle', '안쪽은 안 보인다');
-  assert.equal(q.gauge, 0);
-  place(world, ex, ez); // 남쪽 난간 앞
+  const q = guard(world, 'walker', ex, r.solid.maxZ + 5, -90), near = guard(world, 'walker', ex + 0.9, r.solid.maxZ + 3, -90);
+  onRoof(world, ex, ez); // 남쪽 난간 앞(가장자리)
   assert.ok(edgeDist(r, world.player.x, world.player.z) <= R.edge);
-  run(world, 3);
-  assert.equal(q.state, 'alert', '가장자리에 서면 들킨다');
-  // 9m 밖의 좀비는 가장자리에 서 있어도 못 본다.
+  run(world, 6);
+  for (const z of [q, near]) { assert.equal(z.state, 'idle', '가장자리에 서 있어도 안 보인다'); assert.equal(z.gauge, 0); assert.equal(z.sees, false); }
+  assert.equal(world.stealth.spotted, 0);
+  // 사다리를 타고 내려오는 동안은 건물 바깥이라 보인다(사다리 아래 4m 앞에서 사다리를 보는 좀비).
   const w2 = mission();
-  const far = guard(w2, 'walker', ex, ez + 9.6, -90);
-  onRoof(w2, ex, ez);
-  run(w2, 4);
-  assert.equal(far.state, 'idle');
-  // 등을 돌린 좀비도 못 본다.
+  const r2 = w2.roof, b = r2.ladderBase;
+  const watcher = guard(w2, 'walker', b.x + b.nx * 4, b.z + b.nz * 4, (Math.atan2(-b.nz, -b.nx) * 180) / Math.PI);
+  onRoof(w2, r2.ladderTop.x, r2.ladderTop.z);
+  run(w2, 2);
+  assert.equal(watcher.gauge, 0, '사다리 위(옥상)에 서 있는 동안은 안 보인다');
+  run(w2, STEP, { climb: true });
+  run(w2, R.ladderTime * 0.8);
+  assert.ok(watcher.gauge > 0 || watcher.state !== 'idle', '사다리를 타는 동안은 보인다');
+  // safe를 끄면 9단계 처음의 규칙: 안쪽은 못 보고 가장자리 1.5m 안은 9m 안의 좀비가 본다.
   const w3 = mission();
-  const back = guard(w3, 'walker', ex, w3.roof.solid.maxZ + 5, 90);
-  onRoof(w3, ex, ez);
+  w3.roof.cfg = { ...w3.roof.cfg, safe: false };
+  const old = guard(w3, 'walker', ex, w3.roof.solid.maxZ + 5, -90);
+  onRoof(w3, ex, w3.roof.solid.z - 1);
   run(w3, 4);
-  assert.equal(back.state, 'idle');
+  assert.equal(old.state, 'idle', '안쪽은 안 보인다');
+  place(w3, ex, ez);
+  run(w3, 3);
+  assert.equal(old.state, 'alert', 'safe를 끄면 가장자리에서 들킨다');
 });
 
-test('9단계: 들키면 좀비가 문으로 몰려가 3초 뒤 옥상 계단실에서 나와 공격한다(한 마리씩). 좀비는 사다리를 쓰지 않는다', () => {
+test('고침 9-1: 옥상에서 쏜 저격총 소리는 바로 아래 좀비도 못 듣는다. 맞고 살아남은 좀비는 쫓아오지 않고 제자리에서 둘러본다', () => {
+  const world = mission();
+  const r = world.roof;
+  const [ex, ez] = southEdge(world);
+  onRoof(world, ex, ez);
+  gun(world, 'sniper');
+  // 건물 남쪽 3m 앞(옥상에서 3.5m 떨어진 곳)에 등을 돌린 좀비, 6m 앞에 맞힐 좀비와 그 옆 2m의 좀비.
+  const close = guard(world, 'walker', ex + 1.5, r.solid.maxZ + 3, 90);
+  const target = guard(world, 'walker', ex, r.solid.maxZ + 6, 90), buddy = guard(world, 'walker', ex + 2, r.solid.maxZ + 6, 90);
+  const log = [];
+  // 다리를 맞힌다(죽지 않는다).
+  if (!world.player.scoped) run(world, STEP, { scopeToggle: true });
+  const eye = world.config.scope.eyeHeight + world.player.y;
+  const aimAt = (tx, ty, tz) => { const dx = tx - world.player.x, dz = tz - world.player.z, d = Math.hypot(dx, dz); return { aiming: true, aimX: dx / d, aimZ: dz / d, aimPitch: Math.atan2(ty - eye, d) }; };
+  run(world, STEP, { fire: true, ...aimAt(target.x, 0.3, target.z) }, log);
+  const shot = log.find((e) => e.type === 'shot');
+  assert.equal(shot.material, 'flesh', '다리에 맞았다');
+  assert.ok(target.hp > 0 && target.hp < 80, `살아남았다(체력 ${target.hp})`);
+  assert.equal(log.filter((e) => e.type === 'noise').length, 0, '옥상에서 쏜 저격총은 소리가 퍼지지 않는다');
+  assert.equal(log.filter((e) => e.type === 'zombieAlert').length, 0, '아무도 쫓아오지 않는다');
+  assert.equal(target.state, 'suspect', '맞은 좀비는 둘러본다');
+  assert.equal(target.task, 'look');
+  assert.equal(close.state, 'idle', '3m 옆의 좀비도 못 듣는다');
+  assert.equal(buddy.state, 'idle', '소리쳐 부르지 않는다');
+  const [hx, hz] = [target.x, target.z];
+  run(world, 12, aimAt(target.x, 0.3, target.z), log);
+  assert.equal(log.filter((e) => e.type === 'zombieAlert' || e.type === 'zombieStairs').length, 0, '둘러본 뒤에도 올라오지 않는다');
+  assert.ok(Math.hypot(target.x - hx, target.z - hz) < 1.5, '제자리 근처에 있다');
+  assert.equal(world.stealth.spotted, 0, '들킨 횟수 0');
+  // 몸통을 맞히면 옆 좀비는 모르는 채로 쓰러진다.
+  const kill = snipe(world, buddy.x, 1.0, buddy.z);
+  assert.equal(kill.material, 'flesh');
+  assert.equal(buddy.dying, true);
+  // (쓰러진 좀비를 본 좀비는 그 자리를 살피러 간다. 쫓아오지는 않는다.)
+  assert.notEqual(close.state, 'alert');
+  assert.notEqual(target.state, 'alert');
+  // 땅에서 쏘면 지금처럼 8m 안의 좀비가 듣는다(위의 "저격총" 테스트). 옥상에서 다른 무기를 쏘면 소리는 나지만 쫓아오지 않고 문 앞을 살피러 온다.
+  const w2 = mission();
+  const r2 = w2.roof;
+  onRoof(w2, ex, ez);
+  gun(w2, 'smg');
+  const hear = guard(w2, 'walker', ex, r2.solid.maxZ + 5, 90);
+  const up = spawnZombie(w2, 'walker', r2.minX + 1, r2.minZ + 1); // 옥상에 올라온 좀비(싸움 중)
+  up.level = 1;
+  setAlert(w2, up, false);
+  const log2 = run(w2, 0.3, { fire: true, aiming: true, aimX: 0, aimZ: 1 });
+  assert.equal(log2.find((e) => e.type === 'noise').radius, CONFIG.stealth.noise.smg);
+  assert.equal(hear.state, 'suspect', '싸움 중의 총소리여도 살피러만 온다');
+  assert.ok(Math.abs(hear.tx - r2.door.x) < 1e-6 && Math.abs(hear.tz - r2.door.z) < 1e-6, '문 앞을 살핀다');
+  const log3 = run(w2, 25);
+  assert.equal(hear.level, 0, '올라오지 않는다');
+  assert.equal(log3.filter((e) => e.type === 'zombieStairs' && e.index === hear.index).length, 0);
+});
+
+test('9단계(고침 9-1): 올라가는 것을 본 좀비는 문으로 몰려가 3초 뒤 옥상 계단실에서 나와 공격한다(한 마리씩). 좀비는 사다리를 쓰지 않는다', () => {
   const world = mission();
   const r = world.roof, p = world.player;
-  onRoof(world, r.ladderTop.x, r.ladderTop.z);
-  const zs = [guard(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 6, 0.5), 180), guard(world, 'runner', ...freeSpot(world, r.door.x, r.door.z, 8, 1.2), 180), guard(world, 'walker', ...freeSpot(world, r.ladderBase.x, r.ladderBase.z, 1.5, -Math.PI / 2), 90)];
+  // 땅(사다리 아래)에서 쫓기다가 사다리로 올라갔다: 쫓던 좀비는 옥상으로 간 것을 안다(startClimb이 적는 것과 같다).
+  place(world, r.ladderBase.x, r.ladderBase.z);
+  const zs = [guard(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 4, Math.PI / 2), 180), guard(world, 'runner', ...freeSpot(world, r.door.x, r.door.z, 5.5, 1.9), 180), guard(world, 'walker', ...freeSpot(world, r.ladderBase.x, r.ladderBase.z, 1.5, -Math.PI / 2), 90)];
   for (const q of zs) setAlert(world, q, false);
+  onRoof(world, r.ladderTop.x, r.ladderTop.z);
+  for (const q of zs) { q.lastSeenX = r.ladderTop.x; q.lastSeenZ = r.ladderTop.z; q.lastSeenLevel = 1; }
   const log = [];
   let hurt = false;
   const input = createInput();
@@ -337,21 +403,18 @@ test('9단계: 사다리로 내려가면 옥상의 좀비는 계단으로 되돌
   assert.equal(q.state, 'alert', '내려와서 계속 쫓는다');
 });
 
-test('9단계: 옥상에서 시야를 끊으면(안쪽으로 물러나면) 좀비는 올라와 마지막으로 본 자리를 살피고, 없으면 내려가 제자리로 돌아간다', () => {
+test('9단계(고침 9-1): 올라가는 것을 보고 따라온 좀비는 옥상에 사수가 없으면 마지막으로 본 자리를 살피고, 내려가 제자리로 돌아간다', () => {
   const world = mission();
   const r = world.roof;
-  const [ex, ez] = southEdge(world);
-  const q = guard(world, 'walker', ex, r.solid.maxZ + 5, -90);
+  place(world, r.door.x, r.door.z);
+  const q = guard(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 4, Math.PI / 2), -90);
   const home = [q.x, q.z];
-  onRoof(world, ex, ez);
-  run(world, 3);
-  assert.equal(q.state, 'alert');
-  assert.equal(q.lastSeenLevel, 1, '옥상에서 봤다');
-  // 사수는 멀리(출발 자리, 20m 밖)로 빠진다(좀비는 못 봤다).
-  const p = world.player;
-  p.level = 0; p.y = 0;
-  place(world, world.config.player.startX, world.config.player.startZ);
-  const log = run(world, 40);
+  setAlert(world, q, false);
+  // 사수가 문으로 올라가는 것을 봤다. 하지만 사수는 사다리로 내려가 멀리(출발 자리 반대쪽 구석) 빠졌다(좀비는 못 봤다).
+  q.lastSeenX = r.stair.x; q.lastSeenZ = r.stair.z; q.lastSeenLevel = 1; q.sees = false;
+  const A = world.config.arena;
+  place(world, A.halfWidth - 2, A.back + 2);
+  const log = run(world, 45);
   const stairs = log.filter((e) => e.type === 'zombieStairs');
   assert.equal(stairs.length, 2, '올라갔다가 내려온다');
   assert.ok(log.some((e) => e.type === 'zombieCalm'), '옥상에서 둘러보고 포기한다');
@@ -404,7 +467,7 @@ test('9단계: 땅에서 쫓기다 문으로 들어가면 보던 좀비는 따�
   let world = mission();
   let r = world.roof;
   place(world, r.door.x, r.door.z);
-  let q = spawnZombie(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 5, 0.6));
+  let q = spawnZombie(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 4, Math.PI / 2));
   run(world, 0.3);
   assert.ok(q.sees);
   run(world, STEP, { climb: true });

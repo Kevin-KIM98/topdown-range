@@ -1,6 +1,7 @@
 // 9단계: 옥상 저격(design/plan-stage9.md). 스테이지마다 한 채의 "저격 건물"에 오르내린다.
 // 층은 둘뿐이다: 0 = 땅, 1 = 저격 건물의 옥상. 건물 안(실내)은 없다 — 문으로 들어가면 정해진 시간 뒤 옥상 계단실 앞에 선다.
-// 사수는 문(계단)과 바깥 사다리를 둘 다 쓰고, 좀비는 문(계단)만 쓴다. three.js와 화면에 의존하지 않는다.
+// 사수는 문(계단)과 바깥 사다리를 둘 다 쓴다. 좀비는 올라오지 못한다(고침 9-2. roof.zombieClimbs를 켜면 옛 규칙대로 문(계단)만 쓴다).
+// three.js와 화면에 의존하지 않는다.
 
 import { sightClear, giveUp, stepCalm } from './stealth.js';
 import { pathTo } from './stealth.js';
@@ -42,6 +43,7 @@ export function createRoof(config, solids) {
     capacity: Math.max(3, Math.min(12, Math.floor(((solid.maxX - solid.minX) * (solid.maxZ - solid.minZ)) / 3))),
     action: '', // 지금 누를 수 있는 것: '' | 'up'(문으로 올라가기) | 'down'(계단으로 내려가기) | 'ladderUp' | 'ladderDown'
     doorFreeAt: 0, // 좀비가 다음으로 문에 들어설 수 있는 시각(한 마리씩)
+    upFor: 0, // 사수가 옥상에 서 있은 시간(초. 고침 9-2: giveUpTime이 지나면 쫓던 좀비가 그만둔다). 땅에 있거나 오르내리는 중이면 0
   };
 }
 
@@ -49,6 +51,7 @@ export function resetRoof(roof) {
   if (!roof) return;
   roof.action = '';
   roof.doorFreeAt = 0;
+  roof.upFor = 0;
 }
 
 export function addRoofFields(obj) {
@@ -139,6 +142,7 @@ function startClimb(world, action) {
   p.climb = ladder ? R.ladderTime : R.climbTime;
   p.climbTime = p.climb;
   p.climbTo = up ? 1 : 0;
+  roof.upFor = 0; // 옥상을 떠나면(오르내리기 시작하면) 옥상에 선 시간을 다시 센다
   p.climbFromX = p.x; p.climbFromZ = p.z;
   p.climbX = to.x; p.climbZ = to.z;
   p.inside = ladder ? 0 : p.climb; // 계단으로 가면 건물 안이라 보이지 않는다. 사다리는 밖에서 보인다
@@ -162,6 +166,7 @@ function startClimb(world, action) {
 export function stepRoofPlayer(world, input, dt) {
   const { roof, player: p } = world;
   if (!roof) return false;
+  roof.upFor = p.level === 1 && !(p.climb > 0) ? roof.upFor + dt : 0;
   if (p.climb > 0) {
     p.prevX = p.x; p.prevZ = p.z;
     p.climb -= dt;
@@ -288,6 +293,12 @@ export function stepRoofZombie(world, q, dt) {
 
   // 땅에 있다.
   if (!alert || want === 0) return false; // 평소 규칙
+  if (!roof.cfg.zombieClimbs) {
+    // 고침 9-2: 좀비는 올라오지 못한다. 문 앞에 몰려와 문을 보고 서서 기다린다(사수가 옥상에 선 지 giveUpTime이 지나면 stealth.js가 그만두게 한다).
+    if (Math.hypot(roof.door.x - q.x, roof.door.z - q.z) > roof.cfg.crowd) return false; // 문 앞까지는 평소 규칙(길은 문을 향한다)
+    q.facing = Math.atan2(roof.door.wallZ - q.z, roof.door.wallX - q.x);
+    return true;
+  }
   if (searching) {
     // 옥상에서 놓친 사수를 찾으러 문으로 간다(길은 stealth.js가 문 앞으로 잡아 뒀다). 문 앞이면 올라간다.
     // 문이 비지 않았거나 옥상이 꽉 찼으면 문 앞에서 기다린다.

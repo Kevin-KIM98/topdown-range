@@ -245,6 +245,9 @@ export function stepAwareness(world, dt) {
   if (world.game.mode !== 'mission') return;
   let blocked = 0, seen = 0;
   let bestD = S.takedown.range;
+  // 고침 9-2: 좀비가 못 올라오는 옥상에 사수가 선 지 giveUpTime이 지났다 → 쫓던 땅의 좀비는 모두 그만둔다.
+  const roof = world.roof;
+  const roofOut = !!roof && !roof.cfg.zombieClimbs && roof.upFor >= roof.cfg.giveUpTime - 1e-9;
 
   for (let i = 0; i < list.length; i++) {
     const q = list[i];
@@ -311,7 +314,7 @@ export function stepAwareness(world, dt) {
       st.alerts += 1;
       // 쫓다가 오래 못 보면 그만두고 그 자리를 둘러본 뒤 돌아간다.
       if (q.sees) { q.lostFor = 0; st.chasers += 1; seen += 1; } else q.lostFor += dt;
-      if (q.lostFor >= S.loseTime - 1e-9) {
+      if (q.lostFor >= S.loseTime - 1e-9 || (roofOut && q.level === 0 && !q.sees)) {
         giveUp(world, q);
         st.alerts -= 1;
         st.suspects += 1;

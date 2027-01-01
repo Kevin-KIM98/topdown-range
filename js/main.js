@@ -253,7 +253,7 @@ function handleEvent(e, world, aimX, aimZ, breakable) {
         followCam.addShake(0.15);
         break;
       case 'climbEnd':
-        if (e.index === 1 && !roofTipShown) { roofTipShown = true; ui.toast('옥상: 아래 좀비는 위를 못 봅니다 · 저격총 조준경으로 쏘세요'); }
+        if (e.index === 1 && !roofTipShown) { roofTipShown = true; ui.toast('옥상: 좀비는 못 올라옵니다 · 저격총 조준경으로 쏘세요'); }
         break;
       case 'grenadeBlocked':
         ui.toast('옥상에서는 수류탄을 던질 수 없습니다');

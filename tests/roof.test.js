@@ -18,8 +18,10 @@ const place = (world, x, z) => { const p = world.player; p.x = x; p.z = z; p.pre
 const live = (world) => world.zombies.list.filter((q) => q.live && !q.dying);
 
 // 미리 선 좀비가 없는 임무(맵의 물체는 그대로, 증원은 끈다). 좀비를 직접 세워 규칙을 본다.
-function mission(id = 'alley', keepZombies = false) {
-  const base = configForMap(CONFIG, id);
+// roofPatch: 옥상 설정을 바꿔서 본다(예: { zombieClimbs: true } = 고침 9-2 전의 옛 규칙).
+function mission(id = 'alley', keepZombies = false, roofPatch = null) {
+  let base = configForMap(CONFIG, id);
+  if (roofPatch) base = { ...base, roof: { ...base.roof, ...roofPatch } };
   const world = createWorld(keepZombies ? base : { ...base, mission: { ...base.mission, zombies: [] } }, createRng(9));
   world.reinforce.enabled = false;
   startMission(world);
@@ -344,8 +346,8 @@ test('고침 9-1: 옥상에서 쏜 저격총 소리는 바로 아래 좀비도 �
   assert.equal(log3.filter((e) => e.type === 'zombieStairs' && e.index === hear.index).length, 0);
 });
 
-test('9단계(고침 9-1): 올라가는 것을 본 좀비는 문으로 몰려가 3초 뒤 옥상 계단실에서 나와 공격한다(한 마리씩). 좀비는 사다리를 쓰지 않는다', () => {
-  const world = mission();
+test('옛 규칙(zombieClimbs 켬): 올라가는 것을 본 좀비는 문으로 몰려가 3초 뒤 옥상 계단실에서 나와 공격한다(한 마리씩). 좀비는 사다리를 쓰지 않는다', () => {
+  const world = mission('alley', false, { zombieClimbs: true });
   const r = world.roof, p = world.player;
   // 땅(사다리 아래)에서 쫓기다가 사다리로 올라갔다: 쫓던 좀비는 옥상으로 간 것을 안다(startClimb이 적는 것과 같다).
   place(world, r.ladderBase.x, r.ladderBase.z);
@@ -403,8 +405,8 @@ test('9단계: 사다리로 내려가면 옥상의 좀비는 계단으로 되돌
   assert.equal(q.state, 'alert', '내려와서 계속 쫓는다');
 });
 
-test('9단계(고침 9-1): 올라가는 것을 보고 따라온 좀비는 옥상에 사수가 없으면 마지막으로 본 자리를 살피고, 내려가 제자리로 돌아간다', () => {
-  const world = mission();
+test('옛 규칙(zombieClimbs 켬): 올라가는 것을 보고 따라온 좀비는 옥상에 사수가 없으면 마지막으로 본 자리를 살피고, 내려가 제자리로 돌아간다', () => {
+  const world = mission('alley', false, { zombieClimbs: true });
   const r = world.roof;
   place(world, r.door.x, r.door.z);
   const q = guard(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 4, Math.PI / 2), -90);
@@ -462,9 +464,9 @@ test('9단계: 옥상에서 다른 무기(와 조준경을 보지 않은 저격�
   assert.ok(g.some((e) => e.type === 'grenadeBlocked'));
 });
 
-test('9단계: 땅에서 쫓기다 문으로 들어가면 보던 좀비는 따라 올라온다. 못 본 좀비는 문 앞까지만 와서 포기한다', () => {
+test('옛 규칙(zombieClimbs 켬): 땅에서 쫓기다 문으로 들어가면 보던 좀비는 따라 올라온다. 못 본 좀비는 문 앞까지만 와서 포기한다', () => {
   // 보고 있던 좀비
-  let world = mission();
+  let world = mission('alley', false, { zombieClimbs: true });
   let r = world.roof;
   place(world, r.door.x, r.door.z);
   let q = spawnZombie(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 4, Math.PI / 2));
@@ -476,7 +478,7 @@ test('9단계: 땅에서 쫓기다 문으로 들어가면 보던 좀비는 따�
   assert.ok(log.some((e) => e.type === 'zombieStairs'), '따라 올라온다');
   assert.equal(q.level, 1);
   // 못 본 좀비(건물 반대편에서 소리만 듣고 쫓던 좀비)
-  world = mission();
+  world = mission('alley', false, { zombieClimbs: true });
   r = world.roof;
   place(world, r.door.x, r.door.z);
   q = guard(world, 'walker', ...freeSpot(world, r.solid.x - r.door.nx * 8, r.solid.z - r.door.nz * 8.5, 0.3), 90); // 건물 반대편
@@ -492,3 +494,100 @@ test('9단계: 땅에서 쫓기다 문으로 들어가면 보던 좀비는 따�
   assert.ok(log.some((e) => e.type === 'zombieCalm'), '문 앞에서 둘러보고 포기한다');
   assert.equal(q.level, 0);
 });
+
+// ── 고침 9-2: 좀비는 옥상에 올라오지 못한다. 사수가 옥상에 선 지 giveUpTime(6초)이 지나면 쫓던 좀비가 돌아간다 ──
+const noneUp = (world, msg) => { for (const q of world.zombies.list) if (q.live) assert.ok(q.level === 0 && q.inside === 0, msg); };
+
+test('고침 9-2: 쫓기다 문으로 올라가면 본 좀비는 문 앞에 몰려 기다릴 뿐 올라오지 못하고, 옥상에 선 지 6초 뒤 모두 그만두고 제자리로 돌아간다', () => {
+  assert.equal(R.zombieClimbs, false);
+  const world = mission();
+  const r = world.roof, p = world.player, st = world.stealth;
+  place(world, r.door.x, r.door.z);
+  const out = Math.atan2(r.door.nz, r.door.nx); // 문 바깥쪽
+  const zs = [guard(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 3.5, out), -90), guard(world, 'runner', ...freeSpot(world, r.door.x, r.door.z, 4.5, out + 0.5), -90), guard(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 5.5, out - 0.5), -90)];
+  const homes = zs.map((q) => [q.x, q.z]);
+  for (const q of zs) setAlert(world, q, false);
+  run(world, 0.3);
+  assert.ok(zs.every((q) => q.sees), '문 앞의 사수를 보고 쫓는다');
+  run(world, STEP, { climb: true });
+  assert.ok(zs.every((q) => q.lastSeenLevel === 1), '문으로 들어가는 것을 봤다');
+  // 계단을 오르는 2초 + 옥상에서 5.5초: 좀비는 문 앞에 몰려 있다(쫓는 상태 그대로, 올라오지 않는다).
+  const input = createInput();
+  let hurt = false;
+  const until = world.time + R.climbTime + R.giveUpTime - 0.5;
+  while (world.time < until) {
+    if (p.hp < world.config.player.maxHp) hurt = true;
+    stepWorld(world, input, STEP);
+    noneUp(world, '좀비는 계단에 들어서지도 옥상에 서지도 않는다');
+    for (const q of zs) assert.ok(gapTo(r.solid, q.x, q.z) > 0.05, '건물 속으로 들어가지 않는다');
+  }
+  assert.equal(p.level, 1);
+  assert.ok(Math.abs(r.upFor - (R.giveUpTime - 0.5)) < 0.05, `옥상에 선 시간을 센다(${r.upFor.toFixed(2)}초)`);
+  assert.ok(zs.every((q) => q.state === 'alert'), '6초가 지나기 전에는 문 앞에서 기다린다');
+  for (const q of zs) assert.ok(Math.hypot(q.x - r.door.x, q.z - r.door.z) <= R.crowd + 1.2, `문 앞에 모여 있다(${Math.hypot(q.x - r.door.x, q.z - r.door.z).toFixed(1)}m)`);
+  assert.equal(st.alerts, 3);
+  assert.equal(st.chasers, 0, '아무도 사수를 보지 못한다("놓침")');
+  assert.equal(hurt, false, '옥상의 사수는 맞지 않는다');
+  // 6초가 지났다: 모두 그만두고 둘러본다.
+  const log = run(world, 0.6);
+  assert.equal(log.filter((e) => e.type === 'zombieCalm').length, 3, '세 마리 모두 그만둔다');
+  assert.ok(zs.every((q) => q.state === 'suspect' && q.task === 'look'));
+  assert.equal(st.alerts, 0);
+  // 둘러본 뒤 제자리로 돌아간다. 옥상의 사수는 그 뒤로도 들키지 않는다.
+  run(world, 40);
+  noneUp(world, '돌아가는 동안에도 올라오지 않는다');
+  zs.forEach((q, i) => {
+    assert.equal(q.state, 'idle');
+    assert.ok(Math.hypot(q.x - homes[i][0], q.z - homes[i][1]) < 0.6, '제자리로 돌아간다');
+  });
+  assert.equal(st.spotted, 1, '들킨 것은 처음 한 번뿐이다');
+});
+
+test('고침 9-2: 6초가 지나기 전에 사다리로 내려오면 사다리를 타는 동안 본 좀비가 다시 쫓는다. 옥상에 선 시간은 내려오면 다시 센다', () => {
+  const world = mission();
+  const r = world.roof, p = world.player;
+  onRoof(world, r.ladderTop.x, r.ladderTop.z);
+  run(world, 3);
+  assert.ok(Math.abs(r.upFor - 3) < 0.05);
+  // 사다리 아래 가까이에 쫓던 좀비가 있다(옥상으로 간 것을 안다).
+  const q = spawnZombie(world, 'walker', ...freeSpot(world, r.ladderBase.x, r.ladderBase.z, 3, Math.atan2(r.ladderBase.nz, r.ladderBase.nx)));
+  q.lastSeenX = r.ladderTop.x; q.lastSeenZ = r.ladderTop.z; q.lastSeenLevel = 1;
+  run(world, 0.2);
+  assert.equal(q.state, 'alert');
+  assert.equal(q.sees, false, '옥상의 사수는 보이지 않는다');
+  run(world, STEP, { climb: true });
+  assert.ok(p.climb > 0 && p.inside === 0, '사다리를 타는 중(건물 바깥)');
+  assert.equal(r.upFor, 0, '옥상을 떠나면 시간을 다시 센다');
+  let saw = false;
+  const input = createInput();
+  while (p.climb > 0) { p.hp = world.config.player.maxHp; stepWorld(world, input, STEP); if (q.sees) saw = true; }
+  assert.ok(saw, '사다리를 타는 동안은 보인다');
+  run(world, 0.3);
+  assert.equal(p.level, 0);
+  assert.equal(q.state, 'alert');
+  assert.ok(q.sees && world.stealth.chasers === 1, '내려온 사수를 다시 쫓는다');
+  assert.equal(q.level, 0);
+});
+
+test('고침 9-2: 옥상에 선 지 6초가 지나 모두 그만두면 증원도 멈추고, 그 뒤로는 나오지 않는다. 증원으로 나온 좀비도 올라오지 못한다', () => {
+  const world = mission();
+  const r = world.roof, p = world.player, re = world.reinforce;
+  re.enabled = true;
+  place(world, r.door.x, r.door.z);
+  const q = guard(world, 'walker', ...freeSpot(world, r.door.x, r.door.z, 5, Math.PI / 2), -90);
+  setAlert(world, q, false);
+  // 문 앞에서 4초 쫓긴다(첫 증원이 나온다) → 올라간다.
+  const input = createInput();
+  const step = (sec, patch) => { const n = Math.round(sec / STEP); for (let i = 0; i < n; i++) { p.hp = world.config.player.maxHp; place(world, p.level === 0 && !(p.climb > 0) ? r.door.x : p.x, p.level === 0 && !(p.climb > 0) ? r.door.z : p.z); stepWorld(world, { ...input, ...(i === 0 ? patch : null) }, STEP); noneUp(world, '증원으로 나온 좀비도 올라오지 못한다'); } };
+  step(4);
+  assert.ok(re.spawned > 0, `쫓기는 동안 증원이 나온다(${re.spawned}마리)`);
+  step(R.climbTime + R.giveUpTime + 0.5, { climb: true });
+  assert.equal(p.level, 1);
+  assert.equal(world.stealth.alerts, 0, '모두 그만뒀다');
+  assert.equal(re.active, false, '증원이 멈췄다');
+  const before = re.spawned;
+  step(30);
+  assert.equal(re.spawned, before, '그 뒤로는 나오지 않는다');
+  assert.equal(world.stealth.alerts, 0, '옥상에서는 다시 들키지 않는다');
+});
+

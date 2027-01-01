@@ -58,7 +58,7 @@ function serve() {
       keepHp: true,
       clear() { Z.resetZombies(w.zombies); S.resetStealth(w.stealth); w.autoAim.index = -1; w.player.hp = 100; w.player.lastHitAt = -Infinity; log.length = 0; },
       // 사수를 옮긴다. level 1 = 옥상.
-      put(x, z, level = 0) { const p = w.player; p.x = x; p.z = z; p.prevX = x; p.prevZ = z; p.level = level; p.y = level ? w.roof.height : 0; p.climb = 0; p.inside = 0; },
+      put(x, z, level = 0) { const p = w.player; p.x = x; p.z = z; p.prevX = x; p.prevZ = z; p.level = level; p.y = level ? w.roof.height : 0; p.climb = 0; p.inside = 0; if (w.roof) w.roof.upFor = 0; },
       spawn(type, x, z, face, level = 0) { const q = Z.spawnZombie(w, type, x, z, { face }); q.level = level; return q.index; },
       gun(id) { const ar = w.arsenal, i = ar.slots.findIndex((s) => s.id === id); ar.current = i; ar.switchLeft = 0; w.weapon = ar.slots[i]; w.weapon.ammo = w.weapon.cfg.magazine; },
       // 조준경 시선을 (x, y, z)로 돌린다.

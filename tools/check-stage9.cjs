@@ -1,4 +1,4 @@
-// 9단계 점검(design/plan-stage9.md 5번): 저격 건물 옥상 오르내리기, 옥상 저격, 소음기 저격총, 좀비의 계단 이동.
+// 9단계 점검(design/plan-stage9.md 5번): 저격 건물 옥상 오르내리기, 옥상 저격, 소음기 저격총, 좀비는 옥상에 못 올라오고 6초 뒤 돌아간다(고침 9-2).
 // 기본 설정 그대로(주인공·좀비 모델, 화면 필터, 자동조준 켬) 폰 터치로 뒷골목에서 확인하고, 스테이지 10곳의 저격 건물을 한 번씩 올라가 본다.
 // 규칙 자체는 tests/roof.test.js가 본다. 증원(8단계)은 끄고 돈다(?reinforce=0).
 //   node tools/check-stage9.cjs          (Playwright 필요, 15~20분)
@@ -63,6 +63,18 @@ function serve() {
       gun(id) { const ar = w.arsenal, i = ar.slots.findIndex((s) => s.id === id); ar.current = i; ar.switchLeft = 0; w.weapon = ar.slots[i]; w.weapon.ammo = w.weapon.cfg.magazine; },
       // 조준경 시선을 (x, y, z)로 돌린다.
       look(x, y, z) { const p = w.player, eye = w.config.scope.eyeHeight + p.y; const dx = x - p.x, dz = z - p.z; r.input.scope.yaw = Math.atan2(dz, dx); r.input.scope.pitch = Math.atan2(y - eye, Math.hypot(dx, dz)); },
+      // (cx, cz)에서 dist만큼 떨어진 빈 자리(각도 from부터 돌아가며 찾는다)
+      free(cx, cz, dist, from = 0) {
+        const A = w.config.arena, gap = (o, x, z) => Math.hypot(x - Math.max(o.minX, Math.min(x, o.maxX)), z - Math.max(o.minZ, Math.min(z, o.maxZ)));
+        for (let k = 0; k < 24; k++) {
+          const a = from + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (Math.PI / 12);
+          const x = cx + Math.cos(a) * dist, z = cz + Math.sin(a) * dist;
+          if (Math.abs(x) > A.halfWidth - 1 || z < A.back + 1 || z > A.front - 1) continue;
+          if (w.targets.solids.some((o) => o.active && gap(o, x, z) < 0.9)) continue;
+          return [x, z];
+        }
+        throw new Error('빈 자리가 없다');
+      },
       // 옥상 남쪽 난간 앞의 자리(계단실을 피해서)
       edge() { const f = w.roof, h = f.hut; return { x: h.maxX + 1.2 <= f.maxX - 0.5 ? h.maxX + 1.2 : h.minX - 1.2, z: f.maxZ - 0.5 }; },
       hold(sel, on) {
@@ -274,46 +286,66 @@ function serve() {
   ok('7. 옥상 가장자리에 서 있어도 2.5m·5m 아래에서 올려다보는 좀비가 못 본다(상태 표시 "옥상 · 숨음")', hidden.zs.length === 2 && hidden.zs.every((q) => q.state === 'idle' && !q.sees) && hidden.alerts === 0 && /^옥상 · (숨음|잠입 중)$/.test(hidden.status),
     `5초 동안: ${hidden.zs.map((q) => q.state).join(', ')}, "${hidden.status}"`);
 
-  // ── 8(고침 9-1). 땅에서 쫓기다 올라가는 것을 본 좀비는 계단으로 올라와 공격한다 ──
+  // ── 8(고침 9-2). 땅에서 쫓기다 올라가면 본 좀비는 문 앞까지만 온다. 옥상에는 한 마리도 못 올라온다 ──
   const faceDoor = (Math.atan2(-F.door.nz, -F.door.nx) * 180) / Math.PI;
-  s = await run(0.2, `t.clear(); t.put(${F.door.x}, ${F.door.z}, 0); window.__zi = t.spawn('walker', ${F.door.x + F.door.nx * 4}, ${F.door.z + F.door.nz * 4}, ${faceDoor});`);
-  for (let k = 0; k < 30 && s.zs[0].state !== 'alert'; k++) s = await run(0.2, `t.put(${F.door.x}, ${F.door.z}, 0);`);
-  const caught = s.zs[0].state === 'alert' && s.zs[0].sees;
+  s = await run(0.2, `t.clear(); t.put(${F.door.x}, ${F.door.z}, 0); const a = Math.atan2(${F.door.nz}, ${F.door.nx}); const h = [t.free(${F.door.x}, ${F.door.z}, 4, a), t.free(${F.door.x}, ${F.door.z}, 5.5, a + 0.45)];
+    t.spawn('walker', h[0][0], h[0][1], ${faceDoor}); t.spawn('runner', h[1][0], h[1][1], ${faceDoor}); return h;`);
+  const homes = s.made;
+  for (let k = 0; k < 30 && !s.zs.every((q) => q.state === 'alert'); k++) s = await run(0.2, `t.put(${F.door.x}, ${F.door.z}, 0);`);
+  const caught = s.zs.length === 2 && s.zs.every((q) => q.state === 'alert');
   await page.evaluate(() => { window.__t.keepHp = false; });
   await tap('#btn-climb');
   s = await run(0.1);
-  const climbAt = s.time;
-  let stairsAt = -1, hurt = false, upLevel = false, badPlace = false, climbing = '', moved = false;
-  for (let k = 0; k < 40 && !(hurt && upLevel); k++) {
-    // 옥상에 서면 계단실 앞에서 가장자리로 비켜선다.
+  let anyUp = false, stairs = 0, hurt = false, moved = false;
+  const waitStatus = [];
+  const watch = (x) => {
+    if (x.zs.some((q) => q.level !== 0 || q.inside > 0)) anyUp = true;
+    stairs += x.log.filter((e) => e.type === 'zombieStairs').length;
+    if (x.hp < 100) hurt = true;
+  };
+  // 계단 2초 + 옥상에서 5초쯤: 좀비는 문 앞에 모여 기다린다.
+  for (let k = 0; k < 14; k++) {
+    // 옥상에 서면 계단실 앞에서 가장자리로 비켜선다(문 바로 위에서 내려다본다).
     s = await run(0.5, !moved && k >= 5 ? `t.put(${F.edge.x}, ${F.edge.z}, 1);` : '');
     if (k >= 5) moved = true;
-    const e = s.log.find((x) => x.type === 'zombieStairs');
-    if (e && stairsAt < 0) { stairsAt = e.t; if (!(near(e.x, F.stair.x, 0.1) && near(e.z, F.stair.z, 0.1))) badPlace = true; }
-    if (s.zs[0].inside > 0 && s.level === 1) climbing = s.status;
-    if (s.zs[0].level === 1) upLevel = true;
-    if (s.hp < 100) hurt = true;
-    if (k === 0 || (upLevel && !hurt)) await shot(upLevel ? 'alley-zombie-roof' : 'alley-zombie-door');
+    watch(s);
+    if (s.level === 1) waitStatus.push(s.status);
+    if (k === 9) await shot('alley-zombie-door-wait');
   }
-  await page.evaluate(() => { window.__t.keepHp = true; });
-  ok('8. 땅에서 쫓기다 문으로 올라가면, 본 좀비는 문으로 가서 계단(3초)을 올라 옥상 계단실에서 나와 공격한다', caught && stairsAt - climbAt >= F.R.zombieClimb && !badPlace && upLevel && hurt, `들킨 채 올라감 ${caught}, 올라가기를 누른 지 ${(stairsAt - climbAt).toFixed(1)}초 뒤 계단실에서 나옴, 옥상 ${upLevel ? '올라옴' : '못 올라옴'}, 사수 ${hurt ? '맞음' : '안 맞음'}`);
-  ok('8. 좀비가 계단을 올라오는 동안 "발견됨!"이 뜬다', /발견됨/.test(climbing), `"${climbing}"`);
+  const waiting = s;
+  const doorDist = waiting.zs.map((q) => Math.hypot(q.x - F.door.x, q.z - F.door.z));
+  ok('8. 땅에서 쫓기다 문으로 올라가면, 본 좀비는 문 앞에 몰려 기다릴 뿐 옥상에 올라오지 못한다(사수는 맞지 않는다)', caught && waiting.level === 1 && !anyUp && stairs === 0 && !hurt && waiting.alerts === 2
+    && waiting.zs.every((q) => q.state === 'alert' && !q.sees) && doorDist.every((d) => d <= F.R.crowd + 1.2),
+    `들킨 채 올라감 ${caught}, 옥상·계단의 좀비 ${anyUp ? '있음' : '없음'}, 문에서 ${doorDist.map((d) => d.toFixed(1)).join('m, ')}m에 서 있음, 사수 ${hurt ? '맞음' : '안 맞음'}`);
+  ok('17. 좀비가 문 앞에서 기다리는 동안 "옥상 · 놓침 · N초 뒤 돌아감"이 뜨고 초가 줄어든다', waitStatus.length >= 6 && waitStatus.every((x) => /^옥상 · 놓침 · [1-6]초 뒤 돌아감$/.test(x)) && new Set(waitStatus).size >= 4,
+    `"${waitStatus[0]}" → "${waitStatus[waitStatus.length - 1]}"`);
 
-  // ── 9. 사다리로 탈출 ──
-  s = await run(0.3, `t.put(${F.lt.x}, ${F.lt.z}, 1);`);
+  // ── 9(고침 9-2). 옥상에 선 지 6초가 지나면 모두 그만두고 제자리로 돌아간다 ──
+  s = await run(1.6);
+  watch(s);
+  const gave = s;
+  const calm = gave.log.filter((e) => e.type === 'zombieCalm').length;
+  await shot('alley-zombie-giveup');
+  for (let k = 0; k < 12; k++) { s = await run(2.5); watch(s); if (s.zs.every((q) => q.state === 'idle' && Math.hypot(q.x - homes[q.i][0], q.z - homes[q.i][1]) < 1)) break; }
+  const homeDist = s.zs.map((q) => Math.hypot(q.x - homes[q.i][0], q.z - homes[q.i][1]));
+  await page.evaluate(() => { window.__t.keepHp = true; });
+  ok('9. 사수가 옥상에 선 지 6초가 지나면 쫓던 좀비가 모두 그만두고(둘러봄) 제자리로 돌아간다. 그동안에도 올라오지 않는다', gave.alerts === 0 && calm === 2 && gave.zs.every((q) => q.state === 'suspect')
+    && s.zs.every((q) => q.state === 'idle') && homeDist.every((d) => d < 1) && !anyUp && stairs === 0 && !hurt && F.R.giveUpTime === 6 && F.R.zombieClimbs === false,
+    `6초 뒤: 쫓는 좀비 ${gave.alerts}마리(그만둠 ${calm}), 끝: ${s.zs.map((q) => q.state).join(', ')}, 제자리에서 ${homeDist.map((d) => d.toFixed(1)).join('m, ')}m`);
+  ok('17. 좀비가 돌아간 뒤에는 "옥상 · 잠입 중"(또는 "숨음")으로 바뀐다', /^옥상 · (숨음|잠입 중)$/.test(s.status), `"${s.status}"`);
+
+  // ── 9(고침 9-2). 6초가 지나기 전에 사다리로 내려오면 사다리를 타는 동안 본 좀비가 다시 쫓는다 ──
+  s = await run(3, `t.clear(); t.put(${F.lt.x}, ${F.lt.z}, 1);`);
+  s = await run(0.1, `const w = r.world, f = w.roof, a = Math.atan2(f.ladderBase.nz, f.ladderBase.nx), h = t.free(f.ladderBase.x, f.ladderBase.z, 3, a);
+    const q = w.zombies.list[t.spawn('walker', h[0], h[1], 0)]; q.state = 'alert'; q.task = 'chase'; q.search = true; q.sees = false; q.lostFor = 0;
+    q.lastSeenX = f.ladderTop.x; q.lastSeenZ = f.ladderTop.z; q.lastSeenLevel = 1; t.S.pathTo(w, q, f.door.x, f.door.z); return f.upFor;`);
+  const upFor = s.made;
+  const before = s;
   await tap('#btn-climb');
-  s = await run(F.R.ladderTime + 0.1);
-  const down = s;
-  const tDown = s.time;
-  let back = -1;
-  for (let k = 0; k < 30 && back < 0; k++) {
-    s = await run(0.5);
-    const e = s.log.find((x) => x.type === 'zombieStairs');
-    if (e) back = e.t;
-  }
-  const lead = back - tDown + F.R.ladderTime + 0.1; // 사다리를 타기 시작한 때부터 좀비가 문으로 나올 때까지
-  ok('9. 사다리로 내려가면 옥상의 좀비는 사다리로 따라오지 못하고 계단으로 내려온다(사다리를 탄 때부터 3초 넘게 번다)', down.level === 0 && down.zs[0].level === 1 && lead >= F.R.zombieClimb && s.zs[0].level === 0 && s.zs[0].state === 'alert',
-    `내려온 직후 좀비는 ${down.zs[0].level === 1 ? '옥상' : '땅'}, 사다리를 탄 지 ${lead.toFixed(1)}초 뒤(땅에 선 지 ${(back - tDown).toFixed(1)}초 뒤) 문으로 나옴`);
+  s = await run(F.R.ladderTime + 0.4);
+  ok('9. 6초가 지나기 전에 사다리로 내려오면 본 좀비가 다시 쫓는다("발견됨!"). 좀비는 사다리로 올라오지 못한다', upFor > 2.5 && upFor < 6 && before.zs[0].state === 'alert' && !before.zs[0].sees && /놓침/.test(before.status)
+    && s.level === 0 && s.zs[0].state === 'alert' && s.zs[0].sees && s.zs[0].level === 0 && /^발견됨/.test(s.status),
+    `옥상에 선 지 ${upFor.toFixed(1)}초에 내려옴: "${before.status}" → "${s.status}", 좀비 ${s.zs[0].sees ? '봄' : '못 봄'}`);
 
   // ── 10. 다른 무기는 아래를 맞히지 못한다 ──
   s = await run(0.5, `t.clear(); t.put(${F.edge.x}, ${F.edge.z}, 1); t.gun('smg'); r.world.player.aim = Math.PI / 2; window.__zi = t.spawn('walker', ${F.edge.x}, ${F.solid.maxZ + 4}, 90);`);
